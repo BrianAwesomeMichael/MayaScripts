@@ -1,0 +1,40 @@
+global proc bakeAndExportToUnity ( )
+{
+	//first lets save our aweosme little file
+	file -force -save -options "v=0";
+	string $fileName = `file -q -sceneName`;
+	string $directory = `workspace -q -dir`;
+	
+	string $sel[] = `ls -sl` ; // grab our selection first is baked, then all the deletion files.
+
+	//our first thing selected is what needs baked... so lets go ahead and do some cooking at 350 degrees.
+	select -hi $sel[0];
+	string $bakeObjects[] = `ls -sl` ;
+	 
+	//grab our start and ending times
+	float $start = `playbackOptions -q -minTime` ;
+	float $end = `playbackOptions -q -maxTime` ;
+
+	bakeResults 
+        -simulation true 
+        -t ( $start+":"+$end ) 
+        -sampleBy 1 -disableImplicitControl true 
+        -preserveOutsideKeys true -sparseAnimCurveBake false 
+        -removeBakedAttributeFromLayer false -bakeOnOverrideLayer false 
+        -minimizeRotation true -controlPoints false -shape true 
+        $bakeObjects ;
+		
+	select -r $sel ; //select deltion objects
+	select -d $sel[0] ; //deselect baking objects
+	doDelete; // delete our bastards we dont like.
+
+	string $saveFile[] = `fileDialog2 -ds 1 -dir $directory -fileFilter "Maya Ascii (*.ma)"` ;
+	if ( $saveFile[0] != "" )
+	{
+		file -force -options "v=0" -type "mayaAscii" -pr -ea $saveFile[0] ;
+		
+		//then open our last file
+		file -f -o $fileName;
+	}
+}
+

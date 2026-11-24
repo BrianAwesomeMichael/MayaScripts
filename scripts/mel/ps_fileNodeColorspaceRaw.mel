@@ -1,0 +1,24 @@
+// select file (node(s)) that are used in shading networks
+// run this script
+// this will set the .colorspace attribute to "Raw"
+// this is specifically useful for normal maps and any other texture that needs to be set to "Raw"
+// Maya continually resets file types to sRGB, this script helps with that issue
+
+
+//USAGE:
+/* 
+
+source ps_fileNodeColorspaceRaw;
+ps_fileNodeColorspaceRaw;
+
+*/
+
+global proc ps_fileNodeColorspaceRaw()
+{
+    string $sel[] = `ls -sl`;
+    for($each in $sel)
+    {
+        //setAttr AortaEXP_PulmonaryBranch080.colorSpace -type "string" "Raw";
+        setAttr ( $each + ".colorSpace" )  -type "string" "Raw";
+    }
+}

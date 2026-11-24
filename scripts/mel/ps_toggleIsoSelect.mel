@@ -1,0 +1,17 @@
+global proc ps_toggleIsoSelect() {
+	string $currentPanel = `getPanel -withFocus`;
+	string $panelType = `getPanel -to $currentPanel`;
+	if ($panelType ==  "modelPanel") {
+        if (size(`ls -sl`) > 0) {
+            if (!`isolateSelect -q -state $currentPanel`) {
+                enableIsolateSelect $currentPanel true;
+            }
+            else {
+                enableIsolateSelect $currentPanel false;
+            }
+        }
+        else {
+            enableIsolateSelect $currentPanel false;
+        }
+	}
+}

@@ -1,0 +1,10 @@
+
+global proc ps_keyframePrevious()
+{
+	currentTime -edit `findKeyframe -timeSlider -which previous`;
+}
+	
+global proc ps_keyframeNext()
+{
+	currentTime -edit `findKeyframe -timeSlider -which next`;
+}

@@ -1,0 +1,32 @@
+global proc AEdeformerLocatorTemplate ( string $nodeName )
+{
+	editorTemplate -beginScrollLayout;
+
+	editorTemplate -beginLayout "Falloff Shape" -collapse 0;
+		editorTemplate -addControl "typeDisplay";
+		editorTemplate -addControl "innerRadius";
+		editorTemplate -addControl "outterRadius";
+		editorTemplate -addControl "maxHeight";
+		editorTemplate -addControl "meshSpace";
+	editorTemplate -endLayout;
+
+	editorTemplate -beginLayout "Display" -collapse 0;
+		editorTemplate -addControl "showLocator";
+		editorTemplate -addControl "showFalloffSource";
+		editorTemplate -addControl "maxDisplayPoints";
+		editorTemplate -addControl "innerColor";
+		editorTemplate -addControl "outerColor";
+		editorTemplate -addControl "lineWidth";
+		editorTemplate -addControl "showFill";
+		editorTemplate -addControl "fillOpacity";
+		editorTemplate -addControl "drawOnTop";
+	editorTemplate -endLayout;
+
+	editorTemplate -suppress "falloffMesh";
+
+	AElocatorCommon $nodeName;
+	AEdependNodeTemplate $nodeName;
+
+	editorTemplate -addExtraControls;
+	editorTemplate -endScrollLayout;
+}

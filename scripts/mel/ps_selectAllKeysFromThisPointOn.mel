@@ -1,0 +1,2 @@
+global proc ps_selectAllKeysFromThisPointOn ()
+{	selectKey -cl;	string $selectAllKeysFromThisPointOn = (`currentTime -q`+ ":");	selectKey -t $selectAllKeysFromThisPointOn;}

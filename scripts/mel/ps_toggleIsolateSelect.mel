@@ -1,0 +1,8 @@
+// Nicolas Wiederhold, ghOst Productions (First MEL script)// Saturday, December 11, 2004// This is Nix toggle isolate select function because I was tired of using the menu option// This MEL should toggle the isolate select function for selected objects on and off
+
+global proc toggleIsolateSelect ()
+
+{
+string $usedPanel = `getPanel -wf`;
+	if (!`isolateSelect -q -state $usedPanel`)		{		enableIsolateSelect $usedPanel 1;		}	else		{		enableIsolateSelect $usedPanel 0;		}
+}

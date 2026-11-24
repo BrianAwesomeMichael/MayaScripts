@@ -1,0 +1,1080 @@
+/*
+    // usage:
+    //
+    //
+    // for curves
+    // first, select NURBS curve object(s)
+    // then, run this script:
+    source ps_nParticleCurveFlow;
+    ps_nParticleCurveFlow;
+    //
+    //
+    // for surfaces emit
+    // first, select mesh object(s)
+    // then, run this script:
+    source ps_nParticleCurveFlow;
+    ps_nParticleEmit_surface;
+    //
+    //
+*/
+
+
+    //  description:
+    //  this will create a nParticle system that flows along the selected curve(s)
+    //  this will also perform some handy scaling features at the beginning/end of curve
+    //  this will kill the nParticles once they reach the end of the curve
+    //  this will have control features including: maxSpeed, randomness, maxSize, minSize, etc. (lots of control)
+
+
+    /*
+    // curve flow :: helper script
+    {
+        file -f -new;
+        curve -d 3  -p -4.646517 0 14.713541 
+                    -p -2.222385 0 11.679633 
+                    -p 1.22393 0 7.29571 
+                    -p 3.85688 0 3.913766 
+                    -p 7.925212 0 -1.144036 
+                    -p 11.386194 0 -4.161501 
+                    -p 14.779813 0 -1.561518 
+                    -p 11.388709 0 3.502066 
+                    -p 6.913386 0 8.902693 
+                    -p 4.775023 0 12.648487 
+                    -p 3.8673 0 15.585163 
+                    -k 0 -k 0 -k 0 -k 1 -k 2 -k 3 -k 4 -k 5 -k 6 -k 7 -k 8 -k 8 -k 8 ;
+        source ps_nParticleCurveFlow;
+        ps_nParticleCurveFlow;
+    }
+    */
+
+
+    /*
+    // surface emit :: helper script
+    {
+        file -f -new;
+        playbackOptions -minTime 1 -maxTime 9000;
+        polySphere -r 1 -sx 20 -sy 20 -ax 0 1 0 -cuv 2 -ch 1;
+        move -r -7.434937 11.015147 -28.363868 ;
+        //
+        source ps_nParticleCurveFlow;
+        ps_nParticleEmit_surface;
+        expressionEditor EE "pSphere1" "translateX";
+        expression -s "pSphere1.translateY = sin(time)*30;\npSphere1.translateX = cos(time)*30;"  -o pSphere1 -ae 1 -uc all ;
+    }
+    */
+
+
+    /*
+    // floaty-bits emit :: helper script
+    {
+        file -f -new;
+        playbackOptions -minTime 1 -maxTime 9000;
+        //
+        source ps_nParticleCurveFlow;
+        ps_nParticleEmit_bits;
+    }
+    */
+
+
+
+proc string ps_getConnectedNucleus(string $nParticleShape)
+{
+    int $isConn;
+    string $nuclei[] = `ls -type nucleus`;
+    for($eachNuc in $nuclei)
+    {
+        $isConn = `isConnected ($eachNuc + ".startFrame ") ($nParticleShape + ".startFrame")`;        
+    }
+    return $eachNuc;
+}
+
+
+proc string ps_motionPathAnObject(string $objectTransform, string $crvTransform, float $posOnCrv) // $posOnCrv expects 0-1 float value
+{
+    float $minTime = `playbackOptions -query -minTime`;
+    float $maxTime =  `playbackOptions -query -maxTime`;
+    string $motionPath = `pathAnimation -fractionMode true 
+                                        -follow true 
+                                        -followAxis x 
+                                        -upAxis y 
+                                        -worldUpType "vector" 
+                                        -worldUpVector 0 1 0 
+                                        -inverseUp false 
+                                        -inverseFront false 
+                                        -bank false 
+                                        -startU $posOnCrv
+                                        -endU $posOnCrv
+                                        -startTimeU $minTime
+                                        -endTimeU $maxTime
+                                        -c $crvTransform 
+                                        $objectTransform `;
+    disconnectAttr ($motionPath + "_uValue.output") ($motionPath+".uValue");
+    setAttr ($motionPath + ".uValue") $posOnCrv;
+    return $motionPath;
+}
+
+
+proc ps_talkToUser(string $messageToUser)
+{
+    int $inViewMessExists = `optionVar -exists "inViewMessageEnable"`;
+    int $inViewMessState;
+    if($inViewMessExists)
+    {
+        $inViewMessState = `optionVar -q "inViewMessageEnable"`;
+        catchQuiet(`optionVar -iv inViewMessageEnable true`); 
+    }
+    print ( $messageToUser );
+    catchQuiet(`inViewMessage -smg ( $messageToUser ) -pos "topCenter" -bkc 0x00000000 -fade`); 
+    headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( $messageToUser );
+
+    if($inViewMessExists)
+    {
+        catchQuiet(`optionVar -iv inViewMessageEnable $inViewMessState`); 
+    }
+}
+ 
+
+proc float[] ps_getMidPoint(float $bbox[])
+{
+    float $midPoint[];
+    //In 3-dimensional space, the midpoint between (x1, y1, z1) and (x2, y2, z2) is:
+    $midPoint[0] = (($bbox[0] + $bbox[3] ) / 2); 
+    $midPoint[1] = (($bbox[1] + $bbox[4] ) / 2);
+    $midPoint[2] = (($bbox[2] + $bbox[5] ) / 2);
+    return $midPoint;
+}
+
+
+proc string ps_createVolumeAxis_surface(string $meshTransform)
+{
+    select -cl;
+    string $volumeAxis[];
+    string $mesh = $meshTransform;
+    string $objs[];	
+    int	   $numObjs=0;
+    float $bbox[] = `exactWorldBoundingBox $meshTransform`;
+    float $midPoint[] = `ps_getMidPoint $bbox`;
+    vector $vOne = <<$bbox[0], $bbox[1], $bbox[2]>>;
+    vector $vTwo = <<$bbox[3], $bbox[4], $bbox[5]>>;     
+    vector $vThird = ($vOne - $vTwo);
+    float $distance = (mag($vThird) * 5.0); 
+    $volumeAxis = `volumeAxis -pos 0 0 0  
+                                -name "turbulence#" 
+                                -m 5 
+                                -att 0 
+                                -ia 0 
+                                -afc 0 
+                                -afx 1 
+                                -arx 0 
+                                -alx 0 
+                                -drs 0 
+                                -dx 1 -dy 0 -dz 0 
+                                -turbulence 0.1 
+                                -turbulenceSpeed 0.2 
+                                -tfx 1 -tfy 1 -tfz 1 
+                                -tox 0 -toy 0 -toz 0 
+                                -dtr 0  
+                                -mxd -1  
+                                -vsh cube 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 `;
+	string $field = $volumeAxis[0];
+    setAttr ($field + ".scaleX") $distance;    
+    setAttr ($field + ".scaleY") $distance; 
+    setAttr ($field + ".scaleZ") $distance; 
+    //setAttr ($field + ".translateX") $midPoint[0];    
+    //setAttr ($field + ".translateY") $midPoint[1]; 
+    //setAttr ($field + ".translateZ") $midPoint[2]; 
+    pointConstraint -offset 0 0 0 -weight 1 $meshTransform $field;
+    return $field;
+}
+
+
+proc string ps_createVolumeAxis_curve(string $crvTransform)
+{
+    string $volumeAxis[];
+    string $curve = $crvTransform;
+    string $sel[] = `ls -sl`;
+    string $objs[];	
+    int	   $numObjs=0;
+    int $i;
+    int $numSel = size($sel);
+    // remove the curves from the selection
+    for( $i = 0; $i < $numSel; $i++ ){
+        string $crvs[] = `ls -dag -type nurbsCurve $sel[$i]`;
+        if( 0 == size( $crvs )){
+            $objs[$numObjs] = $sel[$i];
+            $numObjs++;
+        }
+    }
+    if($numSel != $numObjs ){
+        select $objs;
+    }
+    $volumeAxis = `volumeAxis   -pos 0 0 0
+                                -magnitude 5 
+                                -attenuation 0 
+                                -ia 0 
+                                -awayFromCenter 0.0 
+                                -awayFromAxis -1 
+                                -aroundAxis 0.5 
+                                -alongAxis 2.0 
+                                -drs 0 
+                                -dx 1 -dy 0 -dz 0 
+                                -turbulenceSpeed 0.0 
+                                -tfx 10.0 -tfy 10.0 -tfz 10.0  // turbulenceFrequency XYZ
+                                -tox 0 -toy 0 -toz 0 
+                                -dtr 0  
+                                -mxd -1  
+                                -name "flowField#"
+                                -vsh cube 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 `;
+	//$volumeAxis = `ls -sl -dag -type volumeAxisField`;
+	//if( size($volumeAxis ) < 1 )  return;
+	string $field = $volumeAxis[0];
+	setAttr ($field + ".volumeShape") 7;
+    setAttr ($field + ".trapInside") 1.0;
+    setAttr ($field + ".trapRadius") 2.0;
+    setAttr ($field + ".sectionRadius") 1.0;    
+	connectAttr ($curve + ".worldSpace[0]") ($field + ".inputCurve");
+    return $field;
+}
+
+
+proc string[] ps_createNParticleAndEmitter_surface(string $meshTransform) 
+{
+    select -r $meshTransform;
+    string $emitter[] = `emitter -type surface  
+                                -name "surfaceEmitter#" 
+                                -rate 25
+                                -scaleRateByObjectSize false
+                                -needParentUV false
+                                -cycleEmission none 
+                                -cycleInterval 1 
+                                -speed 2 
+                                -speedRandom 0 
+                                -normalSpeed 2 
+                                -tangentSpeed 0 
+                                -maxDistance 0 
+                                -minDistance 0 
+                                -dx 0 -dy 0 -dz 0 
+                                -spread 0 `;
+
+
+    string $nParticle[] = `nParticle -name "nParticleFlow#"`;
+    connectDynamic -em $emitter[0] $nParticle[0];
+    setAttr ($nParticle[1] + ".ignoreSolverGravity") 1;
+    setAttr ($nParticle[1] + ".bounce") 0;
+    setAttr ($nParticle[1] + ".friction") 0;
+    setAttr ($nParticle[1] + ".selfCollide") 1;
+    setAttr ($nParticle[1] + ".lifespanMode") 3;
+    addAttr -ln rotationPP       -dt vectorArray  $nParticle[1];
+    addAttr -ln rotationPP0      -dt vectorArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".rotationPP");
+    addAttr -ln radiusPP        -dt doubleArray  $nParticle[1];
+    addAttr -ln radiusPP0       -dt doubleArray  $nParticle[1];
+    addAttr -ln deathTrigger    -dt doubleArray  $nParticle[1];
+    addAttr -ln deathTrigger0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".deathTrigger");
+    addAttr -ln distTraveled    -dt doubleArray  $nParticle[1];
+    addAttr -ln distTraveled0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".distTraveled");
+    addAttr -ln randRadScale    -dt doubleArray  $nParticle[1];
+    addAttr -ln randRadScale0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".randRadScale");
+    addAttr -ln twistPP0        -dt vectorArray  $nParticle[1];
+    addAttr -ln twistPP         -dt vectorArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".twistPP");
+    setAttr ($nParticle[1]+".renderType") 4;
+    select -cl;
+    return { $emitter[0], $emitter[1],  $nParticle[0] };
+}
+
+
+proc string[] ps_createNParticleAndEmitter_volume()
+{
+    string $emitter[] = `emitter -pos 0 0 0 
+                                -type volume  
+                                -name "flow_emitter#" 
+                                -rate 25 
+                                -scaleRateByObjectSize false
+                                -needParentUV false
+                                -cycleEmission none 
+                                -cycleInterval 1 
+                                -speed 0 
+                                -speedRandom 0 
+                                -normalSpeed 1 
+                                -tangentSpeed 0 
+                                -maxDistance 0 
+                                -minDistance 0 
+                                -dx 0 -dy 0 -dz 0 
+                                -spread 0 
+                                -vsh sphere 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 
+                                -afc 0 
+                                -afx 1 
+                                -arx 0 
+                                -alx 0 
+                                -rnd 0 
+                                -drs 0 
+                                -ssz 0 `;
+
+    string $nParticle[] = `nParticle -name "nParticleFlow#"`;
+    connectDynamic -em $emitter[0] $nParticle[0];
+    setAttr ($nParticle[1] + ".ignoreSolverGravity") 1;
+    setAttr ($nParticle[1] + ".bounce") 0;
+    setAttr ($nParticle[1] + ".friction") 0;
+    setAttr ($nParticle[1] + ".selfCollide") 1;
+    setAttr ($nParticle[1] + ".lifespanMode") 3;
+    addAttr -ln rotationPP       -dt vectorArray  $nParticle[1];
+    addAttr -ln rotationPP0      -dt vectorArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".rotationPP");
+    addAttr -ln radiusPP        -dt doubleArray  $nParticle[1];
+    addAttr -ln radiusPP0       -dt doubleArray  $nParticle[1];
+    addAttr -ln deathTrigger    -dt doubleArray  $nParticle[1];
+    addAttr -ln deathTrigger0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".deathTrigger");
+    addAttr -ln randRadScale    -dt doubleArray  $nParticle[1];
+    addAttr -ln randRadScale0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".randRadScale");
+    addAttr -ln twistPP0        -dt vectorArray  $nParticle[1];
+    addAttr -ln twistPP         -dt vectorArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".twistPP");
+    setAttr ($nParticle[1]+".renderType") 4;
+    select -cl;
+    //
+    return { $emitter[0],  $nParticle[0] };
+}
+
+
+proc string ps_createRadialField(string $nParticle)
+{
+    string $radial[];
+    // keep the particles away from each other (creates a smoother effect than regular self-collisions)
+    $radial = `radial 
+                    -pos 0 0 0 
+                    -m 2 
+                    -att 0 
+                    -typ 0  
+                    -mxd 0.5                                      
+                     `;
+    connectDynamic -fields $radial[0]  $nParticle;
+    addDynamic $radial[0] $nParticle;
+    setAttr ($radial[0] + ".applyPerVertex") 1;
+    return $radial[0];
+}
+
+
+proc string ps_createKillField_surface()
+{
+    $killField = `volumeAxis   -pos 0 0 0
+                                -name "killField#"
+                                -magnitude 5 
+                                -attenuation 0 
+                                -ia 0 
+                                -afc .001 
+                                -awayFromAxis .00
+                                -aroundAxis 0.0 
+                                -alongAxis 0.0 
+                                -drs 0 
+                                -dx 1 -dy 0 -dz 0 
+                                -tfx 10.0 -tfy 10.0 -tfz 10.0  // turbulenceFrequency XYZ
+                                -tox 0 -toy 0 -toz 0 
+                                -dtr 0  
+                                -mxd -1  
+                                -vsh cube 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 `;
+    move -r 1 0 0 ($killField[0]+".scalePivot") ($killField[0]+".rotatePivot") ;
+    setAttr ($killField[0]+".scale") 1.0 2.5 2.5; 
+    return $killField[0];
+}
+
+
+proc string ps_createKillField_curveFlow()
+{
+    $killField = `volumeAxis   -pos 0 0 0
+                                -name "killField#"
+                                -magnitude 5 
+                                -attenuation 0 
+                                -ia 0 
+                                -afc .001 
+                                -awayFromAxis -.001 
+                                -aroundAxis 0.0 
+                                -alongAxis 0.0 
+                                -drs 0 
+                                -dx 1 -dy 0 -dz 0 
+                                -tfx 10.0 -tfy 10.0 -tfz 10.0  // turbulenceFrequency XYZ
+                                -tox 0 -toy 0 -toz 0 
+                                -dtr 0  
+                                -mxd -1  
+                                -vsh cube 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 `;
+    move -r 1 0 0 ($killField[0]+".scalePivot") ($killField[0]+".rotatePivot") ;
+    setAttr ($killField[0]+".scale") 1.0 2.5 2.5; 
+    return $killField[0];
+}
+
+
+proc string ps_grouper_surface(string $groupItems[])
+{
+    string $nFlowGrp = `group -n "nFlow#" $groupItems`;
+    addAttr -keyable true   -dv 0.0       -ln "PARAMETERS"                    -at double  -min 0 -max 0   $nFlowGrp;
+    addAttr -keyable true   -dv 1000.00   -ln "startFrame"                    -at double                  $nFlowGrp;  
+    addAttr -keyable true   -dv 1.0       -ln "dynamicsWeight"                -at double  -min 0 -max 1.0 $nFlowGrp;
+    addAttr -keyable true   -dv 3.5       -ln "awayFromSurface"               -at double                  $nFlowGrp;
+    addAttr -keyable true   -dv 60.0      -ln "turbNodeScale"                 -at double  -min 0.0001     $nFlowGrp;
+    addAttr -keyable true   -dv 0.2       -ln "turbulence"                    -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 3.0       -ln "turbScale"                     -at double  -min 0.0000     $nFlowGrp;
+    addAttr -keyable true   -dv 10.0      -ln "selfRepelForce"                -at double                  $nFlowGrp;
+    addAttr -keyable true   -dv 0.3       -ln "selfRepelDistance"             -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 50.0      -ln "maxVelocity"                   -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.1       -ln "emitRate"                      -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "drag"                          -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "damp"                          -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "radiusAtCreation"              -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.4       -ln "radiusMax"                     -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "radiusRandomize"               -at double  -min 0 -max 1.0 $nFlowGrp;
+    addAttr -keyable true   -dv 1.0       -ln "rotateRate"                    -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 1000.0    -ln "travelMax"                     -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 1.0       -ln "growRate"                      -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 1.0       -ln "killRate"                      -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 4         -ln "renderType"                    -at "enum" 
+                                                                                    -en ("MultiPoint:"+             // 0
+                                                                                        "MultiStreak:"+             // 1
+                                                                                        "Numeric:"+                 // 2
+                                                                                        "Points:"+                  // 3
+                                                                                        "Spheres:"+                 // 4
+                                                                                        "Sprites:"+                 // 5
+                                                                                        "Streak:"+                  // 6
+                                                                                        "Blobby Surface (s/w):"+    // 7
+                                                                                        "Cloud (s/w):"+             // 8
+                                                                                        "Tube (s/w):")              // 9
+                                                                                        $nFlowGrp;
+    addAttr -keyable true   -dv 10.0       -ln "arrowIconScale"                     -at double  -min 0          $nFlowGrp;  
+    addAttr -keyable false  -dv 40.0      -ln "flowSpeed"                     -at double  -min 0          $nFlowGrp;
+    setAttr -lock true ($nFlowGrp+".PARAMETERS");
+    setAttr -lock true ($nFlowGrp+".flowSpeed");
+    return $nFlowGrp;
+}
+
+
+proc string ps_grouper_curve(string $groupItems[])
+{
+    string $nFlowGrp = `group -n "nFlow#" $groupItems`;
+    addAttr -keyable true   -dv 0.0       -ln "PARAMETERS"                    -at double  -min 0 -max 0   $nFlowGrp;
+    addAttr -keyable true   -dv 1000.00   -ln "startFrame"                    -at double                  $nFlowGrp;  
+    addAttr -keyable true   -dv 1.0       -ln "dynamicsWeight"                -at double  -min 0 -max 1.0 $nFlowGrp;
+    addAttr -keyable true   -dv 5.0       -ln "flowStrength"                  -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "awayFromCurve"                 -at double                  $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "aroundCurve"                   -at double                  $nFlowGrp;
+    addAttr -keyable true   -dv 1.0       -ln "curveRadius"                   -at double  -min 0.00001    $nFlowGrp;
+    addAttr -keyable true   -dv .5        -ln "emitterRadius"                 -at double  -min 0.000001   $nFlowGrp;
+    addAttr -keyable true   -dv 10.0      -ln "selfRepelForce"                -at double                  $nFlowGrp;
+    addAttr -keyable true   -dv .3        -ln "selfRepelDistance"             -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 15.0      -ln "maxVelocity"                   -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.1       -ln "emitRate"                      -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.01      -ln "drag"                          -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.01      -ln "damp"                          -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "radiusAtCreation"              -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.1       -ln "radiusMax"                     -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 0.0       -ln "radiusRandomize"               -at double  -min 0 -max 1.0 $nFlowGrp;
+    addAttr -keyable true   -dv 1.0       -ln "rotateRate"                    -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 3.5       -ln "growRate"                      -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 3.5       -ln "killRate"                      -at double  -min 0          $nFlowGrp;
+    addAttr -keyable true   -dv 1.0       -ln "moveKillField"                 -at double  -min 0 -max 1.0 $nFlowGrp;
+    addAttr -keyable true   -dv 4         -ln "renderType"                    -at "enum" 
+                                                                                    -en ("MultiPoint:"+             // 0
+                                                                                        "MultiStreak:"+             // 1
+                                                                                        "Numeric:"+                 // 2
+                                                                                        "Points:"+                  // 3
+                                                                                        "Spheres:"+                 // 4
+                                                                                        "Sprites:"+                 // 5
+                                                                                        "Streak:"+                  // 6
+                                                                                        "Blobby Surface (s/w):"+    // 7
+                                                                                        "Cloud (s/w):"+             // 8
+                                                                                        "Tube (s/w):")              // 9
+                                                                                        $nFlowGrp;
+    addAttr -keyable true   -dv 10.0       -ln "arrowIconScale"                     -at double  -min 0          $nFlowGrp;  
+    addAttr -keyable false  -dv 40.0      -ln "flowSpeed"                     -at double  -min 0          $nFlowGrp;
+    setAttr -lock true ($nFlowGrp+".PARAMETERS");
+    setAttr -lock true ($nFlowGrp+".flowSpeed");
+    return $nFlowGrp;
+}
+
+
+proc ps_nParticleExprConn_surface(  string $nParticle, 
+                                    string $nFlowGrp, 
+                                    string $turbField, 
+                                    string $emitter, 
+                                    string $radial
+                                    )
+{
+    dynExpression   
+        -s 
+        (
+            "// expression at creation \n"+
+            $nParticle+".radiusPP = "+$nFlowGrp+".radiusAtCreation; \n"+
+            "float $amt = 6; \n"+
+            $nParticle+".distTraveled = 0;\n"+
+            "float $v1[] = { rand($amt*-1,$amt),rand($amt*-1,$amt),rand($amt*-1,$amt) }; \n"+
+            "twistPP = <<$v1[0], $v1[1], $v1[2] >>; \n"+
+            "rotationPP = <<(rand(0,360)),(rand(0,360)),(rand(0,360))>>; \n"+
+            $nParticle+".randRadScale  = rand(0.0, .999); \n"+
+            "\n"
+        ) 
+        -c 
+        $nParticle; 
+
+    dynExpression 
+        -s 
+        (
+            "// expression runtime before dynamics\n"+
+            "// limit velocity\n"+
+            "vector $vel = velocity;\n"+
+            "float $magVel = mag($vel);\n"+
+            $nParticle+".distTraveled += $magVel;\n"+
+            "vector $newVec;\n"+
+            "float $maxVel = "+$nFlowGrp+".maxVelocity;\n"+
+            "if($magVel > $maxVel)\n"+
+            "{\n"+
+            "    $newVec = unit($vel) * $maxVel;\n"+
+            "    velocity = $newVec;\n"+
+            "}\n" +
+            "damp = " + $nFlowGrp + ".damp * " + $nFlowGrp + ".flowSpeed;\n"+
+            "drag = " + $nFlowGrp + ".drag * " + $nFlowGrp + ".flowSpeed;\n"+
+            "\n"+
+            "\n"+
+            "if ("+$nParticle+".distTraveled > "+$nFlowGrp+".travelMax)\n"+
+            "{\n"+
+            "    deathTrigger = 1; \n"+
+            "}\n"+
+            "if(deathTrigger == 1) \n"+
+            "{\n"+
+            "    radiusPP -= $magVel * "+$nFlowGrp+".killRate * .001; \n"+
+            "    if(radiusPP <= 0.0) lifespanPP = -1; \n"+
+            "}\n"+
+            "else \n"+
+            "{\n"+
+            "    radiusPP += $magVel * "+$nFlowGrp+".growRate * .001; \n"+
+	        "    float $radRand = ("+$nParticle+".randRadScale * "+$nFlowGrp+".radiusRandomize); \n"+
+	        "    float $radRandMax = "+$nFlowGrp+".radiusMax * (1 - $radRand); \n"+
+            "    if(radiusPP >= $radRandMax) \n"+
+            "        radiusPP = $radRandMax;\n"+
+            "}\n"+
+            "\n"+
+            "\n"+
+            "// this will rotate the particle at a continuous rate/progress \n"+
+            "float $rotProg[] = twistPP; \n"+
+            "float $newRot[] = rotationPP; \n"+
+            "float $twistScale = "+$nFlowGrp+".dynamicsWeight * "+$nFlowGrp+".rotateRate; \n"+
+            "\n"+
+            "$newRot[0] = ($newRot[0] + ($rotProg[0] * $twistScale)); \n"+
+            "$newRot[1] = ($newRot[1] - ($rotProg[1] * $twistScale)); \n"+
+            "$newRot[2] = ($newRot[2] + ($rotProg[2] * $twistScale)); \n"+
+            "\n"+
+            "vector $roty = $newRot; \n"+
+            "rotationPP = $roty; \n"+
+            "\n"
+
+        )    
+        -runtimeBeforeDynamics 
+        $nParticle;
+    connectAttr -f ($nFlowGrp+".turbulence")              ($turbField+".turbulence")  ;     
+    connectAttr -f ($nFlowGrp+".turbScale")               ($turbField+".turbulenceFrequencyX")  ;     
+    connectAttr -f ($nFlowGrp+".turbScale")               ($turbField+".turbulenceFrequencyY")  ;  
+    connectAttr -f ($nFlowGrp+".turbScale")               ($turbField+".turbulenceFrequencyZ")  ;          
+    connectAttr -f ($nFlowGrp+".awayFromSurface")         ($emitter+".normalSpeed")  ;
+    connectAttr -f ($nFlowGrp+".turbNodeScale")           ($turbField+".scaleX")  ;
+    connectAttr -f ($nFlowGrp+".turbNodeScale")           ($turbField+".scaleY")  ;
+    connectAttr -f ($nFlowGrp+".turbNodeScale")           ($turbField+".scaleZ")  ;
+    connectAttr -f ($nFlowGrp+".selfRepelDistance")       ($radial   +".maxDistance");    
+    connectAttr -f ($nFlowGrp+".selfRepelForce")          ($radial   +".magnitude");    
+    expression 
+        -o $emitter
+        -s (
+            "rate = 1 * "+$nFlowGrp+".flowSpeed * "+
+            $nFlowGrp+".emitRate * "+
+            $nFlowGrp+".maxVelocity * "+
+            $nFlowGrp+".dynamicsWeight * "+
+            $nFlowGrp+".flowSpeed * .01;\n "
+        )   
+        -name "flowEmitterEXPR#"
+        -alwaysEvaluate 1 
+        -unitConversion all ;
+    connectAttr -f ($nFlowGrp + ".renderType") ($nParticle+".renderType");
+    connectAttr -f ($nFlowGrp + ".dynamicsWeight") ($nParticle + ".conserve");
+    connectAttr -f ($nFlowGrp + ".dynamicsWeight") ($nParticle + ".dynamicsWeight");
+    string $nuc = `ps_getConnectedNucleus $nParticle`;
+    connectAttr -f ($nuc + ".startFrame" ) ($nFlowGrp + ".startFrame");
+   
+}
+
+
+proc ps_nParticleExprConn(  string $nParticle, 
+                            string $nFlowGrp, 
+                            string $flowField, 
+                            string $emitter, 
+                            string $radial, 
+                            string $killField
+                            )
+{
+    dynExpression   
+        -s 
+        (
+            "// expression at creation \n"+
+            $nParticle+".radiusPP = "+$nFlowGrp+".radiusAtCreation; \n"+
+            "float $amt = 6; \n"+
+            "float $v1[] = { rand($amt*-1,$amt),rand($amt*-1,$amt),rand($amt*-1,$amt) }; \n"+
+            "twistPP = <<$v1[0], $v1[1], $v1[2] >>; \n"+
+            "rotationPP = <<(rand(0,360)),(rand(0,360)),(rand(0,360))>>; \n"+
+            $nParticle+".randRadScale  = rand(0.0, .999); \n"+
+            "\n"
+        ) 
+        -c 
+        $nParticle; 
+
+    dynExpression 
+        -s 
+        (
+            "// expression runtime before dynamics\n"+
+            "// limit velocity\n"+
+            "vector $vel = velocity;\n"+
+            "float $magVel = mag($vel);\n"+
+            "vector $newVec;\n"+
+            "float $maxVel = "+$nFlowGrp+".maxVelocity;\n"+
+            "if($magVel > $maxVel)\n"+
+            "{\n"+
+            "    $newVec = unit($vel) * $maxVel;\n"+
+            "    velocity = $newVec;\n"+
+            "}\n" +
+            "damp = " + $nFlowGrp + ".damp * " + $nFlowGrp + ".flowSpeed;\n"+
+            "drag = " + $nFlowGrp + ".drag * " + $nFlowGrp + ".flowSpeed;\n"+
+            "\n"+
+            "\n"+
+            "if (inputForce[1] > 0)\n"+
+            "{\n"+
+            "    deathTrigger = 1; \n"+
+            "}\n"+
+            "if(deathTrigger == 1) \n"+
+            "{\n"+
+            "    radiusPP -= $magVel * "+$nFlowGrp+".killRate * .001; \n"+
+            "    if(radiusPP <= 0.0) lifespanPP = -1; \n"+
+            "}\n"+
+            "else \n"+
+            "{\n"+
+            "    radiusPP += $magVel * "+$nFlowGrp+".growRate * .001; \n"+
+	        "    float $radRand = ("+$nParticle+".randRadScale * "+$nFlowGrp+".radiusRandomize); \n"+
+	        "    float $radRandMax = "+$nFlowGrp+".radiusMax * (1 - $radRand); \n"+
+            "    if(radiusPP >= $radRandMax) \n"+
+            "        radiusPP = $radRandMax;\n"+
+            "}\n"+
+            "\n"+
+            "\n"+
+            "// this will rotate the particle at a continuous rate/progress \n"+
+            "float $rotProg[] = twistPP; \n"+
+            "float $newRot[] = rotationPP; \n"+
+            "float $twistScale = "+$nFlowGrp+".dynamicsWeight * "+$nFlowGrp+".rotateRate; \n"+
+            "\n"+
+            "$newRot[0] = ($newRot[0] + ($rotProg[0] * $twistScale)); \n"+
+            "$newRot[1] = ($newRot[1] - ($rotProg[1] * $twistScale)); \n"+
+            "$newRot[2] = ($newRot[2] + ($rotProg[2] * $twistScale)); \n"+
+            "\n"+
+            "vector $roty = $newRot; \n"+
+            "rotationPP = $roty; \n"+
+            "\n"
+
+        )    
+        -runtimeBeforeDynamics 
+        $nParticle;
+
+    connectAttr -f ($nFlowGrp+".flowSpeed")             ($flowField+".alongAxis");
+    connectAttr -f ($nFlowGrp+".flowStrength")          ($flowField+".magnitude");
+    connectAttr -f ($nFlowGrp+".awayFromCurve")         ($flowField+".awayFromAxis");
+    connectAttr -f ($nFlowGrp+".curveRadius")           ($flowField+".sectionRadius"); 
+    connectAttr -f ($nFlowGrp+".aroundCurve")           ($flowField+".aroundAxis")  ;
+    connectAttr -f ($nFlowGrp+".selfRepelDistance")     ($radial   +".maxDistance");    
+    connectAttr -f ($nFlowGrp+".selfRepelForce")        ($radial   +".magnitude");    
+
+    expression 
+        -o $emitter
+        -s (
+            "rate = 1 * "+$nFlowGrp+".flowSpeed * "+
+            $nFlowGrp+".emitRate * "+
+            $nFlowGrp+".maxVelocity * "+
+            $nFlowGrp+".dynamicsWeight * "+
+            $nFlowGrp+".flowSpeed * "+
+            $nFlowGrp+".flowStrength * .001;\n"+
+            $killField + ".scaleX = " + $nFlowGrp + ".curveRadius * 1.5;\n"+
+            $killField + ".scaleY = " + $nFlowGrp + ".curveRadius * 1.5;\n"+
+            $killField + ".scaleZ = " + $nFlowGrp + ".curveRadius * 1.5;\n"+ 
+            "$emScale = " + $nFlowGrp + ".curveRadius * " + $nFlowGrp + ".emitterRadius;\n"+
+            "if("+$nFlowGrp+".emitterRadius >= "+$nFlowGrp+".curveRadius)\n"+
+            "{\n"+
+            "    "+ $emitter + ".scaleX = " + $nFlowGrp + ".curveRadius;\n"+
+            "    "+ $emitter + ".scaleY = " + $nFlowGrp + ".curveRadius;\n"+
+            "    "+ $emitter + ".scaleZ = " + $nFlowGrp + ".curveRadius;\n"+
+            "}\n"+
+            "else\n"+
+            "{\n"+
+            "    " + $emitter + ".scaleX = " + $nFlowGrp + ".curveRadius * " + $nFlowGrp + ".emitterRadius;\n"+
+            "    " + $emitter + ".scaleY = " + $nFlowGrp + ".curveRadius * " + $nFlowGrp + ".emitterRadius;\n"+
+            "    " + $emitter + ".scaleZ = " + $nFlowGrp + ".curveRadius * " + $nFlowGrp + ".emitterRadius;\n"+
+            "}\n"
+
+        )   
+        -name "flowEmitterEXPR#"
+        -alwaysEvaluate 1 
+        -unitConversion all ;
+    connectAttr -f ($nFlowGrp + ".renderType") ($nParticle+".renderType");
+    connectAttr -f ($nFlowGrp + ".dynamicsWeight") ($nParticle + ".conserve");
+    connectAttr -f ($nFlowGrp + ".dynamicsWeight") ($nParticle + ".dynamicsWeight");
+    string $nuc = `ps_getConnectedNucleus $nParticle`;
+    connectAttr -f ($nuc + ".startFrame" ) ($nFlowGrp + ".startFrame");
+   
+}
+
+proc ps_createCurveArrow_surface(string $nFlowGrp, string $meshTransform)
+{
+    string $tempCurveShapes[];
+    $c = `curve -d 1    -p 0 0.6724194      0.4034517    
+                        -p 0 0              0.4034517    
+                        -p 0 0              0.6724194 
+                        -p 0 -0.4034517     0           
+                        -p 0 0              -0.6724194   
+                        -p 0 0              -0.4034517 
+                        -p 0 0.6724194      -0.4034517   
+                        -p 0 0.6724194      0.4034517 
+                        -k 0 -k 1 -k 2 -k 3 -k 4 -k 5 -k 6 -k 7 -n "arrow#"` ;
+    string $clusterTfm[] = `cluster -name "Icon_Manip" $c`;
+    $tempCurveShapes = `listRelatives -s $c`;        
+    connectAttr ($nFlowGrp+".arrowIconScale") ($clusterTfm[1] + ".scaleX");
+    connectAttr ($nFlowGrp+".arrowIconScale") ($clusterTfm[1] + ".scaleY");
+    connectAttr ($nFlowGrp+".arrowIconScale") ($clusterTfm[1] + ".scaleZ");
+    setAttr ($tempCurveShapes[0]+".overrideEnabled") 1;
+    setAttr ($tempCurveShapes[0]+".overrideColor") 17;   
+    parent -s -r $tempCurveShapes[0] $nFlowGrp;
+    parent -s -r $tempCurveShapes[1] $nFlowGrp;
+    select -cl;
+    parent $clusterTfm[1] $nFlowGrp;   
+    pointConstraint -offset 0 0 0 -weight 1 $meshTransform $clusterTfm[1];
+    delete $c;
+}
+
+
+proc ps_createCurveArrow(string $nFlowGrp, string $crvTransform)
+{
+    string $tempCurveShapes[];
+    $c = `curve -d 1    -p 0 0.6724194      0.4034517    
+                        -p 0 0              0.4034517    
+                        -p 0 0              0.6724194 
+                        -p 0 -0.4034517     0           
+                        -p 0 0              -0.6724194   
+                        -p 0 0              -0.4034517 
+                        -p 0 0.6724194      -0.4034517   
+                        -p 0 0.6724194      0.4034517 
+                        -k 0 -k 1 -k 2 -k 3 -k 4 -k 5 -k 6 -k 7 -n "arrow#"` ;
+    string $clusterTfm[] = `cluster -name "Icon_Manip" $c`;
+    $tempCurveShapes = `listRelatives -s $c`;        
+    connectAttr ($nFlowGrp+".arrowIconScale") ($clusterTfm[1] + ".scaleX");
+    connectAttr ($nFlowGrp+".arrowIconScale") ($clusterTfm[1] + ".scaleY");
+    connectAttr ($nFlowGrp+".arrowIconScale") ($clusterTfm[1] + ".scaleZ");
+    string $motionPath = `ps_motionPathAnObject $clusterTfm[1] $crvTransform 0.0`;
+    setAttr ($motionPath + ".sideTwist") 90;
+    setAttr ($tempCurveShapes[0]+".overrideEnabled") 1;
+    setAttr ($tempCurveShapes[0]+".overrideColor") 17;   
+    parent -s -r $tempCurveShapes[0] $nFlowGrp;
+    parent -s -r $tempCurveShapes[1] $nFlowGrp;
+    select -cl;
+    parent $clusterTfm[1] $nFlowGrp;    
+    delete $c;
+}
+
+
+proc string[] ps_createinstancer( string $nParticle, 
+                                string $nFlowGrp)
+{    
+    string $polyCube[];
+    string $instancer;
+    select -cl;
+    $polyCube = `polyCube -w 2 -h 2 -d 2 -sx 1 -sy 1 -sz 1 -ax 0 1 0 -cuv 4 -ch 1`;
+    select -add $nParticle ;
+    $instancer = `particleInstancer -addObject 
+                                    -object $polyCube[0] 
+                                    -cycle None 
+                                    -cycleStep 1 
+                                    -cycleStepUnits Frames 
+                                    -levelOfDetail Geometry 
+                                    -rotationUnits Degrees 
+                                    -rotationOrder XYZ 
+                                    -position worldPosition 
+                                    -aimDirection acceleration 
+                                    -age age 
+                                    $nParticle`;
+    particleInstancer -e -name $instancer -scale radiusPP              $nParticle;
+    particleInstancer -e -name $instancer -rotation rotationPP         $nParticle;   
+    particleInstancer -e -name $instancer -cycleStartObject particleId $nParticle;   
+    particleInstancer -e -name $instancer -age particleId              $nParticle;   
+    setAttr ($polyCube[0] +".visibility") 0; 
+    setAttr ($instancer+".cycle") 1;
+    parent $polyCube[0] $instancer $nFlowGrp; 
+    return {$instancer, $polyCube[0]};
+}
+
+
+global proc string ps_nParticleEmit_bits()
+{
+    cycleCheck -e off;   
+    $volumeAxis = `volumeAxis   -pos 0 0 0
+                                -magnitude 5 
+                                -attenuation 0 
+                                -ia 0 
+                                -awayFromCenter 0.0 
+                                -awayFromAxis 0.0 
+                                -aroundAxis 0.0 
+                                -alongAxis 0.0 
+                                -drs 0 
+                                -dx 1 -dy 0 -dz 0 
+                                -turbulence .5
+                                -turbulenceSpeed 0.2 
+                                -tfx 10.0 -tfy 10.0 -tfz 10.0  // turbulenceFrequency XYZ
+                                -tox 0 -toy 0 -toz 0 
+                                -dtr 0  
+                                -mxd -1  
+                                -name "flowField#"
+                                -vsh cube 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 `;
+	string $field = $volumeAxis[0];
+	setAttr ($field + ".volumeShape") 1;  
+    setAttr ($field + ".trapInside") 1.0;
+    setAttr ($field + ".trapRadius") 2.0;   
+    
+    setAttr ($field + ".scaleX") 50.0;
+    setAttr ($field + ".scaleY") 50.0;
+    setAttr ($field + ".scaleZ") 50.0;
+
+
+
+    string $emitter[] = `emitter -pos 0 0 0 
+                                -type volume  
+                                -name "flow_emitter#" 
+                                -rate 25 
+                                -scaleRateByObjectSize false
+                                -needParentUV false
+                                -cycleEmission none 
+                                -cycleInterval 1 
+                                -speed 0 
+                                -speedRandom 0 
+                                -normalSpeed 1 
+                                -tangentSpeed 0 
+                                -maxDistance 0 
+                                -minDistance 0 
+                                -dx 0 -dy 0 -dz 0 
+                                -spread 0 
+                                -vsh cube 
+                                -vof 0 0 0 
+                                -vsw 360 
+                                -tsr 0.5 
+                                -afc 0 
+                                -afx 1 
+                                -arx 0 
+                                -alx 0 
+                                -rnd 0 
+                                -drs 0 
+                                -ssz 0 `;
+    string $nParticle[] = `nParticle -name "nParticleFlow#"`;
+    connectDynamic -em $emitter[0] $nParticle[0];
+    setAttr ($nParticle[1] + ".ignoreSolverGravity") 1;
+    setAttr ($nParticle[1] + ".bounce") 0;
+    setAttr ($nParticle[1] + ".friction") 0;
+    setAttr ($nParticle[1] + ".selfCollide") 1;
+    setAttr ($nParticle[1] + ".lifespanMode") 3;
+    setAttr ($emitter[0] + ".scaleX") 50.0;
+    setAttr ($emitter[0] + ".scaleY") 50.0;
+    setAttr ($emitter[0] + ".scaleZ") 50.0;
+    addAttr -ln rotationPP       -dt vectorArray  $nParticle[1];
+    addAttr -ln rotationPP0      -dt vectorArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".rotationPP");
+    addAttr -ln radiusPP        -dt doubleArray  $nParticle[1];
+    addAttr -ln radiusPP0       -dt doubleArray  $nParticle[1];
+    addAttr -ln deathTrigger    -dt doubleArray  $nParticle[1];
+    addAttr -ln deathTrigger0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".deathTrigger");
+    addAttr -ln randRadScale    -dt doubleArray  $nParticle[1];
+    addAttr -ln randRadScale0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".randRadScale");
+    addAttr -ln twistPP0        -dt vectorArray  $nParticle[1];
+    addAttr -ln twistPP         -dt vectorArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".twistPP");
+    addAttr -ln distTraveled    -dt doubleArray  $nParticle[1];
+    addAttr -ln distTraveled0   -dt doubleArray  $nParticle[1];
+    setAttr -e -keyable true ($nParticle[1]+".distTraveled");
+    setAttr ($nParticle[1]+".renderType") 4;
+    select -cl;
+    connectDynamic -fields $field $nParticle[1] ;                                         
+    $nFlowGrp = `ps_grouper_surface({   $field,
+                                $emitter[0],
+                                $nParticle[1]
+                                })`; 
+    setAttr -lock true -keyable false -channelBox false ($nFlowGrp+".awayFromSurface");
+    setAttr ($nFlowGrp+".arrowIconScale") 200;
+    $radial = `ps_createRadialField $nParticle[1]`;
+    ps_nParticleExprConn_surface  $nParticle[1] 
+                                     $nFlowGrp 
+                                     $field
+                                     $emitter[0]
+                                     $radial
+                                     ;
+    ps_createCurveArrow_surface $nFlowGrp $field;    
+    ps_createinstancer $nParticle[1]  $nFlowGrp;
+    select -r $nFlowGrp;
+    return ("// Result: nParticle(s) created.  See ScriptEditor for details //");
+}
+
+
+global proc string ps_nParticleEmit_surface()
+{
+    cycleCheck -e off;
+    string $sel[] = `ls -sl -l`;
+    int $sizeOfSel = `size $sel`;
+    string $nodeType;
+    string $crvShapes[];
+    string $emitterAndNParticle[];
+    string $emitter;
+    string $nParticle;
+    string $turbField;
+    string $killField;
+    string $nFlowGrp;
+    string $groupItems[];
+    string $radial;
+    string $killFieldMotionPathNode;
+    int $i = 0;
+    string $meshesThatWorked[];
+    if($sizeOfSel == 0 ) 
+        return "Please select POLYGON object(s).\n";
+    else
+    {
+        for($meshTransform in $sel)
+        {  
+            $meshShapes = `listRelatives -s $meshTransform`;  
+            if(`size $meshShapes` > 0)
+                $nodeType = `nodeType  $meshShapes[0]`;
+            if(!($nodeType == "mesh")) 
+            {
+                ps_talkToUser("// "+$meshTransform + " not mesh object!!!  Will ignore.\n");
+                $sizeOfSel -= 1;
+            }   
+            else 
+            {  
+                ps_talkToUser("// "+$meshTransform + " is a mesh, converting into nParticle setup.\n");      
+                
+                $turbField = `ps_createVolumeAxis_surface($meshTransform)`;     
+                $emitterAndNParticle = `ps_createNParticleAndEmitter_surface($meshTransform)`;
+                $surfaceObj = $emitterAndNParticle[0];
+                $emitter = $emitterAndNParticle[1];
+                $nParticle = $emitterAndNParticle[2];
+                connectDynamic -fields $turbField $nParticle ;
+                $nFlowGrp = `ps_grouper_surface({   $turbField,
+                                            $surfaceObj,
+                                            $nParticle
+                                            })`;                                          
+                $radial = `ps_createRadialField $nParticle`;
+                ps_nParticleExprConn_surface  $nParticle 
+                                                 $nFlowGrp 
+                                                 $turbField
+                                                 $emitter
+                                                 $radial
+                                                 ;
+                ps_createCurveArrow_surface $nFlowGrp ($nFlowGrp + "|"+$meshTransform);    
+                $meshesThatWorked[$i] = ($nFlowGrp + "|"+$meshTransform);
+                ps_createinstancer $nParticle  $nFlowGrp;
+                $i++;
+            }
+        }
+        select -r $meshesThatWorked;
+    }
+    return ("// Result: "+$sizeOfSel + "  nParticle(s) created.  See ScriptEditor for details //");
+}
+
+
+global proc string ps_nParticleCurveFlow()
+{
+    cycleCheck -e off;
+    string $sel[] = `ls -sl -l`;
+    int $sizeOfSel = `size $sel`;
+    string $nodeType;
+    string $crvShapes[];
+    string $emitterAndNParticle[];
+    string $emitter;
+    string $nParticle;
+    string $flowField;
+    string $killField;
+    string $nFlowGrp;
+    string $groupItems[];
+    string $radial;
+    string $killFieldMotionPathNode;
+    int $i = 0;
+    string $curvesThatWorked[];
+    if($sizeOfSel == 0 ) 
+        return "Please select NURBS curve(s).\n";
+    else
+    {       
+        for($crvTransform in $sel)
+        {  
+            $crvShapes = `listRelatives -s $crvTransform`;  
+            if(`size $crvShapes` > 0)
+                $nodeType = `nodeType  $crvShapes[0]`;
+            if(!($nodeType == "nurbsCurve")) 
+            {
+                ps_talkToUser("// "+$crvTransform + " not nurbsCurve object!!!  Will ignore.\n");
+                $sizeOfSel -= 1;
+            }   
+            else 
+            {                                         
+                ps_talkToUser("// "+$crvTransform + " is a nurbsCurve, converting into nParticle Flow setup.\n");      
+                $curvesThatWorked[$i] = $crvTransform;
+                $flowField = `ps_createVolumeAxis_curve($crvTransform)`;     
+                $emitterAndNParticle = `ps_createNParticleAndEmitter_volume`;
+                $emitter = $emitterAndNParticle[0];
+                $nParticle = $emitterAndNParticle[1];
+                ps_motionPathAnObject $emitter $crvTransform 0.0;
+                connectDynamic -fields $flowField $nParticle ;
+                $killField = `ps_createKillField_curveFlow`;
+                connectDynamic -fields $killField $nParticle ;
+                $killFieldMotionPathNode = `ps_motionPathAnObject $killField $crvTransform 1.0`;
+                $nFlowGrp = `ps_grouper_curve({$flowField,
+                                                $emitter,
+                                                $nParticle,
+                                                $killField
+                                                })`;  
+                connectAttr -f ($nFlowGrp +".moveKillField") ($killFieldMotionPathNode+".uValue");                                            
+                $radial = `ps_createRadialField $nParticle`;
+                ps_nParticleExprConn  $nParticle 
+                                         $nFlowGrp 
+                                         $flowField
+                                         $emitter
+                                         $radial
+                                         $killField
+                                         ;
+                ps_createCurveArrow $nFlowGrp $crvTransform;    
+                ps_createinstancer $nParticle  $nFlowGrp;
+                $i++;
+            }
+        }      
+        select -r $curvesThatWorked;
+    }
+    playbackOptions -e -playbackSpeed 0 -maxPlaybackSpeed 1;  // Play Every Frame, Max Real-Time    
+    cycleCheck -e on;
+    ps_talkToUser("// Result: "+$sizeOfSel + "  nParticle Curve Flows created.  See ScriptEditor for details //");  
+    cycleCheck -e off;
+    return ("// Result: "+$sizeOfSel + "  nParticle Curve Flows created.  See ScriptEditor for details //");
+}

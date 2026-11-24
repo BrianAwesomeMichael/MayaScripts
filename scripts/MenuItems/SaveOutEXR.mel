@@ -1,0 +1,143 @@
+//FIX
+
+//done
+//--IF NO renderlayers remove add render layer.
+
+global proc SaveOutEXR ( )
+{
+	//get our project
+	string $projectFile = `workspace -q -rd`;
+	
+	//get dialog box open location
+	string $dialogOpenLocation ;
+	if ( `optionVar -exists "BM_SaveEXRDialogLocation"` )
+	{
+		$dialogOpenLocation = `optionVar -q "BM_SaveEXRDialogLocation"` ;
+	}
+	else
+	{
+		//just grab project folder. we will add a location later.
+		$dialogOpenLocation = $projectFile ;
+	}
+	
+	
+	//get our renderlayer.
+	string $renderLayer = `editRenderLayerGlobals -q -currentRenderLayer ` ;
+	string $renderLayers[] = `ls -type "renderLayer"`;
+	
+	//get padding
+	int $padding = `getAttr "defaultRenderGlobals.extensionPadding"`;
+	string $currentTime = `currentTime -query` ;
+	
+	//add some fucking padding to that bitch
+	for ( $i = `size ($currentTime)` ; $i<$padding; $i++ )
+	{
+		$currentTime = "0" + $currentTime ;
+	}
+	
+	//get file name
+	string $filename = `getAttr "defaultRenderGlobals.imageFilePrefix"` ;
+	
+	if ( $filename == "")
+	{
+		$filename = `file -q -shn -sceneName` ;
+		
+		//tear it apart to remove extension.
+		string $buffer[];
+		int $numTokens = `tokenize $filename "." $buffer ` ;
+		
+		//put this shit back together. -minus extension
+		$filename = "" ;
+		for ( $i=0; $i<$numTokens-1; $i++)
+		{
+			$filename += $buffer[$i] ;
+		}
+	}
+	
+	//get our file extension
+	int $ext = `getAttr "defaultRenderGlobals.imageFormat"` ;
+	string $finalExt = "" ;
+	
+	switch ( $ext )
+	{
+		case 3:
+			$finalExt = ".tif" ;
+			break ;
+		
+		case 7:
+			$finalExt = ".iff" ;
+			break ;
+			
+		case 19:
+			$finalExt = ".tga" ;
+			break ;
+			
+		case 31:
+		case 36:
+			$finalExt = ".psd" ;
+			break ;
+			
+		case 2:
+			$finalExt = ".rla" ;
+			break ;
+		
+		case 51:
+			$finalExt = ".exr" ;
+			break ;			
+		
+		default:
+			$finalExt = ".exr" ;
+			break ;
+	}
+	
+	//Change Default to Master Layer
+	if ( $renderLayer == "defaultRenderLayer" )
+	{
+		$renderLayer = "masterLayer" ;
+	}
+	
+	string $tmpFile ;
+	//get our file location
+	if ( size ( $renderLayers ) == 1 )
+	{
+		$tmpFile = $projectFile + ( "images/tmp/") + $filename + "." + $currentTime + $finalExt ;
+	}
+	else
+	{
+		$tmpFile = $projectFile + ( "images/tmp/") + $renderLayer + "/" + $filename + "." + $currentTime + $finalExt ;
+	}
+	
+	if ( `file -q -ex $tmpFile` )
+	{
+		string $basicFilter = (  "*" + $finalExt )  ;
+		string $saveFile[] = `fileDialog2 -cap "Save native file."
+										  -fm 0 
+										  -ds 1 
+										  -fileFilter $basicFilter
+										  -dir $dialogOpenLocation
+										  ` ;
+										  
+		if ( $saveFile[0] != "" )
+		{
+			sysFile -copy $saveFile[0] $tmpFile ;
+			
+			//save our location
+			if ( `about -os` == "win64" )
+			{
+				/// i only know how to do a window.
+				string $mybuffer [] ;
+				int $numTokens = `tokenize $saveFile[0] "/" $mybuffer` ;
+				
+				stringArrayRemoveAtIndex ( ( size($mybuffer) - 1 ), $mybuffer ) ;
+				string $myNewWindowLocation = stringArrayToString ( $mybuffer , "/" ) ;
+				optionVar -sv "BM_SaveEXRDialogLocation" $myNewWindowLocation ;
+			}
+
+		}
+	}
+	else
+	{
+		warning "File Cannot be found. Check project and filename." ;
+	}
+	
+}

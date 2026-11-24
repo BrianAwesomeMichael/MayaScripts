@@ -1,0 +1,66 @@
+proc int isMember(string $test, string $array_string)
+{
+	string $array[] =	`stringToStringArray $array_string " "`;
+	for($i=0;$i<`size $array`;$i++)
+	{
+		if ($test == $array[$i]) return true;
+	}
+	return false;
+}
+
+global proc showTypeOfSelected()
+{
+	string $modelpanel =	`getPanel -wf`;
+
+	string $flags[] =		{"nurbsCurves", 
+						 "nurbsSurfaces", 
+						 "polymeshes", 
+						 "subdivSurfaces", 
+						 "lights", 
+						 "cameras", 
+						 "joints", 
+						 "ikHandles",
+						 "deformers",
+						 "dynamics",
+						 "locators",
+						 "dimensions",
+						 "textures"
+						 };
+	string $types[] =		{"nurbsCurve",
+						 "nurbsSurface",
+						 "mesh",
+						 "subdiv",
+						 "pointLight spotLight directionalLight ambientLight volumeLight",
+						 "camera",
+						 "joint",
+						 "ikHandle",
+						 "lattice cluster jointCluster nonLinear blendShape skinCluster boneLattice wrap wire ffd jointFfd sculpt jointLattice flexorShape deformSquash deformTwist deformBend deformWave deformFlare deformSine baseLattice clusterHandle softModHandle",
+						 "particle rigidConstraint field airField turbulenceField radialField vortexField newtonField volumeAxisField dragField uniformField gravityField pointEmitter rigidBody geoConnectable spring ",
+						 "locator",
+						 "annotationShape",
+						 "place3DTexture"
+						 };
+
+	string $selections[] =	`ls -sl `;
+	string $selected =		$selections[0];
+	string $rels[] =		`listRelatives -fullPath -s $selected`;
+	string $shape =		(`size $rels`!=0) ? $rels[0] : $selected;   // joints have no shape
+
+	string $type =			`objectType $shape`;
+	string $flag;
+
+	for($i=0;$i<`size $flags`;$i++)
+	{
+		if (`isMember $type $types[$i]`) 
+		{
+			$flag = $flags[$i];
+			break;
+		}
+	}
+
+	if ($flag != "") 
+	{
+		print ("Show " + $flag+"\n");
+		eval ("modelEditor -e -"+$flag+" 1 "+$modelpanel);
+	}else warning("Type unrecognized: " + $type);
+}

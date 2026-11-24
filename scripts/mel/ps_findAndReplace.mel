@@ -1,0 +1,409 @@
+
+
+global proc ps_findAndReplace()
+{
+
+	string $findAndReplaceVersion = "Find and Replace: Version 1.1";
+
+	int $width = 500;
+	int $height = 280;
+	$mainForm = "medFormLayoutFR" ;
+
+	if (`windowPref -exists findAndReplace_ui`){
+		windowPref -remove findAndReplace_ui ;
+	}  
+
+	if (`window -exists findAndReplace_ui` == true)
+		deleteUI findAndReplace_ui;  	
+			
+	window
+		-maximizeButton false 
+		-resizeToFitChildren false
+		-width $width
+		-height $height
+		-sizeable true 	       
+		-title $findAndReplaceVersion 
+		-iconName "Find and Replace" 
+		findAndReplace_ui;
+			
+	formLayout $mainForm ;
+
+	//------->controls	
+	string $replacerObjField = `textFieldButtonGrp -label "Replacer Object:"
+		-text "Type name here or..." 
+		-buttonLabel "Load Selected"
+		-buttonCommand farGrabSelected
+		objectToReplaceField`;
+
+	text -label "+++---Select objects to be replaced and configure options below---+++" -al "center" instructionsText;
+
+	separator headerSeparator;
+	
+	text -label "Transform options:" attrText;
+	checkBox -label "Translation"
+		-value 1
+		far_translationCheckBoxATTR;
+	
+	checkBox -label "Rotation"
+		-value 1
+		far_rotationCheckBoxATTR;
+	
+	checkBox -label "Scale"
+		-value 0
+		far_scaleCheckBoxATTR;
+	checkBox -label "Visibility"
+		-value 0
+		far_groupCheckBoxATTR;
+	separator -style "in" attrSeparator;
+	
+	text -label "Animation to Copy:" animText;
+	checkBox -label "Translation"
+		-value 1
+		far_translationCheckBox;
+	checkBox -label "Rotation"
+		-value 1
+		far_rotationCheckBox;
+	checkBox -label "Scale"
+		-value 0
+		far_scaleCheckBox;
+	checkBox -label "Visibility"
+		-value 0
+		far_groupCheckBox;	
+	separator animSeparator;
+	
+	radioButtonGrp -numberOfRadioButtons 2
+   		-label "Creation Type:" 
+   		-labelArray2 "Duplicate" "Instance"
+		-select 1
+		-cal 1 left
+		replaceMethodGroup;
+	separator replaceSeparator;
+	
+	radioButtonGrp -numberOfRadioButtons 3
+   		-label "Originals:" 
+   		-labelArray3 "Keep" "Delete" "Hide"
+		-cal 1 left
+		-columnWidth3 50 50 50
+		-columnAlign3 "left" "left" "left"
+		-select 2
+		originalDisposition;
+	separator origSeparator;
+		
+	button
+		-label "Find and Replace"
+		-align "center"
+		-command "doFindReplace"
+		replaceButton;		
+	separator repSeparator;
+	
+	text -label ($findAndReplaceVersion + " - Rob O'Neill AND Medley Inspiration:BOBBY's Bitching") -al "center" sigText;
+	
+	//----->end controls
+
+	formLayout -e
+		//header controls
+		-af objectToReplaceField left 5
+		-af objectToReplaceField top 5
+		-af objectToReplaceField right 5
+
+		-af instructionsText left 5
+		-ac instructionsText top 5 objectToReplaceField
+		-af instructionsText right 5
+
+		-af headerSeparator left 5
+		-ac headerSeparator top 5 instructionsText
+		-af headerSeparator right 5
+
+		//attribute controls
+		-af attrText left 5
+		-ac attrText top 5 headerSeparator
+		-ap attrText right 0 20
+
+		-ac far_translationCheckBoxATTR left 5 attrText
+		-ac far_translationCheckBoxATTR top 5 headerSeparator
+		-ap far_translationCheckBoxATTR right 0 40
+		
+		
+		-ac far_rotationCheckBoxATTR left 0 far_translationCheckBoxATTR
+		-ac far_rotationCheckBoxATTR top 5 headerSeparator
+		-ap far_rotationCheckBoxATTR right 0 60
+		
+		-ac far_scaleCheckBoxATTR left 0 far_rotationCheckBoxATTR
+		-ac far_scaleCheckBoxATTR top 5 headerSeparator
+		-ap far_scaleCheckBoxATTR right 0 80
+
+		-ac far_groupCheckBoxATTR left 0 far_scaleCheckBoxATTR
+		-ac far_groupCheckBoxATTR top 5 headerSeparator
+		-ap far_groupCheckBoxATTR right 0 95
+
+		-af attrSeparator left 5
+		-ac attrSeparator top 5 attrText
+		-af attrSeparator right 5
+
+		//animation controls
+		-af animText left 5
+		-ac animText top 5 attrSeparator
+		-ap animText right 0 20
+
+		-ac far_translationCheckBox left 5 animText
+		-ac far_translationCheckBox top 5 attrSeparator
+		-ap far_translationCheckBox right 0 40
+		
+		
+		-ac far_rotationCheckBox left 0 far_translationCheckBox
+		-ac far_rotationCheckBox top 5 attrSeparator
+		-ap far_rotationCheckBox right 0 60
+		
+		-ac far_scaleCheckBox left 0 far_rotationCheckBox
+		-ac far_scaleCheckBox top 5 attrSeparator
+		-ap far_scaleCheckBox right 0 80
+
+		-ac far_groupCheckBox left 0 far_scaleCheckBox
+		-ac far_groupCheckBox top 5 attrSeparator
+		-ap far_groupCheckBox right 0 95
+
+		-af animSeparator left 5
+		-ac animSeparator top 5 animText
+		-af animSeparator right 5
+		
+		-af replaceMethodGroup left 5
+		-ac replaceMethodGroup top 5 animSeparator
+		-af replaceMethodGroup right 5
+
+		-af replaceSeparator left 5
+		-ac replaceSeparator top 5 replaceMethodGroup
+		-af replaceSeparator right 5
+
+		-af originalDisposition left 5
+		-ac originalDisposition top 5 replaceSeparator
+		-af originalDisposition right 5
+
+		-af origSeparator left 5
+		-ac origSeparator top 5 originalDisposition
+		-af origSeparator right 5
+
+		-af replaceButton left 5
+		-ac replaceButton top 5 origSeparator
+		-af replaceButton right 5
+
+		-af repSeparator left 5
+		-ac repSeparator top 5 replaceButton
+		-af repSeparator right 5
+
+		-af sigText left 5
+		-ac sigText top 5 repSeparator
+		-af sigText right 5 
+
+	$mainForm ;
+
+	showWindow findAndReplace_ui;
+}
+
+
+global proc farGrabSelected()
+{
+	string $selected[] = `ls -sl`;	
+
+	textFieldButtonGrp -e
+		-text $selected[0] 
+		objectToReplaceField;
+}
+
+
+global proc farGrabSelectedReplace()
+{
+	string $selected[] = `ls -sl`;	
+
+	// place holder to do something smart (wildcard analysis?) 
+	// with the selected items
+	textFieldButtonGrp -e
+		-text $selected[0] 
+		objectsToBeReplacedField;
+}
+
+
+///////////////////////Main Work Loop///////////////////////////////////////////
+// Takes the string from the GUI, throws those objects into an array gets each
+// objects attributes, copies the new object (in some manner) and gives that 
+// the translation/rotation/scale attributes of the original object.
+//
+global proc doFindReplace()
+{
+	// query the UI
+
+	//updated here via med--rather than query the UI we are grabbing the currently selected objects
+	string $oldObj[] 		= `ls -sl`;
+	string $replacerObj = `textFieldButtonGrp -q -text objectToReplaceField`;
+	
+	int $transSelection = `checkBox -q -value far_translationCheckBox`;
+	int $rotSelection 	= `checkBox -q -value far_rotationCheckBox`;
+	int $scaleSelection = `checkBox -q -value far_scaleCheckBox`;
+
+	int $farGroupVal		= `checkBox -q -value far_groupCheckBox`;
+
+	//for added row line--transfer related
+	int $transSelectionATTR = `checkBox -q -value far_translationCheckBoxATTR`;
+	int $rotSelectionATTR 	= `checkBox -q -value far_rotationCheckBoxATTR`;
+	int $scaleSelectionATTR = `checkBox -q -value far_scaleCheckBoxATTR`;
+
+	int $farGroupValATTR		= `checkBox -q -value far_groupCheckBoxATTR`;
+
+	int $farReplaceMeth	= `radioButtonGrp -q -select replaceMethodGroup`;
+	int $farObjDisp 	= `radioButtonGrp -q -select originalDisposition`;
+	
+	int $parentNew		= 1 ;
+	
+	string $newObj[];
+
+	// the temp positions are held in these
+	float $transX, $transY, $transZ, $rotX, $rotY, $rotZ, $scaleX, $scaleY, $scaleZ, $objVisibility ;
+	vector $tempVector;
+
+	/* error checking
+	if(($transSelection == 0)&&($rotSelection == 0)&&($scaleSelection == 0) &&($farGroupVal == 0))
+	{
+		warning "findAndReplace.mel: Please select Translation, Rotation, and/or Scale";
+		return;
+	}
+	*/
+
+	if($replacerObj == "")
+	{
+		warning "findAndReplace.mel: Please enter an object to replace and a replacer";
+		return;
+	}
+	if(!(`objExists $replacerObj`))
+	{
+		warning "findAndReplace.mel: Please enter a new object";
+		return;		
+	}
+	if(size(`ls -tr $oldObj`) == 0)
+	{
+		warning "findAndReplace.mel: No selected objects to replace";
+		return;
+	}
+
+	// Grab the old objects and throw them into an array.
+	string $findSpace[] = `ls -tr $oldObj`;
+	string $currentObj;
+
+	// Work Loop
+	for ($currentObj in $findSpace)
+	{	 
+		if ($currentObj == $replacerObj){
+			error "New and Old object are the same--see step 2." ;
+		}
+
+		// Pick a replacement method and create the new objects using switch.
+		switch ($farReplaceMeth)
+		{
+			case 1:
+				$newObj = `duplicate -ic $replacerObj`;
+				break;
+		
+			case 2:
+				$newObj = `instance $replacerObj`;
+				break;
+		}
+
+		// Get the attributes of the original object using xform and getAttr
+		$tempVector = `xform -q -ws -rp $currentObj`;
+		$transX = $tempVector.x;
+		$transY = $tempVector.y;
+		$transZ = $tempVector.z;
+		$rotX = `getAttr ($currentObj + ".rotateX")`;
+		$rotY = `getAttr ($currentObj + ".rotateY")`;
+		$rotZ = `getAttr ($currentObj + ".rotateZ")`;
+		$scaleX = `getAttr ($currentObj + ".scaleX")`;
+		$scaleY = `getAttr ($currentObj + ".scaleY")`;
+		$scaleZ = `getAttr ($currentObj + ".scaleZ")`;
+		$objVisibility = `getAttr ($currentObj + ".visibility")`;
+
+		if($transSelectionATTR == 1){
+			//set the transform via worldspace before parenting
+			setAttr ($newObj[0] + ".translate") -type "double3" $transX $transY $transZ ;
+		}
+		
+		
+
+		//grab the parent of the object to be replaced and parent our duplicate
+		string $objParent[] = `listRelatives -p -f $currentObj`;
+		if (size ($objParent) == 0){
+			print ("No Parent Found for " + $currentObj + ".\n") ;
+		}else{
+			parent $newObj[0] $objParent ;	
+		}
+
+		if($rotSelectionATTR == 1){	
+			//set local rotation transforms after parenting
+			setAttr ($newObj[0] + ".rotate") -type "double3" $rotX $rotY $rotZ ;
+		}
+
+		if($scaleSelectionATTR == 1){
+			//set local scale transforms after parenting
+			setAttr ($newObj[0] + ".scale") -type "double3" $scaleX $scaleY $scaleZ ;
+		}
+
+		if($farGroupValATTR == 1){
+			//set local scale transforms after parenting
+			setAttr ($newObj[0] + ".visibility") $objVisibility ;
+		}
+
+
+
+
+		if($transSelection == 1){
+			float $isKeyed = `copyKey -time ":" -attribute "translate" $currentObj`;
+			
+			//if the keyed variable is more than 0 (actually has key data in the clipboard) then paste
+			if ($isKeyed != 0){
+				pasteKey $newObj[0] ;
+			}
+
+		}
+
+		if($rotSelection == 1){	
+			float $isKeyed = `copyKey -time ":" -attribute "rotate" $currentObj`;
+			
+			//if the keyed variable is more than 0 (actually has key data in the clipboard) then paste
+			if ($isKeyed != 0){
+				pasteKey $newObj[0] ;
+			}
+		}
+
+		if($scaleSelection == 1){
+			float $isKeyed = `copyKey -time ":" -attribute "scale" $currentObj`;
+			
+			//if the keyed variable is more than 0 (actually has key data in the clipboard) then paste
+			if ($isKeyed != 0){
+				pasteKey $newObj[0] ;
+			}
+		}
+
+		if($farGroupVal == 1){
+			float $isKeyed = `copyKey -time ":" -attribute "visibility" $currentObj`;
+			
+			//if the keyed variable is more than 0 (actually has key data in the clipboard) then paste
+			if ($isKeyed != 0){
+				pasteKey $newObj[0] ;
+			}
+		}
+			
+		// Switch to determine the original objects disposition/fate
+		switch($farObjDisp)
+		{
+	    	case 1:
+				// do nothing, original object kept
+	        	break;
+	    	case 2:
+	        	delete $currentObj;
+	        	break;
+	    	case 3:
+	        	hide $currentObj;
+	        	break;
+		}
+	
+	}
+	print ("Selected Objects replaced with " + $replacerObj + ".\n") ; 
+}
+

@@ -1,0 +1,35 @@
+// duncan corner script, unit sphere bucky ball ( bucky sphere) 
+// Creating a sphere with very uniform triangles
+global proc ps_buckySphere(int $divisions)
+{
+    string $cube[] = `polyCube -w 1 -h 1 -d 1 -sx 1 -sy 1 -sz 1 -ax 0 1 0 -cuv 4 -ch 1`;
+    polySmooth  
+    -mth 0 -sdt 2 -ovb 1 
+    -ofb 3 -ofc 0 -ost 1 
+    -ocr 0 -dv $divisions -bnr 1 
+    -c 1 -kb 1 -ksb 1 
+    -khe 0 -kt 1 -kmb 1 
+    -suv 1 -peh 0 -sl 1 
+    -dpe 1 -ps 0.1 -ro 1 
+    -ch 1 $cube[0];    
+    select -r ($cube[0] + ".vtx[*]");   
+    for ($item in `ls -sl -flatten`)
+    {
+          $pos=`pointPosition -l $item`;
+          $vec=unit(<<(float)$pos[0],(float)$pos[1],(float)$pos[2]>>);
+          move -a -os ($vec.x) ($vec.y) ($vec.z) $item;
+    }
+    select -r $cube[0];
+    rename $cube[0] ("buckySphere_lvl"+$divisions+"_#");
+}
+
+
+global proc ps_moveVertsToImplicitSphereConfiguration()
+{
+     for ($item in `ls -sl -flatten`){
+          $pos=`pointPosition -l $item`;
+          $vec=unit(<<(float)$pos[0],(float)$pos[1],(float)$pos[2]>>);
+          move -a -os ($vec.x) ($vec.y) ($vec.z) $item;
+     }
+}
+

@@ -1,0 +1,19 @@
+global proc ps_snapSelectedKeyframesToBeforeTheTimelineMarker()
+{
+	int $currentTime = `currentTime -q`;
+	float $selectedKeys[] = `keyframe -query -selected`;
+	float $sortedKeys[] = `sort $selectedKeys`;
+	float $lastKey = $sortedKeys[(`size($sortedKeys)`- 1)];
+	float $offset = $currentTime - $lastKey;
+	string $selCurves[] = `keyframe -query -name -sl`;
+	float $keyTimes[];
+	for( $curve in $selCurves ) 
+	{
+		clear $keyTimes;
+		$keyTimes = `keyframe -sl -q -tc $curve`;
+		for($time in $keyTimes )
+		{
+			keyframe -e -iub true -r -o over -tc $offset -t $time $curve;
+		}
+	}
+}

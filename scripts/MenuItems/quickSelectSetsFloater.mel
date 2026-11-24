@@ -1,0 +1,580 @@
+
+/*
+	quickSelectSetsFloater 
+  
+		Create a floater with the quick selection sets as buttons
+
+	Sam Gannaway
+*/
+
+// To do: 
+// check for delete of last set
+
+// Done:
+// gridLayout
+// checkButton for adding to selection
+
+
+global int $qs_checked_array[];
+
+//global string $quickSets[];
+//$quickSets =  {};
+//
+//===========================================================================================================
+
+proc string[] loadQuickSets()					// returns the array
+{
+	string $allQuickSets[] =  {};				// clear out array since we're replacing items in the array per index
+
+	string $charSets[] = `ls -sets`;
+
+	int $i = 0;
+	for( $character in $charSets )
+	{
+		if( `sets -q -t $character` == "gCharacterSet" )
+		{
+ 			$allQuickSets[$i] = $character;
+			$i++;
+		}
+	}
+	return $allQuickSets;
+}
+proc resetCheckedArray(string $qSets[])
+{
+	global int $qs_checked_array[];				
+	clear $qs_checked_array;
+	int $n = `size($qSets)`;
+	for ($i = 0; $i < $n; $i++)
+	{
+		$qs_checked_array[$i] = true;
+	}
+}
+
+//===========================================================================================================
+
+global proc addNewQuickSet(string $main_layout)			// parameters are for the call to rebuild at the end
+{
+	global int $qs_checked_array[];
+	string $all_quickSets[] =	loadQuickSets();	
+
+	int $old_size =			`size($all_quickSets)`;
+
+	CreateQuickSelectSet; 
+
+	string $quickSets[] =		loadQuickSets();
+	int $new_size =			`size($quickSets)`;
+
+//print ($new_size + " " + $old_size);
+	if ($new_size > $old_size)						// check to make sure a new one was created
+	{
+		$qs_checked_array[$new_size-1] = true;
+//print `size $qs_checked_array`;
+	}
+
+
+	refreshQSSelect $main_layout;
+	RaiseMainWindow;
+}
+
+
+//===========================================================================================================
+proc int[] removeIndexFromArray(int $index, int $array[])
+{
+	int $n = size($array);
+	for ($i = $index; $i < $n; $i++)
+	{
+		if ($n == 1) $array = {};
+		else $array[$i] = $array[($i+1)];
+	}
+	return $array;
+}
+
+//===========================================================================================================
+
+global proc deleteQuickSet(string $set)						// parameters are for the call to rebuild at the end
+{
+//	global string $quickSets[];
+	global int $qs_checked_array[];
+
+	string $allQuickSets[] = loadQuickSets();					//  have to reload to check all of the sets
+	int $n = size($allQuickSets);
+
+	int $i = 0;
+	while ($allQuickSets[$i] != $set)
+	{
+		$i++;
+		if ($i == $n) break;	
+	}
+	delete $set;
+//	$quickSets =		removeIndexFromArray($i, $quickSets); 
+	$qs_checked_array = removeIndexFromArray($i, $qs_checked_array);
+}
+
+//===========================================================================================================
+
+global proc selectWithFlagCommand(int $add_checked, string $set_name)
+{
+	if (! `objExists $set_name`)
+	{
+		warning ("QuickSelect Set " + $set_name + " does not exist. You should run Clean Up Sets.");
+	} else 
+	{
+		if ($add_checked) {
+			select -add $set_name;
+			} else {
+			select -r $set_name; 
+			}
+	}
+	string $sorted[] = sort(`ls -sl`);
+	select $sorted;
+	RaiseMainWindow;
+}
+//===========================================================================================================
+
+//  Remove empty sets and obsolete buttons
+
+global proc cleanUpQuickSets(string $main_layout)	// parameters are for the call to rebuild at the end
+{
+	global int $qs_checked_array[];
+	string $quickSets[] = loadQuickSets();	
+
+	int $n = `size($quickSets)`;
+	for ($i = 0; $i < $n; $i++)						
+	{
+		string $set = $quickSets[$i];
+		int $set_exists =  `objExists $set`;
+
+		if ($set_exists) 
+		{
+			string $set_contents[] = `sets -q $set`;
+			if (`size $set_contents` == 0)				// the set is empty
+			{
+				deleteQuickSet $set;
+			}	
+		}else								// the set does not exist
+		{
+			$qs_checked_array = removeIndexFromArray($i, $qs_checked_array);
+		}
+	}
+	refreshQSSelect($main_layout);
+}
+
+//===========================================================================================================
+
+global proc renameQuickSet(string $set, string $main_layout)			// parameters are for the call to rebuild at the end
+{
+	string $result = `promptDialog 
+		-title "Create Quick Select Set"
+		-message "Enter Quick Select Set name:" 
+		-text "Set"
+		-button "OK" 
+		-button "Cancel" 
+		-defaultButton "OK" 
+		-cancelButton "Cancel" 
+		-dismissString "Cancel"`;
+
+	if ( $result == "OK" ) 
+	{
+		string $new_name = `promptDialog -q`;
+		rename $set $new_name;
+		refreshQSSelect $main_layout ;
+	}
+}
+
+										 
+//===========================================================================================================
+//===========================================================================================================
+//===========================================================================================================
+proc resizeWindow(int $win_type)
+{
+	int $layout_type =	`optionVar -query "QuickSelectSetFloaterLayoutType"`;
+	int $b_height =	`optionVar -query "QuickSelectSetFloaterButtonHeight"`;
+	int $b_width =		`optionVar -query "QuickSelectSetFloaterButtonWidth"`;
+
+	global int $qs_checked_array[];
+	int $num_buttons;
+	for($i=0; $i<`size $qs_checked_array`; $i++) if($qs_checked_array[$i]) $num_buttons++;
+
+	if ($win_type == 1)					// rebuild
+	{
+		window -e -h ($num_buttons * 20 + 300) -w 400 QuickSelectWindow;
+	} else
+	{
+		if ($layout_type == 1)			// row
+		{
+			int $w = (10 + ($num_buttons * $b_width));
+			if ($w < 146) $w = 146;
+			window -e -h (65 + $b_height) -w $w QuickSelectWindow;		
+		}else
+		{
+			window -e -h (85 + ($num_buttons * $b_height)) -w $b_width QuickSelectWindow;
+		}
+	}
+}
+
+//===========================================================================================================
+
+global proc refreshQSRebuild(string $main_layout) 
+{
+	int $layout_type =	`optionVar -query "QuickSelectSetFloaterLayoutType"`;
+	int $b_height =	`optionVar -query "QuickSelectSetFloaterButtonHeight"`;
+	int $b_width =		`optionVar -query "QuickSelectSetFloaterButtonWidth"`;
+
+	global int $qs_checked_array[];
+	string $quickSets[] =			loadQuickSets();	
+	int $n =						`size($quickSets)`;
+
+	if ($n == 0) 
+	{
+		showEmptyWindow();
+	} else 
+	{
+		setParent $main_layout;
+		string $old_children[] =			`layout -q -ca $main_layout`;
+		if (`size $old_children` == 2) deleteUI $old_children[0];
+		
+		string $form =			`formLayout -nd 100`;
+
+		string $set_tx =		`text -label "Quick Sets" -font "boldLabelFont"  -w 100`;
+		string $scroll =		`scrollLayout -hst 0`;
+			columnLayout -adj 1 -columnAttach "both" 5 -rowSpacing 5 ;
+			separator -style "none";
+
+			for ($i=0; $i<$n; $i++ ) 
+			{
+				string $set = $quickSets[$i];
+				checkBox -label `ls $set` 
+					 -v $qs_checked_array[$i]
+					 -ofc ("$qs_checked_array[" + $i + "] = false;")
+					 -onc ("$qs_checked_array[" + $i + "] = true ;");
+			}
+			setParent ..;
+		setParent $form ;
+
+		string $rebuild_b =		`button -label "Rebuild" -h 30 -w 200 -align "center"`;
+
+	setParent $form ;
+		
+		string $layout_tx =		`text -label "Window Options" -font "boldLabelFont" -w 100`;
+
+		string $layout_rdgrp =	`radioButtonGrp -label "Layout" -numberOfRadioButtons 2 -labelArray2 "One Row" "One Column" -sl $layout_type`;
+					
+		string $sep_layout =	`separator -style "single"`;
+
+		string $h_sldr_name =	`intSliderGrp -label "Button Height" -min 20 -max 50 -value $b_height -field true`;
+		string $w_sldr_name =	`intSliderGrp -label "Button Width"  -min 40 -max 300 -value $b_width -field true`;
+	
+
+		formLayout -e
+				-attachForm 		$set_tx		"top"	5	
+				-attachForm 		$set_tx		"left"	50	
+
+				-attachControl		$scroll		"top"	5	$set_tx
+				-attachPosition	$scroll		"left"	5	0
+				-attachPosition	$scroll		"right"	5	100
+				-attachControl		$scroll		"bottom"	5	$rebuild_b
+
+				-attachPosition	$rebuild_b	"left"	30	0
+				-attachPosition	$rebuild_b	"right"	30	100
+				-attachControl		$rebuild_b	"bottom"	10	$sep_layout
+
+				-attachPosition	$sep_layout	"left"	10	0
+				-attachPosition	$sep_layout	"right"	10	100
+				-attachControl		$sep_layout	"bottom"	10	$layout_tx
+
+				-attachForm		$layout_tx	"left"	50	 
+				-attachControl		$layout_tx	"bottom"	10	$layout_rdgrp
+
+				-attachControl		$layout_rdgrp	"bottom"	5	$h_sldr_name
+
+				-attachControl		$h_sldr_name	"bottom"	5	$w_sldr_name
+
+				-attachPosition	$w_sldr_name	"bottom"	15	100
+			$form;
+
+		button -e -c ( "optionVar -iv \"QuickSelectSetFloaterLayoutType\"   `radioButtonGrp -q -sl " + $layout_rdgrp + "` ;" +
+					"optionVar -iv \"QuickSelectSetFloaterButtonHeight\" `intSliderGrp -q -v " + $h_sldr_name + "` ;" +
+					"optionVar -iv \"QuickSelectSetFloaterButtonWidth\"  `intSliderGrp -q -v " + $w_sldr_name + "` ;" +
+									 "buildQuickSelectWindow;") 
+								$rebuild_b;
+//		button -e -c ( "refreshQSSelect  `radioButtonGrp -q -sl " + $layout_rdgrp + "` " +
+//									"`intSliderGrp -q -v " + $h_sldr_name + "` " +
+//									"`intSliderGrp -q -v " + $w_sldr_name + "` " +
+//									$main_layout + ";") 
+//								$rebuild_b;
+		formLayout -e 
+				-attachPosition	$form	"top"	0	0
+				-attachPosition	$form	"left"	0	0
+				-attachPosition	$form	"right"	0	100
+				-attachPosition	$form	"bottom"	0	100
+			$main_layout;
+		resizeWindow 1;
+	}
+	setParent ..;
+}
+
+//===========================================================================================================
+
+global proc refreshQSSelect(string $main_layout)					// return layout string
+{
+	int $layout_type =	`optionVar -query "QuickSelectSetFloaterLayoutType"`;
+	int $b_height =	`optionVar -query "QuickSelectSetFloaterButtonHeight"`;
+	int $b_width =		`optionVar -query "QuickSelectSetFloaterButtonWidth"`;
+
+	global int $qs_checked_array[];
+	string $quickSets[] =			loadQuickSets();	
+	int $n =						`size $quickSets`;
+
+	if ($n == 0) 
+		showEmptyWindow();
+	else 
+	{
+		setParent $main_layout;
+		string $old_children[] =			`layout -q -ca $main_layout`;
+//		if (`size $old_children` != 0) deleteUI $old_children;
+		if (`size $old_children` == 2) deleteUI $old_children[0];
+		string $buttons_layout;
+		switch ($layout_type)
+		{
+			case 1:									//one row
+//				$buttons_layout = `rowLayout	-nc $n 
+//										-cw1 $b_width 
+//										-cw2 $b_width $b_width 
+//										-cw3 $b_width $b_width $b_width 
+//										-cw4 $b_width $b_width $b_width $b_width 
+//										-cw5 $b_width $b_width $b_width $b_width $b_width 
+//										-cw6 $b_width $b_width $b_width $b_width $b_width $b_width
+//										-cl1 "center" 
+//										-cl2 "center" "center" 
+//										-cl3 "center" "center" "center" 
+//										-cl4 "center" "center" "center" "center" 
+//										-cl5 "center" "center" "center" "center" "center" 
+//										-cl6 "center" "center" "center" "center" "center" "center"`;
+				$buttons_layout = `gridLayout -nc $n -cw $b_width -ch $b_height`;
+				resizeWindow 0;
+				break;
+			case 2:									// one column
+//				$buttons_layout = `columnLayout -adj 1`;
+				$buttons_layout = `gridLayout -nc 1 -cw $b_width -ch $b_height`;
+				resizeWindow 0;
+				break;
+			default: 
+				print("Went to default layout. \n");
+				$buttons_layout = `rowLayout	-nc $n `;
+				resizeWindow 0;
+				break;
+		}
+
+		int $i = 0;
+		for ($s in $quickSets ) 
+		{
+			if ($qs_checked_array[$i])
+			{
+				button  -label $s 
+						-al "center"
+						-c ("selectWithFlagCommand( `menuItem -q -cb QS_add_selection` , \"" + $s + "\")") 
+						-w $b_width
+						-h $b_height;		
+			}
+			$i++;
+		}
+		formLayout -e 
+			-attachPosition	$buttons_layout		"top"	20	0
+			-attachPosition	$buttons_layout		"left"	0	0
+			-attachPosition	$buttons_layout		"right"	0	100
+			-attachPosition	$buttons_layout		"bottom"	0	100
+		$main_layout;
+
+		setParent ..;
+	}
+}
+
+//===========================================================================================================
+
+global proc QSAddRemove(int $is_add, string $set)
+{
+	if($is_add)
+		sets -e -add $set `ls -sl`;
+	else 
+		sets -e -rm  $set `ls -sl`;
+}
+
+//===========================================================================================================
+	
+global proc buildQuickSelectWindow() 
+{	
+	int $layout_type =	`optionVar -query "QuickSelectSetFloaterLayoutType"`;
+	int $b_height =	`optionVar -query "QuickSelectSetFloaterButtonHeight"`;
+	int $b_width =		`optionVar -query "QuickSelectSetFloaterButtonWidth"`;
+
+	string $quickSets[] = loadQuickSets();	
+	int $n = `size $quickSets`;
+
+	int $width= ($n == 0) ? 70 : (73 * $n);
+	int $height = 45 + $b_height;
+	if ($layout_type == 2) $height = 45 + ($n * $b_height);
+
+	if (`window -exists QuickSelectWindow`)  deleteUI QuickSelectWindow;
+	window -title "Quick Select" -h $height -w $width -menuBar true -mxb off QuickSelectWindow;
+
+	if ($n == 0) 
+		showEmptyWindow();
+	else 
+	{
+
+
+		string $main_layout =	`formLayout `;
+		menu -label "Menu";
+			menuItem -label "Create New Set"	-ecr false -c ("addNewQuickSet " + $main_layout + " ;");
+			menuItem -divider true;
+			menuItem -label "Rebuild"		-ecr false -c ("refreshQSRebuild " + $main_layout + " ;");
+		menu -label "Options";
+			menuItem -label "Add to selection" -checkBox false -ecr 0 QS_add_selection;
+			menuItem -divider true;
+			string $add_m =		`menuItem -label "Add to" -subMenu true`;
+				setParent -m ..;
+			menuItem -divider true;
+			string $rem_m =		`menuItem -label "Remove from" -subMenu true`;
+				setParent -m ..;
+			menuItem -divider true;
+			string $rename_menu =	`menuItem -label "Rename Set"	-subMenu true`; 
+				setParent -m ..;
+			menuItem -label "Clean Up Sets"	-ecr false -c ("cleanUpQuickSets " + $main_layout + " ;");
+			string $delete_menu =	`menuItem -label "Delete Set"	-subMenu true `;
+				setParent -m ..;
+			menuItem -divider true;
+			menuItem -label "About"			-ecr false -c "QSAbout();";
+
+		menuItem -e -pmc ("qsLoadSubMenu \"rename\" " + $rename_menu + " " + $main_layout + " ;") $rename_menu;
+		menuItem -e -pmc ("qsLoadSubMenu \"delete\" " + $delete_menu + " " + $main_layout + " ;") $delete_menu;
+		menuItem -e -pmc ("qsLoadSubMenu \"add\" " + $add_m + " " + $main_layout + " ;") $add_m;
+		menuItem -e -pmc ("qsLoadSubMenu \"rm\" " + $rem_m + " " + $main_layout + " ;") $rem_m;
+
+		refreshQSSelect $main_layout;
+		
+		setParent $main_layout;
+		string $add_b =		`button -label "Add to Selection = Off" -h 18 -w 100`;
+		button -e -c ("if(!`menuItem -q -cb QS_add_selection`) {menuItem -e -cb 1 QS_add_selection; button -e -label \"Add to Selection = On\" "+$add_b + ";}else {menuItem -e -cb 0 QS_add_selection; button -e -label \"Add to Selection = Off\" "+$add_b+";}")
+			$add_b;
+		menuItem -e -c ("if(`menuItem -q -cb QS_add_selection`) {menuItem -e -cb 1 QS_add_selection; button -e -label \"Add to Selection = On\" "+$add_b + ";}else {menuItem -e -cb 0 QS_add_selection; button -e -label \"Add to Selection = Off\" "+$add_b+";}")
+			QS_add_selection;
+
+		formLayout -e 
+			-attachForm		$add_b		"top"	0	
+			-attachPosition	$add_b		"left"	0	0
+			-attachPosition	$add_b		"right"	0	100
+//			-attachPosition	$add_b		"bottom"	20	0
+		$main_layout;
+
+	}	
+	optionVar -iv "QuickSelectSetFloaterLayoutType"	$layout_type;
+	optionVar -iv "QuickSelectSetFloaterButtonHeight" $b_height;
+	optionVar -iv "QuickSelectSetFloaterButtonWidth"	$b_width;
+
+	showWindow QuickSelectWindow;
+}
+
+//===========================================================================================================
+
+global proc showEmptyWindow()
+{
+	if (`window -exists QuickSelectWindow`)  deleteUI QuickSelectWindow;
+
+	window -title "Quick Select" -h 50 -w 100 QuickSelectWindow;
+	
+	columnLayout -adj 1;
+		button -label "Create New Set" -height 40 -c "CreateQuickSelectSet; $qs_checked_array[0]=1; buildQuickSelectWindow";	
+
+	showWindow QuickSelectWindow;
+}
+	
+
+//===========================================================================================================
+
+global proc quickSelectSetsFloater() {
+
+	if (`window -exists QuickSelectWindow`) deleteUI QuickSelectWindow;
+
+//	global string $quickSets[];
+	global int $qs_checked_array[];
+
+	if(!`optionVar -exists "QuickSelectSetFloaterLayoutType"`) 
+	{
+		optionVar -iv "QuickSelectSetFloaterLayoutType"	1;
+		optionVar -iv "QuickSelectSetFloaterButtonHeight" 35;
+		optionVar -iv "QuickSelectSetFloaterButtonWidth"	80;
+	}
+
+//print $layout_type;
+	string $quickSets[] = loadQuickSets();	
+	
+	int $n;
+	$n = size($quickSets);
+	if ( $n == 0)
+	{
+		showEmptyWindow();
+	}else
+	{
+		resetCheckedArray($quickSets);				// show all to start
+		buildQuickSelectWindow;				// default is oneRow
+	}
+//	scriptJob -e "NewSceneOpened" -p "QuickSelectWindow" "if (\`window -exists QuickSelectWindow\`) deleteUI QuickSelectWindow;";
+//	scriptJob -e "SceneOpened"	-p "QuickSelectWindow" "if (\`window -exists QuickSelectWindow\`) deleteUI QuickSelectWindow;";
+}
+
+	
+
+
+
+global proc QSAbout()
+{
+	confirmDialog  -title "About" 
+				-message  ("Rebuild: Choose which Select Sets to show.\n" + 
+						"Cleanup: Remove buttons for sets that no longer exist.\n" +
+						"\nWritten by Sam Gannaway. \n 2003" )
+				-ma "left" 
+				-button "Close" ;
+}
+
+//===========================================================================================================
+
+
+global proc qsLoadSubMenu(string $type, string $menu, string $main_layout)
+{
+	string $quickSets[] = loadQuickSets();	
+	setParent -m $menu;
+	menu -e -dai $menu;
+
+	for ($s in $quickSets ) 
+	{
+		switch($type)
+		{
+			case "rename":
+				menuItem	-label $s	
+					-ecr false
+					-c ("renameQuickSet " + $s + " " + 
+										$main_layout + " ;")
+					;
+			break;
+			case "delete":
+			menuItem	-label $s		
+					-ecr false 
+					-c (	"deleteQuickSet " + $s + " ;" +
+						"refreshQSSelect " + $main_layout + " ;")
+					;
+			break;
+			case "add":
+			menuItem	-label $s		
+					-ecr false 
+					-c (	"QSAddRemove 1 " + $s + " ;" )
+					;
+			break;
+			case "rm":
+			menuItem	-label $s		
+					-ecr false 
+					-c (	"QSAddRemove 0 " + $s + " ;")
+					;
+		}
+	}
+	setParent -m ..;
+}

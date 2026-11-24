@@ -1,0 +1,32 @@
+global proc AEtagTransformTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    AEtmoTagGroups;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "transformGroup";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Transform" -collapse 0;
+        editorTemplate -addControl "translate";
+        editorTemplate -addControl "rotate";
+        editorTemplate -addControl "scale";
+        editorTemplate -addControl "normalOffset";
+        editorTemplate -addControl "pivot";
+        editorTemplate -addControl "customPivot";
+        editorTemplate -addControl "orientation";
+        editorTemplate -addSeparator;
+        editorTemplate -addControl "falloffRadius";
+        editorTemplate -addControl "falloffMode";
+        AEaddRampControl ($nodeName + ".falloffCurve");
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 1;
+        editorTemplate -addControl "tagPrefix";
+        editorTemplate -addControl "perGroupTags";
+        editorTemplate -addControl "carryInputTags";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "transformGroup";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

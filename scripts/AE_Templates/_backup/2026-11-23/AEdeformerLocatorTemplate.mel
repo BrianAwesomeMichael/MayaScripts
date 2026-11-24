@@ -1,0 +1,18 @@
+global proc AEdeformerLocatorTemplate ( string $nodeName )
+{
+    editorTemplate -beginScrollLayout;
+ 
+    editorTemplate -beginLayout "Radius Controls" -collapse 0;
+        editorTemplate -addControl "innerRadius";
+        editorTemplate -addControl "outterRadius";
+	editorTemplate -addControl "maxHeight" ;
+	editorTemplate -addControl "typeDisplay" ;
+ 	editorTemplate -addControl "showLocator" ;
+
+    editorTemplate -endLayout;
+ 
+    AEdependNodeTemplate $nodeName;
+ 
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

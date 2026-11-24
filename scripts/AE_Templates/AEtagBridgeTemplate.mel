@@ -1,0 +1,24 @@
+global proc AEtagBridgeTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    AEtmoTagGroups;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "bridgePair";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Bridge" -collapse 0;
+        editorTemplate -addControl "divisions";
+        editorTemplate -addControl "curvature";
+        editorTemplate -addControl "offset";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 1;
+        editorTemplate -addControl "tagPrefix";
+        editorTemplate -addControl "perGroupTags";
+        editorTemplate -addControl "carryInputTags";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "bridgePair";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

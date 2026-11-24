@@ -1,0 +1,139 @@
+//This melScript was designed initially for editing across blendshpape objects.
+//Given the selection of two polyObject transforms, user can transfer selection of components
+//back and fourth between them.  
+global proc ps_moveSelectionToBlendshapeObject()
+{
+	string $selected_verts[] = `ls -sl`;
+	string $main_head = $selected_verts[0];
+	string $target = $selected_verts[1];	
+	if (`window -exists ps_selection_switcher_window`)
+	{
+	  	deleteUI ps_selection_switcher_window;
+	}
+	window -menuBar true -widthHeight 500 200 -title "Component Selection Transfer Window" ps_selection_switcher_window;
+		menu -label "Help";
+			menuItem -label "Info" -c "ps_moveSelectionInfoWdw";
+		columnLayout -columnAttach "both" 5 -rowSpacing 10 -columnWidth 280 MainColumn;
+			text -label ("1. Select Two DUPLICATED Transforms of polyObjects\n"+
+						"2. Refresh Window"
+						) ps_tx1_2;
+			button -label "Refresh Window" -command "source ps_moveSelectionToBlendshapeObject;ps_moveSelectionToBlendshapeObject;" RefreshWindowButton;
+			text -label ("3. Select components of one object\n"+
+						"4. Press \"Switch to-->\" buttons"
+						) ps_tx3_4;
+			button -label ("Switch to--> Second" /*+ $target*/) 
+				-command 
+				(
+					"ps_step3And4;"
+					+ "print(\"Selection Transfered To:"+$target+"\");"		
+					+ "ps_switchObjectOver(\""+ $target +"\", \""+ $main_head +"\");"
+					+ "hilite -r\""+ $target +"\";"
+					+ "hilite -tgl\""+ $main_head +"\";"
+				) 
+						ps_FirstSelectionButton;
+			text -label ("First:" + $main_head) ps_tLabel1;
+			text -label ("Second:" + $target) ps_tLabel2;
+			button -label ("Switch to--> First" /*+ $main_head*/) -command ("ps_step3And4;"
+																+ "print(\"Switched to:"+$main_head+"\");"	
+																+ "ps_switchObjectOver(\"" 
+																+ $main_head + "\", \"" 
+																+ $target + "\"); hilite -r\"" 
+																+ $main_head +"\";     hilite -tgl\"" 
+																+ $target +"\";      ") 
+						ps_SecondSelectionButton;
+			if($main_head == "") text -e -label "There isn't a \"First\" object selected yet" ps_tLabel1;
+			if($target == "") text -e -label "There isn't a \"Second\" object selected yet" ps_tLabel2;
+			showWindow ps_selection_switcher_window;
+			window -e -widthHeight 370 320  ps_selection_switcher_window;
+			string $tsfrms[] = `ls -sl`;
+			source ps_selectOnlyMeshBelowScript;
+			ps_selectOnlyMeshBelowScript;
+			string $objs[] = `ls -sl`;
+			int $num;
+			string $nums[];
+			string $ps_go;
+			for($ps_each in $objs)
+			{
+				if (size($objs)!= 2)
+				{
+					warning "Select exactly two objects.";
+					$ps_go = "0";
+					text -e -label "First: ERROR! Two objects needed." ps_tLabel1;
+					text -e -label "Second: ERROR! Two objects needed." ps_tLabel2;
+				}
+				else
+				{
+					select -r $ps_each;
+					PolySelectConvert 3;
+					string $ls[] = `ls -fl -sl`;
+					int $num = (size($ls));
+					stringArrayInsertAtIndex((size($nums)), $nums, $num);
+					if((size($nums))==2)
+					{
+						if($nums[0]!=$nums[1])
+						{ 
+							warning "Not Alike.  Check Steps 1 & 2.";
+							button -e -label "Check Steps 1 & 2. Refresh Window." RefreshWindowButton;
+							$ps_go = "0";
+							text -e -label "First: ERROR! Not Alike!" ps_tLabel1;
+							text -e -label "Second: ERROR! Not Alike!" ps_tLabel2;
+						}
+						if($nums[0]==$nums[1])
+						{
+							print"They're Alike. Proceed to steps 3 & 4.";
+							$ps_go = ($ps_go + "1");
+							if($ps_go == "1")
+							{
+								button -e -label "They're Alike. Proceed to steps 3 and 4." RefreshWindowButton;
+								text -e -label ("Step 1, done.\n"+
+											"Step 2, done."
+											)ps_tx1_2;
+							}
+						}
+						
+					}
+				}
+			}
+			select -cl;
+			select -r $tsfrms;
+}
+global proc ps_switchObjectOver(string $first, string $second)
+{
+	string $selected_verts[] = `ls -sl`;
+	string $component;
+	string $new_selection;
+	for( $component in $selected_verts)
+		{
+			$new_selection += `substitute $second $component $first` + " ";
+		}
+	select -r `stringToStringArray $new_selection " "` ;
+	window -e -widthHeight 350 280 ps_selection_switcher_window;
+}
+global proc ps_step3And4()
+{
+	text -e -label ("Step 3, done.\n"+
+						"4. Press a \"Switch to-->\" button"
+						) ps_tx3_4;
+}
+global proc ps_moveSelectionInfoWdw()
+{
+	if (`window -exists ps_mvSelInfoWdw`){
+		  	deleteUI ps_mvSelInfoWdw;
+	}
+	window -title "Component Selection Transfer Window Info" ps_mvSelInfoWdw;
+	columnLayout -columnAttach "both" 5 -rowSpacing 10 -columnWidth 250 MainColumn;
+	text -label 
+		(
+			"This melScript was, initially, designed for \n" 
+			+"editing across blendshpape objects.  \n"
+			+"\n"
+			+"Given the selection of two polyObject transforms, \n"
+			+"user can transfer selection of components \n"
+			+"back and fourth between them.\n" 
+		);
+	showWindow ps_mvSelInfoWdw;
+	window -e -widthHeight 400 200 ps_mvSelInfoWdw;
+}
+
+
+

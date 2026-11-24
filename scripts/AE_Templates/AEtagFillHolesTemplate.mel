@@ -1,0 +1,23 @@
+global proc AEtagFillHolesTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    AEtmoTagGroups;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "fillGroup";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Fill Holes" -collapse 0;
+        editorTemplate -addControl "fillAll";
+        editorTemplate -addControl "fillMode";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 1;
+        editorTemplate -addControl "tagPrefix";
+        editorTemplate -addControl "perGroupTags";
+        editorTemplate -addControl "carryInputTags";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "fillGroup";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

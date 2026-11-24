@@ -1,0 +1,208 @@
+
+// have movePivot return current position for first call
+
+global proc float[] movePivot()
+{
+	string $selections[] = `ls -sl`;
+	float $all_cur[];
+	int $cur_i;
+
+	for ($obj in $selections)
+	{
+		float $cur_a[] =			`xform -q -ws -piv $obj`;
+		float $min_a[] =			`getAttr ($obj + ".boundingBoxMin")`;
+		float $cen_a[] =			`getAttr ($obj + ".center")`;
+		float $max_a[] =			`getAttr ($obj + ".boundingBoxMax")`;
+
+		$all_cur[$cur_i] = $cur_a[0]; $cur_i++;
+		$all_cur[$cur_i] = $cur_a[1]; $cur_i++;
+		$all_cur[$cur_i] = $cur_a[2]; $cur_i++;
+
+		int $x_spot, $y_spot, $z_spot;
+		int $choice_a[] =			(`optionVar -ex "movePivotOpt"`) ? `optionVar -q "movePivotOpt"` : {0,0,0};
+		$x_spot = $choice_a[0]; 
+		$y_spot = $choice_a[1]; 
+		$z_spot = $choice_a[2];
+
+		float $x, $y, $z;
+		switch ($x_spot)
+		{
+			case 1:
+				$x = $cur_a[0];
+				break;
+			case 2:
+				$x = $min_a[0];
+				break;
+			case 3:
+				$x = $cen_a[0];
+				break;
+			case 4:
+				$x = $max_a[0];
+				break;
+		}
+		switch ($y_spot)
+		{
+			case 1:
+				$y = $cur_a[1];
+				break;
+			case 2:
+				$y = $min_a[1];
+				break;
+			case 3:
+				$y = $cen_a[1];
+				break;
+			case 4:
+				$y = $max_a[1];
+				break;
+		}
+		switch ($z_spot)
+		{
+			case 1:
+				$z = $cur_a[2];
+				break;
+			case 2:
+				$z = $min_a[2];
+				break;
+			case 3:
+				$z = $cen_a[2];
+				break;
+			case 4:
+				$z = $max_a[2];
+				break;
+		}
+
+		xform -ws -piv $x $y $z $obj;
+
+		optionVar -iv  "movePivotOpt" $x_spot;
+		optionVar -iva "movePivotOpt" $y_spot;
+		optionVar -iva "movePivotOpt" $z_spot;
+	}
+	return $all_cur;
+}
+
+//==================================================================================================
+
+global proc movePivotApplyChange(int $axis, int $change)
+{
+	global float $current_pos_a[];
+	string $objects[] = `ls -sl`;
+	for ($i=0; $i<`size($objects)`; $i++)
+	{
+		string $obj = $objects[$i];
+		float $cur_a[] = `xform -q -ws -piv $obj`;
+		switch ($change)
+		{
+			case 1:											// No change
+				float $current = $current_pos_a[(3*$i)+$axis];
+				$cur_a[$axis] = $current;
+				break;
+			case 2:											// Min
+				float $min_a[] = `getAttr ($obj + ".boundingBoxMin")`;
+				$cur_a[$axis] = $min_a[$axis];
+				break;
+			case 3:											// Cen
+				float $cen_a[] = `getAttr ($obj + ".center")`;
+				$cur_a[$axis] = $cen_a[$axis];
+				break;
+			case 4:											// Max
+				float $max_a[] = `getAttr ($obj + ".boundingBoxMax")`;
+				$cur_a[$axis] = $max_a[$axis];
+				break;
+		}
+	
+		xform -ws -piv $cur_a[0] $cur_a[1] $cur_a[2] $obj;
+	}
+}
+
+//==================================================================================================
+
+global proc movePivotOptions()
+{
+	global float $current_pos_a[];
+	clear $current_pos_a;
+	
+	if (`window -ex movePivotOptionsWindow`) deleteUI movePivotOptionsWindow;
+	window -title "Move Pivot Options" -h 300 -w 500 movePivotOptionsWindow;
+
+	string $form = `formLayout -nd 100`;
+
+	string $x_grp = `radioButtonGrp -label "X" -nrb 4 -cw5 30 90 90 90 90 -cal 1 "left" -labelArray4 "No Change" "BBox Min" "Center" "BBox Max"`;
+	string $y_grp = `radioButtonGrp -label "Y" -nrb 4 -cw5 30 90 90 90 90 -cal 1 "left" -labelArray4 "No Change" "BBox Min" "Center" "BBox Max"`;
+	string $z_grp = `radioButtonGrp -label "Z" -nrb 4 -cw5 30 90 90 90 90 -cal 1 "left" -labelArray4 "No Change" "BBox Min" "Center" "BBox Max"`;
+ 
+	string $move_b =  `button -label "Move Pivot" -h 30`;
+	string $cancel_b = `button -label "Cancel"	 -h 30`;
+
+
+	formLayout -e
+		-attachForm	$x_grp	"top"	30
+		-attachForm	$x_grp	"left"	45
+
+		-attachControl	$y_grp	"top"	20	$x_grp
+		-attachForm	$y_grp	"left"	45
+
+		-attachControl	$z_grp	"top"	20	$y_grp
+		-attachForm	$z_grp	"left"	45
+	$form;
+
+	formLayout -edit
+		-numberOfDivisions 100
+
+		-attachForm     $move_b		"left"	3
+		-attachForm     $move_b		"bottom"	3
+		-attachPosition $move_b		"right"	2	50
+
+		-attachPosition $cancel_b	"left"	2	50
+		-attachForm     $cancel_b	"bottom"	3
+		-attachForm     $cancel_b	"right"	3
+		$form;
+
+	int $xyz_a[] = {1,1,1};
+	if (`optionVar -ex "movePivotOpt"`) $xyz_a = `optionVar -q "movePivotOpt"`;
+	else
+	{
+		optionVar -iv  "movePivotOpt" 1;
+		optionVar -iva "movePivotOpt" 1;
+		optionVar -iva "movePivotOpt" 1;
+	}
+
+// must save for all objects
+	string $objects[] = `ls -sl`;
+	for ($i=0; $i<`size($objects)`; $i++)
+	{
+		string $obj = $objects[$i];
+		float $cur_a[] = `xform -q -ws -piv $obj`;
+		for ($k=0;$k<3;$k++) $current_pos_a[(3*$i)+$k] = $cur_a[$k];
+	}
+	radioButtonGrp -e -onc ("movePivotApplyChange 0 `radioButtonGrp -q -sl " + $x_grp + "`;") $x_grp;
+	radioButtonGrp -e -onc ("movePivotApplyChange 1 `radioButtonGrp -q -sl " + $y_grp + "`;") $y_grp;
+	radioButtonGrp -e -onc ("movePivotApplyChange 2 `radioButtonGrp -q -sl " + $z_grp + "`;") $z_grp;
+
+	radioButtonGrp -e -select $xyz_a[0] $x_grp;
+	radioButtonGrp -e -select $xyz_a[1] $y_grp;
+	radioButtonGrp -e -select $xyz_a[2] $z_grp;
+
+	button -e -c ( "optionVar -iv  \"movePivotOpt\" `radioButtonGrp -q -select " + $x_grp + "`; " +
+				"optionVar -iva \"movePivotOpt\" `radioButtonGrp -q -select " + $y_grp + "`; " +
+				"optionVar -iva \"movePivotOpt\" `radioButtonGrp -q -select " + $z_grp + "`; " +
+				"deleteUI movePivotOptionsWindow;")
+			$move_b;
+
+	button -e -c ( "undoMovePivotOptions; " +  
+				"deleteUI movePivotOptionsWindow;")
+			$cancel_b;
+
+	showWindow movePivotOptionsWindow;
+}
+
+
+global proc undoMovePivotOptions()
+{
+	global float $current_pos_a[];
+	string $objects[] = `ls -sl`;
+	for ($i=0; $i<`size($objects)`; $i++)
+	{
+		string $obj = $objects[$i];
+		xform -ws -piv $current_pos_a[(3*$i)] $current_pos_a[(3*$i)+1] $current_pos_a[(3*$i)+2] $obj;
+	}
+}

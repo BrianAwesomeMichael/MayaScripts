@@ -1,0 +1,188 @@
+// Attribute Editor layout for vesselGen (the curve generator; meshing settings are on vesselMesher)
+
+// ---- level[]: one frame per generation, with Add / Remove and a guide curve per level
+global proc AEvesselLevelsNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2 AEvesselLevelsCol;
+    setParent ..;
+    AEvesselLevelsReplace $plug;
+}
+
+global proc AEvesselLevelsReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    setParent AEvesselLevelsCol;
+    string $kids[] = `columnLayout -q -childArray AEvesselLevelsCol`;
+    for ($k in $kids) deleteUI $k;
+
+    int $ids[] = `getAttr -multiIndices ($node + ".level")`;
+    int $n = size($ids);
+    if ($n == 0)
+        text -label "No levels: every generation uses the defaults." -align "left";
+    for ($i = 0; $i < $n; $i++) {
+        string $e = $node + ".level[" + $ids[$i] + "]";
+        string $label = "Generation " + ($i + 1);
+        if ($i == $n - 1 && $n > 0) $label += " and after";
+        frameLayout -label $label -collapsable 1 -collapse ($i > 0) -marginWidth 4;
+            columnLayout -adjustableColumn 1;
+                attrControlGrp -attribute ($e + ".lengthMin") -label "Length Min";
+                attrControlGrp -attribute ($e + ".lengthMax") -label "Length Max";
+                attrControlGrp -attribute ($e + ".spread") -label "Spread";
+                attrControlGrp -attribute ($e + ".roll") -label "Roll";
+                attrControlGrp -attribute ($e + ".curl") -label "Curl";
+                attrControlGrp -attribute ($e + ".randomness") -label "Randomness";
+                attrControlGrp -attribute ($e + ".taper") -label "Taper";
+                attrControlGrp -attribute ($e + ".thickness") -label "Thickness";
+                attrControlGrp -attribute ($e + ".branchesMin") -label "Branches Min";
+                attrControlGrp -attribute ($e + ".branchesMax") -label "Branches Max";
+                string $src[] = `listConnections -s 1 -d 0 ($e + ".guideCurve")`;
+                rowLayout -numberOfColumns 4 -columnWidth4 145 120 70 50 -columnAttach4 "right" "both" "both" "both";
+                    text -label "Guide Curve";
+                    textField -editable 0 -text (size($src) ? $src[0] : "(none)");
+                    button -label "Selected" -annotation "Branches of this generation copy the selected curve's shape"
+                        -command ("AEvesselGuide " + $node + " " + $ids[$i] + " 1");
+                    button -label "Clear" -command ("AEvesselGuide " + $node + " " + $ids[$i] + " 0");
+                setParent ..;
+            setParent ..;
+        setParent ..;
+    }
+    rowLayout -numberOfColumns 3 -columnWidth3 145 110 110;
+        text -label "";
+        button -label "Add Generation" -command ("python(\"import tag_mesh_ops as tmo; tmo.add_level('" + $node
+                                                 + "')\"); AEvesselLevelsReplace " + $node + ".level");
+        button -label "Remove Last" -command ("python(\"import tag_mesh_ops as tmo; tmo.remove_level('" + $node
+                                              + "')\"); AEvesselLevelsReplace " + $node + ".level");
+    setParent ..;
+}
+
+global proc AEvesselGuide(string $node, int $index, int $useSel)
+{
+    string $curve = "";
+    if ($useSel) {
+        string $sel[] = `ls -sl -o`;
+        for ($s in $sel)
+            if (`nodeType $s` == "nurbsCurve" || size(`listRelatives -s -ni -type nurbsCurve $s`)) { $curve = $s; break; }
+        if ($curve == "") { warning "Select a NURBS curve first."; return; }
+    }
+    python("import tag_mesh_ops as tmo; tmo.set_level('" + $node + "', " + $index + ", guide="
+           + ($curve == "" ? "False" : ("'" + $curve + "'")) + ")");
+    AEvesselLevelsReplace ($node + ".level");
+}
+
+// ---- collision meshes: show what is connected, set from the selection
+global proc AEvesselMeshesNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 AEvesselMeshCol;
+        rowLayout -numberOfColumns 4 -columnWidth4 145 120 70 50 -columnAttach4 "right" "both" "both" "both";
+            text -label "Collide Meshes";
+            textField -editable 0 AEvesselCollideFld;
+            button -label "Selected" -annotation "Branches run along the selected meshes instead of through them" AEvesselCollideSet;
+            button -label "Clear" AEvesselCollideClear;
+        setParent ..;
+    setParent ..;
+    AEvesselMeshesReplace $plug;
+}
+
+global proc AEvesselMeshesReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    string $c[] = `listConnections -s 1 -d 0 ($node + ".collideMesh")`;
+    textField -e -text (size($c) ? stringArrayToString($c, ", ") : "(none)") AEvesselCollideFld;
+    button -e -command ("AEvesselMeshSet " + $node + " 1") AEvesselCollideSet;
+    button -e -command ("AEvesselMeshSet " + $node + " 0") AEvesselCollideClear;
+}
+
+global proc AEvesselMeshSet(string $node, int $useSel)
+{
+    string $meshes[];
+    if ($useSel) {
+        for ($s in `ls -sl -o`)
+            if (`nodeType $s` == "mesh" || size(`listRelatives -s -ni -type mesh $s`)) $meshes[size($meshes)] = $s;
+        if (!size($meshes)) { warning "Select one or more meshes first."; return; }
+    }
+    string $py = "[]";
+    if (size($meshes)) $py = "['" + stringArrayToString($meshes, "', '") + "']";
+    python("import tag_mesh_ops as tmo; tmo.set_collide('" + $node + "', " + $py + ")");
+    AEvesselMeshesReplace ($node + ".collideMesh");
+}
+
+// ---- the curves: regenerate (replaces the generated ones), live, select
+global proc AEvesselCurvesNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2 AEvesselCurvesCol;
+        text -align "left" -font "smallPlainLabelFont" -label
+            "  Makes editable curves (one transform) with startRadius / endRadius; the mesher meshes them.";
+        rowLayout -numberOfColumns 3 -columnWidth3 145 130 120;
+            text -label "";
+            button -label "Regenerate Curves" -annotation "Replaces the curves this generator made (curves you added stay)" AEvesselRegenBtn;
+            checkBox -label "Live" -annotation "Regenerate whenever a setting here changes (replaces your edits to the generated curves)" AEvesselLiveBox;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 145 130 120;
+            text -label "";
+            button -label "Select Curves" AEvesselSelCurvesBtn;
+            button -label "Select Mesher" AEvesselSelMesherBtn;
+        setParent ..;
+    setParent ..;
+    AEvesselCurvesReplace $plug;
+}
+
+global proc AEvesselLive(string $node, int $on)
+{
+    python("import tag_mesh_ops as tmo; tmo.vessel_live('" + $node + "', " + ($on ? "True" : "False") + ")");
+}
+
+global proc AEvesselCurvesReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    button -e -command ("python(\"import tag_mesh_ops as tmo; tmo.vessel_curves('" + $node + "')\")") AEvesselRegenBtn;
+    checkBox -e -value (python("import tag_mesh_ops as tmo; tmo.vessel_is_live('" + $node + "')"))
+        -changeCommand ("AEvesselLive " + $node + " #1") AEvesselLiveBox;
+    button -e -command ("python(\"import tag_mesh_ops as tmo; g = tmo.vessel_group('" + $node
+                        + "'); g and tmo.cmds.select(g)\")") AEvesselSelCurvesBtn;
+    button -e -command ("python(\"import tag_mesh_ops as tmo; m = tmo.vessel_mesher('" + $node
+                        + "'); m and tmo.cmds.select(m)\")") AEvesselSelMesherBtn;
+}
+
+global proc AEvesselGenTemplate(string $nodeName)
+{
+    // the curve row is shared with gpuExtrude's template
+    if (!`exists AEtmoCurveNew`) eval("source \"AEgpuExtrudeTemplate.mel\"");
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Curves" -collapse 0;
+        editorTemplate -callCustom "AEvesselCurvesNew" "AEvesselCurvesReplace" "seed";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Trunk" -collapse 0;
+        editorTemplate -callCustom "AEtmoCurveNew" "AEtmoCurveReplace" "inCurve";
+        editorTemplate -addControl "trunkRadius";
+        editorTemplate -addControl "trunkTaper";
+        editorTemplate -addControl "trunkLengthMin";
+        editorTemplate -addControl "trunkLengthMax";
+        editorTemplate -addSeparator;
+        editorTemplate -label "No Curve: Axis" -addControl "trunkAxis";
+        editorTemplate -label "No Curve: Length" -addControl "trunkLength";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Branching" -collapse 0;
+        editorTemplate -addControl "generations";
+        editorTemplate -addControl "seed";
+        editorTemplate -addControl "splitRatio";
+        editorTemplate -addControl "splitRandom";
+        editorTemplate -addControl "minRadius";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Generations" -collapse 0;
+        editorTemplate -callCustom "AEvesselLevelsNew" "AEvesselLevelsReplace" "level";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Collision" -collapse 0;
+        editorTemplate -callCustom "AEvesselMeshesNew" "AEvesselMeshesReplace" "collideMesh";
+        editorTemplate -label "Gap" -addControl "collideGap";
+        editorTemplate -label "Recover" -addControl "collideRecover";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "inCurve";
+    string $outs[] = {"outPoints", "outCounts", "outStartRadius", "outEndRadius", "outParent", "mesher"};
+    for ($o in $outs) editorTemplate -suppress $o;
+    editorTemplate -suppress "level";
+    editorTemplate -suppress "collideMesh";
+    editorTemplate -suppress "placementMatrix";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

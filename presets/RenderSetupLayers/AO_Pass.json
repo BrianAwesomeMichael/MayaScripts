@@ -1,0 +1,131 @@
+[
+  {
+    "renderSetupLayer": {
+      "collections": [
+        {
+          "renderSettingsCollection": {
+            "children": [
+              {
+                "absUniqueOverride": {
+                  "attrValue": {
+                    "connectable": true, 
+                    "max": 20.0, 
+                    "min": 0.05000000074505806, 
+                    "softMax": 2.200000047683716, 
+                    "softMin": 0.0, 
+                    "type": "Float", 
+                    "value": 1.0
+                  }, 
+                  "attribute": "cmap_gamma", 
+                  "localRender": false, 
+                  "name": "cmap_gamma1", 
+                  "selfEnabled": true, 
+                  "targetNodeName": "vraySettings"
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "RenderSettingsCollection1", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "", 
+                "pattern": "", 
+                "staticSelection": "defaultRenderGlobals\ndefaultResolution\nvraySettings\ndefaultRenderQuality", 
+                "typeFilter": 0
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }, 
+        {
+          "collection": {
+            "children": [
+              {
+                "collection": {
+                  "children": [
+                    {
+                      "shaderOverride": {
+                        "attribute": "", 
+                        "connectionStr": "Dirt_AO.outColor", 
+                        "localRender": false, 
+                        "name": "AOOverride", 
+                        "selfEnabled": true
+                      }
+                    }
+                  ], 
+                  "isolateSelected": false, 
+                  "name": "AllObjects_shadingEngines", 
+                  "selector": {
+                    "simpleSelector": {
+                      "customFilterValue": "", 
+                      "pattern": "*", 
+                      "staticSelection": "", 
+                      "typeFilter": 11
+                    }
+                  }, 
+                  "selfEnabled": true
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "AllObjects", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "", 
+                "pattern": "", 
+                "staticSelection": "", 
+                "typeFilter": 1
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }, 
+        {
+          "collection": {
+            "children": [
+              {
+                "collection": {
+                  "children": [
+                    {
+                      "shaderOverride": {
+                        "attribute": "", 
+                        "connectionStr": "Matte_BlackHole.outColor", 
+                        "localRender": false, 
+                        "name": "BlackHoleOverride", 
+                        "selfEnabled": true
+                      }
+                    }
+                  ], 
+                  "isolateSelected": false, 
+                  "name": "Blackhole_shadingEngines", 
+                  "selector": {
+                    "simpleSelector": {
+                      "customFilterValue": "", 
+                      "pattern": "*", 
+                      "staticSelection": "", 
+                      "typeFilter": 11
+                    }
+                  }, 
+                  "selfEnabled": true
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "Blackhole", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "", 
+                "pattern": "", 
+                "staticSelection": "", 
+                "typeFilter": 1
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }
+      ], 
+      "name": "AO", 
+      "renderable": true
+    }
+  }
+]

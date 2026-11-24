@@ -1,0 +1,1605 @@
+/*
+This menu sources melScripts collected or created over the years.
+This was designed for use in Maya 2014
+*/
+
+//  source ps_meditechCollectionMenu;
+
+	global string $gMainWindow;
+	string $window = $gMainWindow;
+	if ( `window -q -menuBar $window` )
+	{
+		setParent $window;
+			if (`menu -ex ps_meditechCollectionMenu`) deleteUI ps_meditechCollectionMenu;
+			menu -label "Meditech Collection" -aob true -mn "c" -tearOff true ps_meditechCollectionMenu;
+/*SELECTIONS--------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Selections" -to true -allowOptionBoxes true;
+                menuItem -label ("Convert Animation Selection GUI") 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_convertAnimationSelectionWdw;reload(ps_convertAnimationSelectionWdw);ps_convertAnimationSelectionWdw.ps_convertAnimationSelectionWdw()\")") 
+                         -ann ("The point of this script GUI is to provide a suite of conversion scripts for animation purposes");      
+				menuItem -label "Hold Selection" 
+                         -ecr true 
+                         -ann "Will save what you have selected" 
+                         -ec true 
+                         -c "ps_relColl; source ps_holdSelection.mel; ps_holdSelection;";
+                         //-c "source ps_holdSelection.mel; ps_holdSelection;";
+				menuItem -label "Load Selection"  
+                         -ann "Will re-select the saved selection" 
+                         -ec true 
+                         -c " source ps_holdSelection.mel; ps_loadSelection;";
+				menuItem -label "Invert Selection" 
+                         -ecr true  
+                         -ann "Invert the current components/objects selection."                         
+                         -ec true 
+                         -c " ps_invertSelection;";
+				menuItem -divider true;		
+                menuItem -label "WildCard Select Transform GUI"
+                         -ecr true  
+                         -ec true 
+                         -command "source ps_wildcardSelectTransformGUI; ps_wildcardSelectTransformGUI;"                         
+                         -annotation "This lets you select objects based on a shared name or character" ;       
+                menuItem -label "Select Connected"
+                         -ecr true  
+                         -ec true 
+						 -command "mh_selectConnected"
+						 -annotation "Selects connected Polys/Verts/Edges/UVs" ;                         
+				menuItem -label "Select By Type Window" 
+                         -ann ("Enter the name of the nodeType you'd like to select.  "+
+                         "It will select all of them in the scene.") 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_selectByType; ps_selectByType;";				
+				menuItem -divider true;
+				menuItem -label "Rain Man Counts" 
+                         -ann ("Rain Man counts however many items that are selected. "+
+                         " It also counts how many components you have selected.") 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_rainMan; ps_rainMan;";
+				menuItem -divider true;
+				menuItem -label "Select Group's Child Transforms" 
+                         -ann "Select Group's Child Transforms, One Level Down" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_selectGroupContents.mel; ps_selectGroupContents(0);";
+				menuItem -label "Select Group's Child Transforms, Recursive" 
+                         -ann "Select Group's Child Transforms, All Of Them" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_selectGroupContents.mel; ps_selectGroupContents(1);";
+				menuItem -divider true;			
+				menuItem -label "Select Hidden" 
+                         -ann "Given selection of a hierarchy, this selects the hidden nodes below the selection." 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectOnlyHiddenBelow.mel; ps_selectOnlyHiddenBelow;";		
+				menuItem -label "Select \"polygon\" Mesh Shapes Under Selection." 
+                         -ann "Given selection of a hierarchy, this selects the mesh nodes below the selection." 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectOnlyMeshBelowScript.mel; ps_selectOnlyMeshBelowScript;";
+				menuItem -label "Select \"nurbsSurface\" Shapes Under Selection" 
+                         -ann "Given a selection, will select all nurbsSurfaces under selection." 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_selectOnlyNurbs.mel; ps_selectOnlyNurbs;";
+                menuItem -label ("Select \"joints\" Under Selection.") 
+                         -ecr true 
+                         -ec true 
+                         -c ("select -r `ls -sl -dag -type \"joint\" \"*\"`; ") 
+                         -ann ("Selects all joints in the scene.") ;   
+                menuItem -divider true;
+                menuItem -label "Select Shader Via Object" 
+                         -ann "Given Selected Objects, Select Shaders" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectShaderFromObjectSelection.mel; ps_selectShaderFromObjectSelection;";
+				menuItem -label "Component Selection Transfer GUI" 
+                         -ann ("Given two DUPLICATE objects and select "+
+                               "components of one, selection can be transfered back and forth between both.") 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_moveSelectionToBlendshapeObject.mel; ps_moveSelectionToBlendshapeObject;";				
+			setParent -menu ..;
+/*SELECTION MASKS---------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Selection Mask Toggles" -to true -allowOptionBoxes true;
+				menuItem -label "Clusters-----Selection Mask Toggle" 
+                         -ann "Toggle between \"Clusters\" and Object Selection Mask Mode" 
+                         -ecr true
+                         -ec true 
+                         -c " source ps_toggleSelectOnlyClusters.mel; ps_toggleSelectOnlyClusters;";
+				menuItem -label "Verts--------Selection Mask Toggle"
+                         -ann "Toggle between \"Verts\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskVertex.mel; ps_toggleSelectMaskVertex;";
+				menuItem -label "Edge---------Selection Mask Toggle" 
+                         -ann "Toggle between \"Edge\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskEdge.mel; ps_toggleSelectMaskEdge;";
+				menuItem -label "Face---------Selection Mask Toggle"
+                         -ann "Toggle between \"Face\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskFace.mel; ps_toggleSelectMaskFace;";
+				menuItem -label "UVs----------Selection Mask Toggle" 
+                         -ann "Toggle between \"UVs\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskUV.mel; ps_toggleSelectMaskUV;";
+				menuItem -label "Nurbs CV-----Seleciton Mask Toggle" 
+                         -ann "Toggle between \"Nurbs CV\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskPoints.mel; ps_toggleSelectMaskPoints;";
+			setParent -menu ..;
+/*UV EDITING--------------------------------------------------------------------------*/
+			menuItem -subMenu true -mn "U" -label "+   UV Editing" -to true -allowOptionBoxes true;
+				menuItem -label "Equally Space UVs Horizontally" 
+                         -ann "Equally Space UVs In U Direction (Horizontally).  Only in 0-1 space" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_equallySpaceUVsU.mel; ps_equallySpaceUVsU;";
+				menuItem -label "Equally Space UVs Vertically" 
+                         -ann "Equally Space UVs In V Direction (Vertically) Only in 0-1 space" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_equallySpaceUVsV.mel; ps_equallySpaceUVsV;";
+				menuItem -label "Pelting Tool GUI" 
+                         -ann "Creates a spring based \"pelting\" simulation" 
+                         -ecr true  
+                         -ec true 
+                         -c " source \"peltingTools.mel\";peltingTools;";
+				menuItem -label "Pelting Tool (add the shelf button)" 
+                         -ann "Adds a \"Pelting Tools\" shelf button to the shelf." 
+                         -ecr true  
+                         -ec true 
+                         -c " source peltingToolsSetup.mel; peltingToolsSetup;";
+				menuItem -label "Zebra UV GUI" 
+                         -ann ("A tool for quickly unwrapping polygon models. "+
+                               "It's very fast and especially useful for organic models. "+
+                               "Select the seams you want, and unwrap it, you get UVs with minimal angle stretch!") 
+                         -ecr true  
+                         -ec true 
+                         -c "source zebruvUI;zebruvUI;";
+			setParent -menu ..;
+/*MODELING----------------------------------------------------------------------------*/
+			menuItem -subMenu true -mn "M" -label "+   Modeling" -to true -allowOptionBoxes true;
+				menuItem -label "move verts to \"Bucky Sphere\" configuration" 
+                         -ann "This moves the selected verts to lie on an implicit sphere...for use with bucky balls." 
+                         -ecr true  
+                         -ec true 
+                         -c "source ps_buckySphere; ps_moveVertsToImplicitSphereConfiguration;";
+				menuItem -label "Model Joint Branches GUI" 
+                         -ann "This is a GUI for creating branching-out joints for use with bMesh.  bMesh is a feature of the SOuP plugin." 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_jointBranchesGUI.mel; ps_jointBranchesGUI;";
+                menuItem -label "Poly Split Around Edge Selection" 
+                         -ann "This will try to create an edge border around your selected edges. Make sure edges are contiguous." 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_OMT_to_splitAroundSelection.mel; ps_OMT_to_splitAroundSelection;";
+				menuItem -label "Break Into Pieces Via Edges" 
+                         -ann ("THIS SCRIPT MAY MERGE SOME VERTS YOU DON'T WANT MERGED; BE AWARE!!  "+
+                              "Select edges to split poly into pieces.  Script names resulting objects \"created##\".") 
+                         -ecr true  
+                         -ec true 
+                         -c "source ps_edgeCut; ps_edgeCut;";
+				menuItem -label "Extract Curve From Edges GUI" 
+                         -ann ("This script \"extracts\" a curve from a countiguous selection of polygon edges,"+
+                               " the curve will have a CV for every vertex of the selection.") 
+                         -ecr true  
+                         -ec true 
+                         -c "ps_mm_curveFromEdgesGUI;";
+				menuItem -label "Split Open Edges GUI" 
+                         -ann ("Process: *Select edge path* -vertex to split is found between "+
+                               "-split -those vertices neighboring off path vertices are then moved -merge" )
+                         -ecr true -ec true -c " source ps_splitOpenEdges.mel; ps_splitOpenEdgesOptions;";
+				menuItem -divider true ;
+				menuItem -label "Snap Selected Verts, Locally, Between Objects GUI" 
+                         -ann ("Select Two Duplicate Objects.  If there are any differences "+
+                               "in topology, any selected verts will be adjusted in local space." )
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_moveSelectedVertsBetweenObject.mel; ps_moveSelectedVertsBetweenObject;";
+				//menuItem -label "Snap Verts, Absolutely, Based On Selection GUI" 
+                         //-ann "Edit vert absolute positions from one object to another." 
+                         //-ecr true -ec true -c " source ps_snap_verts_based_on_selection_window.mel; ps_snap_verts_based_on_selection_window;";
+				menuItem -label "Component Selection Transfer GUI" 
+                         -ann "Given two DUPLICATE objects and select components of one, selection can be transfered back and forth between both." 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_moveSelectionToBlendshapeObject.mel; ps_moveSelectionToBlendshapeObject;";
+				menuItem -divider true ;
+			setParent -menu ..;	
+/*NORMALS-----------------------------------------------------------------------------*/
+			menuItem -subMenu true -mn "N" -label "+   Normals" -to true -allowOptionBoxes true;			
+				source ps_migNormalTools;
+				menuItem -label "Normal Tools GUI" 
+                         -ann "Opens a GUI containing many handy tools for editing normals." 
+                         -ecr true 
+                         -ec true 
+                         -c " migNormalToolsUI";
+				menuItem -label "Cycle Polygon Display Normals" 
+                         -ann "given a selection of poly objects; cycle through 4 stages: display face normals, display vertex normals, display both, display none" 
+                         -ecr true 
+                         -ec true 
+                         -c " source mt_cycleNormals.mel; mt_cycleNormals;";
+                menuItem -label "Hard Edge Normals"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_hardenEdge"
+                         -annotation "Hardens the poly edge with no history applied--if shape has no inputs" ;
+                menuItem -label "Soften Normals"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_softenEdge"
+                         -annotation "Softens the poly edge with no history applied--if shape has no inputs" ;
+			setParent -menu ..;		
+			//menuItem -divider true ;
+/*RENDERING/SHADING-------------------------------------------------------------------*/
+                  menuItem -subMenu true -label "+   Rendering/Shading" -to true -allowOptionBoxes true;  
+			      menuItem -label "Select File Nodes, Then Set Them To Raw Colorspace" 
+                              -ann "This will set the selected file (node(s)) .colorspace attribute to \"Raw\"" 
+                              -ecr true 
+                              -ec true 
+                              -c ("source ps_fileNodeColorspaceRaw;ps_fileNodeColorspaceRaw;");
+                  menuItem -divider true;
+                  	 menuItem -label "Set Preview Smooth OFF, ignore render settings" 
+                         -ann "Every mesh object below selection will turn off preview smooth." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(0)\")");
+				menuItem -label "Set Preview Smooth ON, ignore render settings" 
+                         -ann "Every mesh object below selection will turn on preview smooth." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(1)\")");
+                menuItem -divider true;                
+				menuItem -label "Preview Smooth Rendertime ONLY" 
+                         -ann "Every mesh object below selection will be smoothed at render-time but you won't be able to see it in the viewport." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(2)\")");
+				menuItem -label "Preview Smooth Rendertime and Viewport" 
+                         -ann "Every mesh object below selection will be smoothed at render-time and you will be able to see it in the viewport." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(3)\")");
+                 menuItem -divider true;
+                menuItem -label "Renderlayer Fixer"
+                         -ann "If you are experiencing erroneous renderlayers, try running this and see if it helps." 
+                         -ecr true 
+                         -ec true 
+                         -c "ps_relColl; fixRenderLayerOutAdjustmentErrors;"; 
+                menuItem -label "Mental Ray renderlayer \"sampling contrastRGBA\" override"
+                         -ann "This is for overriding the contrastRGBA attribute on the miDefaultOptions node within Maya for 1 renderlayer." 
+                         -ecr true 
+                         -ec true 
+                         -c "ps_relColl; ps_mentalRayRenderlayerSamplingContrastRGBAOverride;"; 
+				menuItem -label "Select \"nurbsSurface\" Shapes Under Selection"
+                         -ann "Given a selection, will select all nurbsSurfaces within selection." 
+                         -ecr true 
+                         -ec true 
+                         -c "ps_relColl; source ps_selectOnlyNurbs.mel; ps_selectOnlyNurbs;";                         
+                menuItem -label "Build Normal DOF Planes"
+                         -ecr true 
+                         -ec true 
+                         -c "jh_buildNormalDOF;"
+                         -ann "Build Normal DOF Planes";
+                menuItem -label "Setup Front DOF Layer"
+                         -ecr true 
+                         -ec true 
+                         -c "mh_setupFrontDOFlayer"
+                         -ann "Sets up Front DOF layer and shaders. Requires DOF planes to work" ;
+                menuItem -label "Setup AO Layer"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_setupAO"
+                         -annotation "Sets up MR ao pass" ;
+                menuItem -label "Mr Texture Manager"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_mrTextureManager"
+                         -annotation "This launches the texture manager for use with SSS related materials" ;							
+			setParent -menu ..;
+			//menuItem -divider true ;
+/*DYNAMICS----------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Dynamics" -to true -allowOptionBoxes true;
+				menuItem -label "nManager GUI" 
+                         -ann "For Managing/Organizing nCloth, nParticles, and Cache Files" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_nManagerWindow.mel; ps_nManagerWindow;";
+                menuItem -label "nFlowCurve" 
+                        -ann "Select Nurbs curve then run the script." 
+                         -ecr true 
+                         -ec true 
+                        -c "source ps_nParticleCurveFlow; ps_nParticleCurveFlow;";                
+                menuItem -label "nFlowSurface" 
+                        -ann "Select poly surface and then run script" 
+                         -ecr true 
+                         -ec true 
+                        -c "source ps_nParticleCurveFlow; ps_nParticleEmit_surface;";                    
+                menuItem -label "nFlow Floaty Bits" 
+                        -ann "Create nParticle sim that makes floaties." 
+                         -ecr true 
+                         -ec true 
+                        -c "source ps_nParticleCurveFlow; ps_nParticleEmit_bits;";
+				menuItem -label "Make Your Object Dynamic GUI"  
+                         -ann "ZV Dynamics is a script for making dynamic inertial behavior to transform nodes." 
+                         -ecr true 
+                         -ec true 
+                         -c (" python(\"import ZvDynamics;ZvDynamics.ZvDynamics();\")");
+				menuItem -label "bake particle\'s instancer GUI" 
+                         -ann "bakes particle Instancer" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_tkBakeParticleInstancer_v1_4_2.mel";
+			setParent -menu ..;
+/*MODIFY------------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Modify" -to true -allowOptionBoxes true;      
+                menuItem
+                        -label "IK Spline Wire Rig"
+                        -annotation "Select 1  \"nurbsCurve\"  transform.  Then select any number of  \"mesh\"  transform nodes."
+                        -c "source ps_ikSplineWireRig; ps_ikSplineWireRig;";            
+                menuItem -label "Lock And Hide All Attrs" 
+                         -ecr true 
+                         -ec true 
+                        -command "source mh_modifyChannels.mel; mh_hideAllChannels"
+                        -annotation "Removes all keyable attrs from the channel box" ;                    
+                menuItem -label "Show All Attrs" 
+                         -ecr true 
+                         -ec true 
+                         -command "source mh_modifyChannels.mel; mh_showAllChannels"
+                         -annotation "Show all keyable attrs from the channel box" ;                   
+                menuItem -label "Translate-Rotate Controller" 
+                         -ecr true 
+                         -ec true 
+                         -command "source mh_modifyChannels.mel; mh_transRotateController"
+                         -annotation "Shows translate/rotate in the channel box" ;  
+/*	MODIFY/CHANNELS-------------------------------------------------------------------*/	
+                menuItem -subMenu true -label "+   Channels" -to true -allowOptionBoxes true;                                                                          
+                    menuItem -label "Lock And Hide All Attrs" 
+                             -ecr true 
+                             -ec true 
+                            -command "source mh_modifyChannels.mel; mh_hideAllChannels"
+                            -annotation "Removes all keyable attrs from the channel box" ;                    
+                    menuItem -label "Show All Attrs" 
+                             -ecr true 
+                             -ec true 
+                             -command "source mh_modifyChannels.mel; mh_showAllChannels"
+                             -annotation "Show all keyable attrs from the channel box" ;                   
+                    menuItem -label "Translate-Rotate Controller" 
+                             -ecr true 
+                             -ec true 
+                             -command "source mh_modifyChannels.mel; mh_transRotateController"
+                             -annotation "Shows translate/rotate in the channel box" ;
+				    menuItem -divider true;
+                    menuItem -l "Lock Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockVisibility" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -l "Hide Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideVisibility" 
+                             -ann "Hides the attrs on the selected objects";                                                                                                        
+                    menuItem -l "Unlock Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockVisibility" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -l "Show Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showVisibility" 
+                             -ann "Shows the attrs on the selected objects";
+                    menuItem -divider true;  
+                    menuItem -label "Lock Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockScale" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -label "Hide Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideScale" 
+                             -ann "Hides the attrs on the selected objects";                                    
+                    menuItem -label "Unlock Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockScale" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -label "Show Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showScale" 
+                             -ann "Shows the attrs on the selected objects";
+				    menuItem -divider true;                                                                                                 
+                    menuItem -l "Lock Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockTranslate" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -l "Hide Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideTranslate" 
+                             -ann "Hides the attrs on the selected objects";                                                        
+                    menuItem -l "Unlock Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockTranslate" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -l "Show Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showTranslate" 
+                             -ann "Shows the attrs on the selected objects";
+                    menuItem -divider true;                         
+                    menuItem -l "Lock Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockRotate" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -l "Hide Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideRotate" 
+                             -ann "Hides the attrs on the selected objects";                                                        
+                    menuItem -l "Unlock Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockRotate" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -l "Show Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showRotate" 
+                             -ann "Shows the attrs on the selected objects";		                             
+                    menuItem -divider true;	
+                    menuItem -label "Random Rotation"
+                             -ecr true 
+                             -ec true 
+                             -command "ps_randRotation"
+                             -annotation "Select Objects for random rotation" ;
+                    menuItem -label "Create Random Rotation with group"
+                             -ecr true 
+                             -ec true 
+                             -command "mh_randRotationGrp"
+                             -annotation "Select Objects for random rotation. Creates a group for each obj as well" ;
+                setParent -menu ..;                            
+                menuItem -label "Parent To Surface GUI (using a follicle)" 
+                    -annotation ("ps_parentToSurface\n"+
+                        "This mel command allows one to attach selected objects to a selected mesh or nurbs surface.\n"+
+                        "The objects will follow any deformation or transformation of the surface.\n"+
+                        "Usage: put this script in your local scripts directory. In Maya select object(s) to attach\n"+
+                                "\tfollowed by a mesh or nurbs surface to attach then enter \"ps_parentToSurface\" in the\n"+
+                                "\tcommand line. A follicle node will be created at the point on surface closest to\n"+
+                                "\tthe center of the object and the object will be parented to this follicle. Note that\n"+
+                                "\tif the surface to attach to is a mesh it must have well defined UVs that range from 0-1\n"+
+                                "\twith no areas sharing the same value.\n\n"+
+                                "\tFor convenience drag the ps_parentToSurface string onto the shelf to make a shelf button.\n\n"+                        
+                        "This command uses the follicle node, which is normally used by the hair system. The follicle node\n"+
+                        "is currently the only node in maya that can derive a rotate and translate based on a uv position\n"+
+                        "for both meshes and nurbs surfaces.\n\n"+
+                        "One use of this script might be to attach buttons to a cloth object, or any deforming surface. To\n"+
+                        "attach several buttons, first position the buttons where desired then select them followed by the\n"+
+                        "object to attach to and run this command.\n"+
+                        "For more info or to report problems with this script go to Duncan's Corner")
+                    -ecr true  -ec true 
+                    -c "source ps_parentToSurface;  ps_parentToSurfaceGUI;";
+                menuItem -divider true;
+                menuItem -label "smartGroup"
+                         -ecr true 
+                         -ec true 
+			             -command "mh_smartGroup"
+			             -annotation "Groups the selected objects with accurate transforms-not 0,0,0";    
+                menuItem -label "fix Maya group pivot"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_fixGroupPivot"
+                         -annotation "Fixes the transform of the group to read accurate space values-not 0,0,0" ;                    
+                menuItem -label "Center to selected objects"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_centerToObject"
+                         -annotation "Just like center to parent in C4D. Select target first then object to be moved" ;
+                menuItem -divider true;  
+                menuItem -label "Nudge Node Forward in Hierarchy"
+                         -ann "This will nudge node(s) in your Hypergraph and Outliner.  Good for organizing." 
+                         -ecr true 
+                         -ec true 
+                         -c "source ps_hypergraphShiftNode;ps_hypergraphShiftNodeForward;";	
+                menuItem -label "Nudge Node Backward in Hierarchy"
+                         -ann "This will nudge node(s) in your Hypergraph and Outliner.  Good for organizing." 
+                         -ecr true 
+                         -ec true 
+                         -c "source ps_hypergraphShiftNode;ps_hypergraphShiftNodeBackward;";	 
+                menuItem -label "SoftMod Rig"
+                         -ann "This will create a versatile softMod rig" 
+                         -ecr true 
+                         -ec true 
+                         -c "source ps_softMod;ps_softMod;";				 
+                menuItem -label "ZV Parent Master"  
+                         -ann "ZV Parent Master" 
+                         -ecr true 
+                         -ec true 
+                         -c " python(\"import ZvParentMaster;ZvParentMaster.ZvParentMaster();\")";	
+
+
+
+                menuItem -label "Parent Reversely"  
+                         -ann "All remaining selected objects will be parented to the last-selected-object." 
+                         -ecr true 
+                         -ec true 
+                         -c "source ps_parentReversely; ps_parentReversely;";	
+
+
+
+
+
+
+                menuItem -label "Find And Replace Objects GUI"
+                         -ecr true 
+                         -ec true 
+                         -command "ps_findAndReplace"
+                         -annotation "Replaces objects and allows for animation transfer" ;               
+				menuItem -label "Parent Shape" 
+                         -ann "Select shape then slect a transform other that its own. Then run script."  
+                         -ecr true  
+                         -ec true 
+                         -c ("source ps_parentShapeUnderTransform; ps_parentShapeUnderTransform;");
+				menuItem 
+                         -label "Create Zero-Out Groups" 
+                         -ann ("Selected nodes will be buffered by parent group nodes.  The result is to, without"+
+                               " freezing channels, have all 0's for translate, rotate, and scale in at least one of the created group nodes") 
+                         -ecr true 
+                         -ec true 
+                         -c (" source ps_zeroOut.mel; ps_zeroOut;");
+				menuItem -label "Override Drawing Color GUI" 
+                         -ann "  1. Select Object(s).  2. Click Next or Previous.  Min Value = 0\n  Max Value = 31.  Each Value is a different maya-defined color"  
+                         -ecr true  
+                         -ec true 
+                         -c "source ps_overrideDisplayColorUI; ps_overrideDisplayColorUI;";
+				menuItem -label "Convert Anim Curve To Driven Keys GUI" 
+                         -ann "Driven Key Utility GUI" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_convertAnimCurveToDriven; ps_convertAnimCurveToDriven;";
+				//menuItem -label "Automate AnimCurve Converted To Driven Key" 
+                         //-ann "Automate AnimCurve Converted To Driven Key" 
+                         //-ecr true 
+                         //-ec true 
+                         //-c (" source ps_animCurveConvertedToDrivenKey.mel; ps_animCurveConvertedToDrivenKey;");				
+				menuItem -label "Rotate Pivot Via Object GUI" 
+                         -ann "This will alter the pivot of your poly shape.  Select 1 poly shape at a time." 
+                         -ecr true 
+                         -ec true 
+                         -c (" source ps_rotatePivotViaObject.mel; ps_rotatePivotViaObject;");
+			
+				//menuItem -label "Rearrange Attributes" 
+                         //-ecr true 
+                         //-ec true 
+                         //-c ("source \"ps_cometAttrEditor.mel\"; ps_cometAttrEditor(); ") 
+                         //-ann ("Adjust attributes up/down.");   
+				menuItem -label "Peter Shipkov Muscles" 
+                         -ecr true 
+                         -ec true 
+                         -c ("source \"Muscles_4_1_Public_Edition\";") 
+                         -ann ("Muscles 4.1 Tools for muscles creation. Muscles can be used as smooth skin influences,"+
+                               " sculpt and wrap deformers, collision objects for dynamic skin, etc. ");   
+				menuItem -label "CV(s) to Cluster(s)" 
+                         -ecr true 
+                         -ec true 
+                         -c ("source ps_CVToClusterTool; ps_CVToClusterTool; ") 
+                         -ann ("This script will create a cluster for each CV user has selected.");   
+                menuItem -label "Center Axis to Component Selection"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_centerAxisSelection"
+                         -annotation "Requires a componenet selection. Will center the axis to those components" ;
+                menuItem -divider true;                 
+/*	MODIFY/BLENDSHAPE UTILITIES-------------------------------------------------------*/					
+				menuItem -label "+   BlendShape Utilities" -sm true -to true -allowOptionBoxes true;
+					menuItem -label "Flip Blendshape GUI" 
+                             -ann "Properly flips a blendshape bilaterally symetrically." 
+                             -ecr true  
+                             -ec true 
+                             -c "source ps_abSymMesh.mel; ps_abSymMesh;";
+					menuItem -label "Skin w/ Blendshape GUI" 
+                             -ann "Very much like the Pose Space Deformer only it uses maya's blendshapes instead of Comet's custom \"poseDeformer\"" 
+                             -ecr true  
+                             -ec true 
+                             -c "source ps_cgTkShapeBuilder.mel; ps_cgTkShapeBuilder;";
+                    menuItem -label ("Create Offset Blendshape") 
+                             -ecr true 
+                             -ec true 
+                             -c ("catchQuiet(`loadPlugin \"cvshapeinverter_plugin.py\"`);"+
+                                 "ps_repeatCreateOffsetBlendShape;repeatLast -ac \"ps_repeatCreateOffsetBlendShape\"") // THIS PROC IS IN THIS MEL FILE (NEAR THE BOTTOM)
+                             -ann ("Select base, then corrective, to create an \"Offset Blendshape\".  Also, this auto-loads the plugin.");   
+                    //menuItem -label "Radial BlendShape GUI" 
+                             //-ann "Deformer used to create non-linear blendShapes.  The verts, as they deform, will describe a curve rather than a straight line." 
+                             //-ecr true  
+                             //-ec true 
+                             //-c "python(\"import ZvRadialBlendShape; ZvRadialBlendShape.ZvRadialBlendShape();\");";
+                    //menuItem -label "Mirror Via Transform Rotation Across X Axis" 
+                             //-ann "Mirror Via Transform Rotation Across X Axis" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source ps_mirrorSelX.mel; ps_mirrorSelX;";
+                    //menuItem -label "Mirror Via Transform Rotation Across Y Axis" 
+                             //-ann "Mirror Via Transform Rotation Across Y Axis" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source ps_mirrorSelY.mel; ps_mirrorSelY;";
+                    //menuItem -label "Mirror Via Transform Rotation Across Z Axis" 
+                             //-ann "Mirror Via Transform Rotation Across Z Axis" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source ps_mirrorSelZ.mel; ps_mirrorSelZ;";
+				setParent -menu ..;
+/*	MODIFY/AUTO SETUP JOINTS----------------------------------------------------------*/				
+				menuItem -label "+   Auto Setup Joints" -sm true -to true -allowOptionBoxes true;
+					//menuItem -label "Auto Setup Leg Rig" 
+                               //-ann ("Creates a Group-Node-Based leg setup rig from your custom joints.  "+
+                                     //"Requires a very specific leg naming convention:"+
+                                     //" \"lHip\", \"lKnee\", \"lAnkle\", \"lBall\", \"lToe\", \"lFootControl\".  "+
+                                     //"In the end, the \"FootControl\" must be selected before running script.") 
+                               //-ecr true  
+                               //-ec true 
+                               //-c "source ps_cgTkSetupLeg; ps_cgTkSetupLeg;";
+					menuItem -label "Auto Setup Stretchy IK GUI" 
+                             -ann "Given an Ik setup, this will turn it into a stretchy Ik using Utility Nodes" 
+                             -ecr true  
+                             -ec true 
+                             -c "source ps_cgTkStretchyIk.mel; ps_cgTkStretchyIk;";
+					menuItem -label "Auto Setup Dynamic Joint Chain GUI" 
+                             -ann "Given a joint chain, this will turn it dynamic using Maya Hair" 
+                             -ecr true  
+                             -ec true 
+                             -c "source ps_cgTkDynChain.mel; ps_cgTkDynChain;";
+				setParent -menu ..;
+/*	MODIFY/CONSTRAINTS----------------------------------------------------------------*/
+				menuItem -label "+   Constraints" -sm true -to true -allowOptionBoxes true;
+                    menuItem -label "ZV Parent Master GUI"  
+                         -ann "ZV Parent Master is an animation tool that helps you to animate objects in mutual contact or interaction with ease." 
+                         -ecr true 
+                         -ec true 
+                         -c (" python(\"import ZvParentMaster;ZvParentMaster.ZvParentMaster();\")");				
+                    menuItem -label ("Offset Point and Orient") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"ps_offsetConstraint.mel\"; offsetConstraintPO(); ") 
+                             -ann ("Point & Orient Constrains slave to master(s).");                                                               
+                    menuItem -label ("Offset Point") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"ps_offsetConstraint.mel\"; offsetConstraintP(); ") 
+                             -ann ("Point Constrains slave to master(s).");
+					menuItem -label ("Offset Orient") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"ps_offsetConstraint.mel\"; offsetConstraintO(); ") 
+                             -ann ("Orient Constrains slave to master(s).");
+					menuItem -divider true ;
+					menuItem -label ("Snap") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"ps_snaps.mel\"; snap(\"\",\"\"); ")
+                             -ann ("Snaps slave object to master.");
+					menuItem -label ("Anim Snap") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"ps_snaps.mel\"; animSnap(\"\",\"\"); ")
+                             -ann ("Snaps slave object to master even if it has keys.");
+				setParent -menu ..;
+/*	MODIFY/JOINTS/HIERARCHY-----------------------------------------------------------*/
+				menuItem -label "+   Joints/Hierarchy" -sm true -to true -allowOptionBoxes true;
+					menuItem -label ("cometJointOrient...") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"cometJointOrient.mel\"; cometJointOrient(); ") 
+                             -ann ("Set joints rotation axis easily.") ;   
+					menuItem -label ("Select \"joints\" Under Selection.") 
+                             -ecr true 
+                             -ec true 
+                             -c ("select -r `ls -dag -sl -type \"joint\" \"*\"`; ") 
+                             -ann ("Selects all joints in the scene.") ;   
+					menuItem -divider true ;
+					menuItem -label ("Create Zero-Out Groups")                      
+                             -ecr true 
+                             -ec true 
+                             -c (" source ps_zeroOut.mel; ps_zeroOut;")
+                             -ann ("Zero's out selected nodes by grouping.") ;   
+					menuItem -divider true ;
+					menuItem -label ("cometSkinWeight...") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"cometSkinWeight.mel\"; cometSkinWeight(); ") 
+                             -ann ("Easily set/edit skin weights on components, without having to use the component editor."+
+                                   "  Allows multiple wildcard filters for joints list, etc...");   
+					menuItem -label ("cometTransferWeights...") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"cometTransferWeights.mel\"; cometTransferWeights(); ") 
+                             -ann ("Quickly transfer weights from one or more joints to another joint"+
+                                   " for selected points of a skinCluster deformed object.") ;   
+					menuItem -label ("cometSaveWeights...") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"cometSaveWeights.mel\"; cometSaveWeights(); ") 
+                             -ann ("Save and Reload skinCluster weights.");
+				setParent -menu ..;// back up to top of Rigging menu
+			setParent -menu ..;
+/*CREATE------------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Create" -to true -allowOptionBoxes true;
+/*	CREATE/CREATE SHAPE/ICON----------------------------------------------------------*/
+                menuItem -label ("Gimbal-Free Cam") 
+                         -ecr true 
+                         -ec true 
+                         -c ("ps_gimbalFreeCam;") 
+                         -ann ("This setup will eliminate most situations where gimbal-lock occurs.");  
+                menuItem -divider true;
+                menuItem -label "smartGroup"
+                         -ecr true 
+                         -ec true 
+			             -command "mh_smartGroup"
+			             -annotation "Groups the selected objects with accurate transforms-not 0,0,0";    
+                menuItem -label "bucky sphere 1"
+                         -ecr true 
+                         -ec true 
+			             -command "source ps_buckySphere; ps_buckySphere(1);"
+			             -annotation "Create a level 1 sphere with every vert perfectly placed on an implicit sphere";    
+                menuItem -label "bucky sphere 2"
+                         -ecr true 
+                         -ec true 
+			             -command "source ps_buckySphere; ps_buckySphere(2);"
+			             -annotation "Create a level 2 sphere with every vert perfectly placed on an implicit sphere";   
+                menuItem -label "bucky sphere 3"
+                         -ecr true 
+                         -ec true 
+			             -command "source ps_buckySphere; ps_buckySphere(3);"
+			             -annotation "Create a level 3 sphere with every vert perfectly placed on an implicit sphere";   
+                menuItem -label "bucky sphere 4"
+                         -ecr true 
+                         -ec true 
+			             -command "source ps_buckySphere; ps_buckySphere(4);"
+			             -annotation "Create a level 4 sphere with every vert perfectly placed on an implicit sphere";   
+                menuItem -divider true;
+                menuItem -label "+   Create Shape/Icon" -sm true -to true -allowOptionBoxes true;
+					 menuItem -label ("null") 
+                              -ecr true 
+                              -ec true 
+                              -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"null\"); ") 
+                              -ann ("Makes a group.") ;
+					 menuItem -label ("locator") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"locator\"); ") -ann ("Makes a locator.") ;
+					 menuItem -label ("plus") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"plus\"); ") -ann ("Makes a plus.") ;
+					 menuItem -divider true ;
+					 menuItem -label ("circleX") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"circleX\"); ") -ann ("Makes a circleX.") ;
+					 menuItem -label ("circleY") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"circleY\"); ") -ann ("Makes a circleY.") ;
+					 menuItem -label ("circleZ") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"circleZ\"); ") -ann ("Makes a circleZ.") ;
+					 menuItem -label ("square") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"square\"); ") -ann ("Makes a square.") ;
+					 menuItem -label ("cube") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"cube\"); ") -ann ("Makes a cube.") ;
+					 menuItem -label ("sphere") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"sphere\"); ") -ann ("Makes a sphere.") ;
+					 menuItem -label ("arrow") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"arrow\"); ") -ann ("Makes an arrow.") ;
+					 menuItem -label ("cross") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"cross\"); ") -ann ("Makes a cross.") ;
+					 menuItem -label ("orient") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"orient\"); ") -ann ("Makes an orient.") ;
+					 menuItem -label ("bulb") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"bulb\"); ") -ann ("Makes a bulb.") ;
+					 menuItem -divider true ;
+					 menuItem -label ("joint") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"joint\"); ") -ann ("Makes a joint.") ;
+				setParent -menu ..;
+				menuItem -label "+   Create Shape/Icon Under A Transform" -sm true -to true -allowOptionBoxes true;
+                    menuItem -label ("circleX") -ecr true -ec true -c ("ps_createController circleX 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("circleY") -ecr true -ec true -c ("ps_createController circle 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("circleZ") -ecr true -ec true -c ("ps_createController circleZ 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("cross") -ecr true -ec true -c ("ps_createController cross 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("square") -ecr true -ec true -c ("ps_createController square 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("cube") -ecr true -ec true -c ("ps_createController cube 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("sphere") -ecr true -ec true -c ("ps_createController sphere 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("fancyCross") -ecr true -ec true -c ("ps_createController fancyCross 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("locator") -ecr true -ec true -c ("ps_createController locator 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("arrowUp") -ecr true -ec true -c ("ps_createController arrowUp 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("arrowDown") -ecr true -ec true -c ("ps_createController arrowDown 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("circleArrow") -ecr true -ec true -c ("ps_createController circleArrow 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("circleArrow1") -ecr true -ec true -c ("ps_createController circleArrow1 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("circleArrow2") -ecr true -ec true -c ("ps_createController circleArrow2 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("circleArrow3") -ecr true -ec true -c ("ps_createController circleArrow3 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                    menuItem -label ("bulb") -ecr true -ec true -c ("ps_createController bulb 1") -ann ("Makes a nurbsCurve shape icon.") ;
+                setParent -menu ..;
+            setParent -menu ..;
+/*ANIMATION---------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Animation" -to true -allowOptionBoxes true;
+                menuItem -label ("Proximity Falloff Driver GUI") 
+                         -ecr true 
+                         -ec true 
+                         -c ("source ps_proximityDistanceDriver;ps_proximityDistanceDriverGUI;") 
+                         -ann ("Animation of driven-attributes using driver-transforms' proximity to a falloff locator.");    
+                menuItem -label ("Convert Animation Selection GUI") 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_convertAnimationSelectionWdw;reload(ps_convertAnimationSelectionWdw);ps_convertAnimationSelectionWdw.ps_convertAnimationSelectionWdw()\")") 
+                         -ann ("The point of this script GUI is to provide a suite of conversion scripts for animation purposes");      
+                menuItem -label ("Noisey Transform Nodes") 
+                         -ecr true 
+                         -ec true 
+                         -c ("source \"ps_noiseyNodes.mel\"; ps_noiseyNodes; ") 
+                         -ann ("Given a selection of transforms with a group node above each (and zeroed-out values), this will add expressions and controls for making them have \"noisey movement.\"");      
+                menuItem -label ("Proximity Anim GUI") 
+                         -ecr true 
+                         -ec true 
+                         -c ("source \"proximityAnim.mel\"; proximityAnim; ") 
+                         -ann ("Enables user to drive any number of attributes on any number of objects based on their proximity to an animatable locator.");      
+                menuItem -label ("Select Time Anim Curves") 
+                         -ecr true 
+                         -ec true 
+                         -c ("select -r `ls -type animCurveTL -type animCurveTA -type animCurveTT -type animCurveTU`; ") 
+                         -ann ("Select this scene's animation curves.");                
+                 menuItem -label ("autoTangent...") 
+                         -ecr true 
+                         -ec true 
+                         -c ("source \"ps_autoTangent.mel\"; autoTangent(); ") 
+                         -ann ("Auto set tangents so they are smooth, but with no overshoot.");
+                menuItem -label "Select Animated Child Nodes"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_selectAnimated"
+                         -annotation "Selects any animated child nodes of the selected object" ;                    
+                menuItem -label "Select Object(s) From Graph Editor\'s Outliner-Highlight"
+                         -ecr true 
+                         -ec true 
+                         -command "ps_selectGraphObject"
+                         -annotation "Converts Graph Editors\'s Outliner-selection to an actual selection" ;                        
+                menuItem -label ("Reverse Keyframes GUI") 
+                         -ecr true 
+                         -ec true 
+                         -c ("ps_bgReverseAnim;") 
+                         -ann ("Given the selection of keyframes, this will attempt to reverse their direction.");                                
+                menuItem -label "Time Anim Stagger GUI" 
+                         -ann "Stagger Anim Based On Transform Selection GUI" 
+                         -ecr true 
+                         -ec true 
+                         -c (" python(\"import ps_staggerAnimBasedOnTransformSelectionGUI;"+
+                            "reload(ps_staggerAnimBasedOnTransformSelectionGUI);"+
+                            "ps_staggerAnimBasedOnTransformSelectionGUI.ps_staggerAnimBasedOnTransformSelectionGUI();\")");
+				menuItem -divider true;	
+                menuItem -label "Random Rotation"
+                         -ecr true 
+                         -ec true 
+                         -command "ps_randRotation"
+                         -annotation "Select Objects for random rotation" ;
+                menuItem -label "Create Random Rotation with group"
+                         -ecr true 
+                         -ec true 
+                         -command "mh_randRotationGrp"
+                         -annotation "Select Objects for random rotation. Creates a group for each obj as well" ;
+				menuItem -divider true;	
+                menuItem -label "ZV Parent Master"  
+                         -ann "ZV Parent Master" 
+                         -ecr true 
+                         -ec true 
+                         -c " python(\"import ZvParentMaster;ZvParentMaster.ZvParentMaster();\")";	
+                menuItem -divider true ;
+                menuItem -label "visibilityInPoint.mel" 
+                         -ann "visibilityInPoint.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source visibilityInPoint.mel; visibilityInPoint;";
+                menuItem -label "visibilityOutPoint.mel" 
+                         -ann "visibilityOutPoint.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source visibilityOutPoint.mel; visibilityOutPoint;";
+                menuItem -divider true ;
+                menuItem -label "visibilityOnThenOff.mel" 
+                         -ann "visibilityOnThenOff.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source visibilityOnThenOff.mel; visibilityOnThenOff;";
+                menuItem -divider true ;
+                menuItem -label "Make A Hold Keyframe" 
+                         -ann "dpMakeHold.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source dpMakeHold.mel; dpMakeHold;";
+/*	ANIMATION/CHANNELS----------------------------------------------------------------*/	
+                menuItem -subMenu true -label "+   Channels" -to true -allowOptionBoxes true;                                                                          
+                    menuItem -label "Lock And Hide All Attrs" 
+                             -ecr true 
+                             -ec true 
+                            -command "source mh_modifyChannels.mel; mh_hideAllChannels"
+                            -annotation "Removes all keyable attrs from the channel box" ;                    
+                    menuItem -label "Show All Attrs" 
+                             -ecr true 
+                             -ec true 
+                             -command "source mh_modifyChannels.mel; mh_showAllChannels"
+                             -annotation "Show all keyable attrs from the channel box" ;                   
+                    menuItem -label "Translate-Rotate Controller" 
+                             -ecr true 
+                             -ec true 
+                             -command "source mh_modifyChannels.mel; mh_transRotateController"
+                             -annotation "Shows translate/rotate in the channel box" ;
+				    menuItem -divider true;
+                    menuItem -l "Lock Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockVisibility" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -l "Hide Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideVisibility" 
+                             -ann "Hides the attrs on the selected objects";                                                                                                        
+                    menuItem -l "Unlock Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockVisibility" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -l "Show Visibility" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showVisibility" 
+                             -ann "Shows the attrs on the selected objects";
+                    menuItem -divider true;  
+                    menuItem -label "Lock Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockScale" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -label "Hide Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideScale" 
+                             -ann "Hides the attrs on the selected objects";                                    
+                    menuItem -label "Unlock Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockScale" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -label "Show Scale" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showScale" 
+                             -ann "Shows the attrs on the selected objects";
+				    menuItem -divider true;                                                                                                 
+                    menuItem -l "Lock Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockTranslate" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -l "Hide Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideTranslate" 
+                             -ann "Hides the attrs on the selected objects";                                                        
+                    menuItem -l "Unlock Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockTranslate" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -l "Show Translate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showTranslate" 
+                             -ann "Shows the attrs on the selected objects";
+                    menuItem -divider true;                         
+                    menuItem -l "Lock Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_lockRotate" 
+                             -ann "Locks the attrs on the selected objects";
+                    menuItem -l "Hide Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_hideRotate" 
+                             -ann "Hides the attrs on the selected objects";                                                        
+                    menuItem -l "Unlock Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_unlockRotate" 
+                             -ann "Unlocks the attrs on the selected objects";
+                    menuItem -l "Show Rotate" 
+                             -ecr true 
+                             -ec true 
+                             -c "source mh_modifyChannels.mel; mh_showRotate" 
+                             -ann "Shows the attrs on the selected objects";		                             
+                    menuItem -divider true;	
+                    menuItem -label "Random Rotation"
+                             -ecr true 
+                             -ec true 
+                             -command "ps_randRotation"
+                             -annotation "Select Objects for random rotation" ;
+                    menuItem -label "Create Random Rotation with group"
+                             -ecr true 
+                             -ec true 
+                             -command "mh_randRotationGrp"
+                             -annotation "Select Objects for random rotation. Creates a group for each obj as well" ;
+                setParent -menu ..;  
+/*	ANIMATION/CAMERA TOOLS------------------------------------------------------------*/
+                menuItem -subMenu true -label "+   Camera Tools" -to true -allowOptionBoxes true;
+                    menuItem -label "CameraMan" 
+                             -ecr true 
+                             -ec true 
+                             -c ("python(\"import CameraMan as cm;cm.ControlPanel();\");"+                
+                                "confirmDialog -title \"CameraMan Hint!\" "+
+                                "-message (\"Example Host or IP:         theHulk.local     \\n\\n"+
+                                "Example Port:                  2099     \")"+
+                                "-button \"Okay\" -button \"I'm Confused\" -defaultButton \"Okay\""+
+                                "-cancelButton \"I'm Confused\" -dismissString \"I'm Confused\";")
+                             -ann "This launches the motion capture connection window for connecting to iPad or iPod." ;
+                setParent -menu ..;
+/*	ANIMATION/CONSTRAINT TOOLS--------------------------------------------------------*/
+                menuItem -subMenu true -label "+   Constraint Tools" -to true -allowOptionBoxes true;
+                    menuItem -label "ZV Parent Master"  
+                             -ann "ZV Parent Master" 
+                             -ecr true 
+                             -ec true 
+                             -c " python(\"import ZvParentMaster;ZvParentMaster.ZvParentMaster();\")";	
+                    menuItem -label "Set Constrained Drag State In Graph Editor" 
+                             -ann "ps_setConstrainedDragState.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_setConstrainedDragState.mel; ps_setConstrainedDragState;";
+                setParent -menu ..;
+/*	ANIMATION/GRAPH EDITOR TOOLS------------------------------------------------------*/
+                //menuItem -subMenu true -label "+   Graph Editor Tools" -to true -allowOptionBoxes true;
+                    //menuItem -label "Open Graph Editor Window" 
+                             //-ann "Open Graph Editor Window" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c "tearOffPanel \"Graph Editor\" \"graphEditor\" true;";
+                    //menuItem -label "Graph Editor Copy Paste Value" 
+                             //-ann "graphEditorCopyPasteValue.mel" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c "source ps_graphEditorCopyPasteValue;";
+                //setParent -menu ..;
+/*	ANIMATION/TIMELINE TOOLS----------------------------------------------------------*/
+                menuItem -subMenu true -label "+   Timeline Tools" -to true -allowOptionBoxes true;
+                    menuItem -label "Set In And Out Points Based On Keyframe Selection" 
+                             -ann "Set In And Out Points Based On Keyframe Selection" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_setInAndOutPoints.mel; ps_setInAndOutPointsBasedOnKeyframeSelection;";
+                    menuItem -label "Snap Timeline Marker To Selected Keyframe" 
+                             -ann "snapTimelineMarkerToSelectedKeyframe.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_snapTimelineMarkerToSelectedKeyframe.mel; ps_snapTimelineMarkerToSelectedKeyframe;";
+                    menuItem -label "Snap Selected Keyframes To Timeline Marker" 
+                             -ann "snapSelectedKeyframesToTimelineMarker.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_snapSelectedKeyframesToTimelineMarker.mel; ps_snapSelectedKeyframesToTimelineMarker;";
+                    menuItem -label "Snap Selected Keyframes Before Timeline Marker" 
+                             -ann "snapSelectedKeyframesToBeforeTheTimelineMarker.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_snapSelectedKeyframesToBeforeTheTimelineMarker.mel; ps_snapSelectedKeyframesToBeforeTheTimelineMarker;";
+                    menuItem -label "keyframeJumpPrevious" 
+                             -ann "ps_keyframeJump.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyframeJump.mel; ps_keyframePrevious;";
+                    menuItem -label "keyframeJumpNext" 
+                             -ann "ps_keyframeJump.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyframeJump.mel; ps_keyframeNext;";
+                    menuItem -label "Play Timeline Backwards" 
+                             -ann "Easily convert this proc into a keyboard shortcut or just leave this as a menuItem" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_playBackwardsly.mel; ps_playBackwardsly;";
+                setParent -menu ..;
+/*	ANIMATION/KEYFRAME TOOLS----------------------------------------------------------*/
+                menuItem -subMenu true -label "+   Keyframe Tools" -to true -allowOptionBoxes true;
+                    menuItem -label ("autoTangent...") 
+                             -ecr true 
+                             -ec true 
+                             -c ("source \"ps_autoTangent.mel\"; autoTangent(); ") 
+                             -ann ("Auto set tangents so they are smooth, but with no overshoot.");
+					menuItem -label "Time Reverse Keyframes"
+							 -ecr true
+							 -ec true
+							 -c "ps_flipKeyframes"
+							 -ann "Flips Keyframes Front to Back in Time"
+							 ;
+                    menuItem -label "Set In And Out Points Based On Keyframe Selection" 
+                             -ann "Set In And Out Points Based On Keyframe Selection" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_setInAndOutPoints.mel; ps_setInAndOutPointsBasedOnKeyframeSelection;";
+                    menuItem -label "abAnimCurve Management Utility" 
+                             -ann "AnimCurve Management Utility" 
+                             -ecr true 
+                             -ec true 
+                             -c " source abBookmarkCurves.mel; abBookmarkCurves;";
+                    menuItem -label "Time Anim Stagger GUI" 
+                             -ann "Stagger Anim Based On Transform Selection GUI" 
+                             -ecr true 
+                             -ec true 
+                             -c (" python(\"import ps_staggerAnimBasedOnTransformSelectionGUI;"+
+                                "reload(ps_staggerAnimBasedOnTransformSelectionGUI);"+
+                                "ps_staggerAnimBasedOnTransformSelectionGUI.ps_staggerAnimBasedOnTransformSelectionGUI();\")");
+                    menuItem -label "Animation, Copy and Store GUI" 
+                             -ann "Saves out a (.jca, animation) or (.jcp, pose) file from which you can assign to another character or object." 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_jcAnimCS; ps_jcAnimCS;";
+                    //menuItem -label "tweenMachine.mel" 
+                             //-ann "tweenMachine.mel" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source tweenMachine.mel; tweenMachine;";
+                    menuItem -label "Select All Time Animation Below Selected Object" 
+                             -ann "Select All Time Animation Below Selected Object" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_selectAllAnimationBelowSelection.mel; ps_selectAllAnimationBelowSelection;";
+                    menuItem -label "Snap Timeline Marker To Selected Keyframe" 
+                             -ann "snapTimelineMarkerToSelectedKeyframe.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_snapTimelineMarkerToSelectedKeyframe.mel; ps_snapTimelineMarkerToSelectedKeyframe;";
+                    menuItem -label "Snap Selected Keyframes To Timeline Marker" 
+                             -ann "snapSelectedKeyframesToTimelineMarker.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_snapSelectedKeyframesToTimelineMarker.mel; ps_snapSelectedKeyframesToTimelineMarker;";
+                    menuItem -label "Snap Selected Keyframes Before Timeline Marker" 
+                             -ann "snapSelectedKeyframesToBeforeTheTimelineMarker.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_snapSelectedKeyframesToBeforeTheTimelineMarker.mel; ps_snapSelectedKeyframesToBeforeTheTimelineMarker;";
+                    menuItem -label "keyframeJumpPrevious" 
+                             -ann "ps_keyframeJump.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyframeJump.mel; ps_keyframePrevious;";
+                    menuItem -label "keyframeJumpNext" 
+                             -ann "ps_keyframeJump.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyframeJump.mel; ps_keyframeNext;";
+                    menuItem -divider true ;
+                    menuItem -label "SuperLag GUI" 
+                             -ann "Creates/Rigs an object for secondary action, then allows you to \"Bake that data\" and then lag in realtime with it." 
+                             -ecr true 
+                             -ec true 
+                             -c " source superLag.mel; superLag;";
+                    menuItem -label "Play Timeline Backwards" 
+                             -ann "Easily convert this proc into a keyboard shortcut or just leave this as a menuItem" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_playBackwardsly.mel; ps_playBackwardsly;";
+                    menuItem -label "Convert Anim Curve To Driven GUI" 
+                             -ann "This will take your animation and make its curves \"Driven Keys\" under an attribute of your choosing." 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_convertAnimCurveToDriven.mel; ps_convertAnimCurveToDriven;";
+                    //menuItem -label "animCurveConvertedToDrivenKey.mel" 
+                             //-ann "animCurveConvertedToDrivenKey.mel" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source ps_animCurveConvertedToDrivenKey.mel; ps_animCurveConvertedToDrivenKey;";
+                    //menuItem -label "deleteAllAnimCurvesNotDrivenKeys.mel" 
+                             //-ann "deleteAllAnimCurvesNotDrivenKeys.mel" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source deleteAllAnimCurvesNotDrivenKeys.mel; deleteAllAnimCurvesNotDrivenKeys;";
+                    menuItem -label "Make Hold Keyframe" 
+                             -ann "Converts the next keyframe down the timeline to be the same value as the previous one." 
+                             -ecr true 
+                             -ec true 
+                             -c " source dpMakeHold.mel; dpMakeHold;";
+                    menuItem -label "Key Selection Isolate" 
+                             -ann "Select keyframe(s) in the Graph Editor. Run script. Graph Editor will load object/s associated with your keyframe selection" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keySelectionIsolator.mel; ps_keySelectionIsolator;";
+                    menuItem -divider true ;
+                    menuItem -label "Select All Keys From This Point On" 
+                             -ann "Select All Keys From This Point On" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_selectAllKeysFromThisPointOn.mel; ps_selectAllKeysFromThisPointOn;";
+                    menuItem -label "Select All Scene Time Anim Curves" 
+                             -ann "Select All Scene Time Anim Curves" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_selectAllSceneAnimCurvesNow.mel; ps_selectAllSceneAnimCurvesNow;";
+                    //menuItem -label "selectAllStaticKeys.mel" 
+                             //-ann "selectAllStaticKeys.mel" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source selectAllStaticKeys.mel; selectAllStaticKeys;";				
+                    menuItem -divider true ;
+                    menuItem -label "Selected Keyframes Tangent Linear" 
+                             -ann "keyTangentSettings.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyTangentSettings.mel; ps_keyTangentLinear;";
+                    menuItem -label "Selected Keyframes Tangent Flat" 
+                             -ann "keyTangentSettings.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyTangentSettings.mel; ps_keyTangentFlat;";
+                    menuItem -label "Selected Keyframes Tangent Spline" 
+                             -ann "keyTangentSettings.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_keyTangentSettings.mel; ps_keyTangentSpline;";
+                    menuItem -divider true ;
+                    menuItem -label "Toggle Object Visibility Attribute" 
+                             -ann ("This will not add keyframes by default, but if you have auto-keyframe turned \"on\" "+
+                                   "then it will create keyframes IF the object is already animated.") 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_toggleVisibility.mel; ps_toggleVisibility;";
+                    menuItem -label "Toggle Visibility Hide/Show And Add Key" 
+                             -ann "This showed bugs when there was only one keyframe present." 
+                             -ecr true 
+                             -ec true 
+                             -c " source ps_toggleVisibilityHideShowAndAddKey.mel; ps_toggleVisibilityHideShowAndAddKey;";
+                    menuItem -divider true ;
+                    menuItem -label "visibilityInPoint.mel" 
+                             -ann "visibilityInPoint.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source visibilityInPoint.mel; visibilityInPoint;";
+                    menuItem -label "visibilityOutPoint.mel" 
+                             -ann "visibilityOutPoint.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source visibilityOutPoint.mel; visibilityOutPoint;";
+                    menuItem -divider true ;
+                    menuItem -label "visibilityOnThenOff.mel" 
+                             -ann "visibilityOnThenOff.mel" 
+                             -ecr true 
+                             -ec true 
+                             -c " source visibilityOnThenOff.mel; visibilityOnThenOff;";
+                    menuItem -divider true ;
+                    //menuItem -label "Make A Hold Keyframe" 
+                             //-ann "dpMakeHold.mel" 
+                             //-ecr true 
+                             //-ec true 
+                             //-c " source dpMakeHold.mel; dpMakeHold;";
+                setParent -menu ..;
+			setParent -menu ..;
+			//menuItem -divider true;
+/*PREFERENCES-------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Preferences" -to true -allowOptionBoxes true;
+				menuItem -label "Echo All Commands Toggle" 
+                         -ann "Toggle \"Echo All Commands\" between on and off." 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_echoAllCommandsToggle.mel; ps_echoAllCommandsToggle;";
+				menuItem -label "Wireframes: Full, Reduced, None" 
+                         -ann "Switch between 3 states of wireframe display settings: Full, Reduced, and None" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_toggleDisplayPrefWireframeOnShadedActive.mel; ps_toggleDisplayPrefWireframeOnShadedActive;";
+                menuItem -label "Set Constrained Drag State In Graph Editor" 
+                         -ann "ps_setConstrainedDragState.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_setConstrainedDragState.mel; ps_setConstrainedDragState;";
+                menuItem -label "Keyboard Assignments Map" 
+                         -ann "Keyboard GUI for checking Hotkey assignments." 
+                         -ecr true 
+                         -ec true 
+                         -c (" source ps_keyboardAssignmentsMap.mel; ps_keyboardAssignmentsMap;");                                
+			setParent -menu ..;
+/*HYPERGRAPH--------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Hypergraph" -to true -allowOptionBoxes true;
+				//menuItem -label "Cycle Display Settings Forward" -ann "cycles through six \"display\" states in the hypergraph." 
+                         //-ecr true -ec true -c " source ps_hypergraphCycleThroughDisplaySettings.mel; ps_hypergraphCycleThroughDisplaySettings;";
+				//menuItem -label "Cycle Display Settings Backward" -ann "cycles back through six \"display\" states in the hypergraph." 
+                         //-ecr true -ec true -c " source ps_hypergraphCycleThroughDisplaySettings.mel; ps_hypergraphCycleThroughDisplaySettingsReversed;";
+/*	HYPERGRAPH/CYCLE DISPLAY: FOR KEYBOARD SHORTCUTS----------------------------------*/
+				//menuItem -subMenu true -label "+   Cycle Display: for keyboard shortcuts" -to true -allowOptionBoxes true;
+					//menuItem -label "Cycle Forward: for keyboard shorcut" -ann "cycles through six \"display\" states in the hypergraph." 
+						//-ecr true -ec true -c 
+						//(
+							//"hotkeyEditor;"
+							//+"if (`scriptedPanel -q -exists scriptEditorPanel1`)"
+							//+"{scriptedPanel -e -to scriptEditorPanel1;showWindow scriptEditorPanel1Window;selectCurrentExecuterControl;}"
+							//+"else{CommandWindow;}"
+							//+"print(\""
+							//+"\\n\\n"
+							//+"// The following is a melScript you can assign to a keyboard shortcut.                  // \\n"
+							//+"// What it does: Cycle display settings forward for individual HyperGraphs.              // \\n"
+							//+"// copy and paste this code into the \\\"Command:\\\" input field in the Hotkey Editor window. // \\n\\n"
+							//+"source ps_hypergraphCycleThroughDisplaySettings.mel;\\nps_hypergraphCycleThroughDisplaySettingsIndv;\\n\\n"
+							//+"\");"
+							//+"warning \"Check Script Editor.  Your melScript for \\\"Cycle Display Settings Forward Individually\\\" mel script has been generated.\""							
+						//);
+				//setParent -menu ..;
+				//menuItem -divider true;
+				menuItem -label "Collapse Hierarchy" 
+                         -ann "Given a node being selected in the HyperGraph, Collapse Hierarchy" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_hypergraphCollapseObjects.mel; ps_hypergraphCollapseObjects;";
+				menuItem -label "Expand Hierarchy" 
+                         -ann "Given a node being selected in the HyperGraph, Expand Hierarchy" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_hypergraphExpandAllObjects.mel; ps_hypergraphExpandAllObjects;";
+				menuItem -divider true;
+				//menuItem -label "hyperGraphNextOrPreviousView.mel" -ann "hyperGraphNextOrPreviousView.mel" 
+                         //-ecr true -ec true -c " source hyperGraphNextOrPreviousView.mel; hyperGraphNextOrPreviousView;";
+				menuItem -label "Open Only 1 HyperGraph Window" 
+                         -ann "hyperGraphOnlyOneWindow.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_hyperGraphOnlyOneWindow.mel; ps_hyperGraphOnlyOneWindow;";
+				menuItem -label "Shift Node Forward" 
+                         -ann "Will shift node to the right, in Hypergraph.  In Outliner it will shift down." 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_hypergraphShiftNode.mel; ps_hypergraphShiftNodeForward;";
+				menuItem -label "Shift Node Backward" 
+                         -ann "Will shift node to the left, in Hypergraph.  In Outliner it will shift up." 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_hypergraphShiftNode.mel; ps_hypergraphShiftNodeBackward;";
+			setParent -menu ..;
+/*DISPLAY-----------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Display" -to true -allowOptionBoxes true;
+				//menuItem  -label "1.Animation/Textures--Window Layout" -ann "1.anim texr" -ecr true -ec true -c " source workspace_prefs; workspace_pref_one();";
+				//menuItem -label "2.Render--------------Window Layout" -ann "2.Render" -ecr true -ec true -c " source workspace_prefs; workspace_pref_two();";
+				//menuItem -label "3.Attributes----------Window Layout" -ann "3.Attributes" -ecr true -ec true -c " source workspace_prefs; workspace_pref_three();";
+				//menuItem -label "4.Shading-------------Window Layout" -ann "4.Shading" -ecr true -ec true -c " source workspace_prefs; workspace_pref_four();";
+				//menuItem -label "5.Hypergraph----------Window Layout" -ann "5.Hypergraph" -ecr true -ec true -c " source workspace_prefs; workspace_pref_five()";
+				//menuItem -divider true ;
+				 menuItem -label "Set Preview Smooth OFF, ignore render settings" 
+                         -ann "Every mesh object below selection will turn off preview smooth." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(0)\")");
+				menuItem -label "Set Preview Smooth ON, ignore render settings" 
+                         -ann "Every mesh object below selection will turn on preview smooth." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(1)\")");
+                menuItem -divider true;
+				menuItem -label "Preview Smooth Rendertime ONLY" 
+                         -ann "Every mesh object below selection will be smoothed at render-time but you won't be able to see it in the viewport." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(2)\")");
+				menuItem -label "Preview Smooth Rendertime and Viewport" 
+                         -ann "Every mesh object below selection will be smoothed at render-time and you will be able to see it in the viewport." 
+                         -ecr true 
+                         -ec true 
+                         -c ("python(\"import ps_previewSmooth;ps_previewSmooth.ps_previewSmooth(3)\")");
+                 menuItem -divider true;
+                 menuItem -label "Show Textures Warning Window" 
+                         -ann ("Assign this to \"the button: '6' for a Keyboard Shortcut.  "+
+                               "It help prevent accidentally hitting 6 when you really"+
+                               " didn't meant to.\" A checkpoint before activating textures ") 
+                         -ecr true 
+                         -ec true 
+                         -c " source showTexturesInPanelView.mel; showTexturesInPanelView;";
+				menuItem -divider true;
+				//menuItem -label "Show Type of Selected" -ann "Show the type of the selected object in the viewport." 
+                         //-ecr true -ec true -c " source showTypeOfSelected.mel;showTypeOfSelected;";
+				menuItem -label "Tear Off Copy of Acitve Panel" 
+                         -ann "tearOffCopyOfPanel.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source tearOffCopyOfPanel.mel; tearOffCopyOfPanel;";
+				menuItem -label "Cycle Polygon Display Normals" 
+                         -ann "given a selection of poly objects; cycle through 4 stages: display face normals, display vertex normals, display both, display none" 
+                         -ecr true 
+                         -ec true 
+                         -c " source mt_cycleNormals.mel; mt_cycleNormals;";
+                menuItem -divider true;
+                menuItem -label "Toggle Isolate Selection" 
+                         -ann "Toggle Isolate Selection" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_toggleIsoSelect.mel; ps_toggleIsoSelect;";
+				menuItem -label "Isolate Select Add Selected Object" 
+                         -ann "isolateSelectAddSelectedObject.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source isolateSelectAddSelectedObject.mel; isolateSelectAddSelectedObject;";
+				menuItem -label "Isolate Select Remove Selected Object" 
+                         -ann "isolateSelectRemoveSelectedObject.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source isolateSelectRemoveSelectedObject.mel; isolateSelectRemoveSelectedObject;";
+                menuItem -divider true;
+				menuItem -label "Make Panel Perp View" 
+                         -ann "currCameraPerspective.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_currCameraPerspective.mel; ps_currCameraPerspective;";
+				menuItem -label "Cycle Through Scene Cameras Forwards" 
+                         -ann "cycleThroughSceneCameras.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_cycleThroughSceneCameras.mel; ps_cycleThroughSceneCameras;";
+				menuItem -label "Cycle Through Scene Cameras Backwards" 
+                         -ann "cycleThroughSceneCameras.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_cycleThroughSceneCameras; ps_cycleThroughSceneCamerasBackwards;";   
+				//menuItem -label "isolateSelectToggleScript.mel" 
+                         //-ann "isolateSelectToggleScript.mel" 
+                         //-ecr true 
+                         //-ec true 
+                         //-c " source isolateSelectToggleScript.mel; isolateSelectToggleScript;";
+				menuItem -label "Toggle Playblast Settings" 
+                         -ann "ps_toggleShowPolygonsOnly.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_toggleShowPolygonsOnly.mel; catchQuiet(`ps_toggleShowPolygonsOnly`);";
+				menuItem -label "XRay Shading Mode:" 
+                         -ann "I recommend assigning this to a keyboard shortcut because there is already a button available in the Panel Menus" 
+                         -ecr true 
+                         -ec true 
+                         -c " source toggleXRay.mel; toggleXRay;";
+				menuItem -label "Toggle Wireframe On Shaded" 
+                         -ann "toggleWireframeOnShaded.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source toggleWireframeOnShaded.mel; toggleWireframeOnShaded;";
+                menuItem -label "Wireframes: Full, None" 
+                         -ann "Switch between 3 states of wireframe display settings: Full, Reduced, and None" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_toggleDisplayPrefWireframeOnShadedActive.mel; ps_toggleDisplayPrefWireframeOnShadedActive;";
+                menuItem -label ("Show Selection Handle") 
+                         -ecr true 
+                         -ec true 
+                         -c ("toggle -state on -selectHandle ; ") 
+                         -ann ("Shows the selection handle for all selected objects") ;
+                menuItem -label ("Hide Selection Handle") 
+                         -ecr true 
+                         -ec true 
+                         -c ("toggle -state off -selectHandle ; ") 
+                         -ann ("Hides the selection handle for all selected objects") ;
+                menuItem -divider true ;
+                menuItem -label ("Show Local Axis") 
+                         -ecr true 
+                         -ec true 
+                         -c ("toggle -state on -localAxis ; ") 
+                         -ann ("Shows localAxis for all selected objects") ;
+                menuItem -label ("Hide Local Axis") 
+                         -ecr true 
+                         -ec true 
+                         -c ("toggle -state off -localAxis ; ") 
+                         -ann ("Hides localAxis for all selected objects") ;
+                menuItem -divider true ;
+                menuItem -label ("Toggle Affected") 
+                         -ecr true 
+                         -ec true 
+                         -c ("source \"ps_toggleAffected.mel\" ; ps_toggleAffected ;") 
+                         -ann ("Toggles pink/purple affect highlighting for current viewport.") ;
+                //menuItem -label ("Toggle Isolate Select") -ecr true 
+                         //-ec true -c ("source \"toggleIsolateSelect.mel\" ; toggleIsolateSelect ;") 
+                         //-ann ("Isolates or un-isolates whatever is selected for current viewport.") -image "toggleIsolateSelect.bmp" ;
+                //menuItem -label ("Toggle Wireframe On Shaded") 
+                         //-ecr true 
+                         //-ec true 
+                         //-c ("source \"toggleWireframeOnShaded.mel\" ; toggleWireframeOnShaded ;") 
+                         //-ann ("Toggles display of wireframe on shaded mode for current viewport.");
+                //menuItem -label ("Toggle X-Ray") 
+                         //-ecr true 
+                         //-ec true 
+                         //-c ("source \"toggleXRay.mel\" ; toggleXRay ;") 
+                         //-ann ("Toggles display of X-Ray mode for current viewport.");
+				// back to top of Panels Menu
+			setParent -menu ..;
+/*FILE--------------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   File" -to true -allowOptionBoxes true;
+				menuItem -label "OBJ Sequence Export" 
+                        -ann "This will export poly meshes only.  Select a folder and an object and click Export It!" 
+                        -ecr true 
+                        -ec true 
+                        -c " source craOBJSequences; craOBJSequences;";
+				menuItem -label "Maya Camera To After Effects GUI" 
+                        -ann ("Select objects and cameras.  Selected cams get exported "+
+                              "& selected objects get converted to locators on export." )
+                        -ecr true 
+                        -ec true 
+                        -c "source ps_mayaCameraToAfterEffects; ps_mayaCameraToAfterEffects;";
+                menuItem -optionBox true -c (" ps_openFolder(\"//SKYNET/RenderDrive/_Maya_Resources/scripts/scriptTutorialVids/mayaCameraToAfterEffects_exampleVid.mp4\")"); 
+			setParent -menu ..;// back to top of Menu
+/*WINDOWS-----------------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Windows" -to true -allowOptionBoxes true;
+                menuItem -label "Multi-Outliner Select GUI" 
+                    -ann "This GUI is meant to streamline the process of selecting multiple objects in the scene."  
+                    -ecr true  -ec true 
+                    -c ("python(\"import ps_selectMultiOutliners;reload (ps_selectMultiOutliners);"+
+                        "ps_selectMultiOutliners.ps_selectMultiOutliners();\")");
+				menuItem -label "Close All Except Main" 
+                         -ann "closeApplicationWindows.mel" 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_closeApplicationWindows.mel; ps_closeApplicationWindows;";
+			setParent -menu ..;// back to top of Menu
+/*RENAMING UTILITIES------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Renaming Utilities" -to true -allowOptionBoxes true;
+				menuItem -label "Mass Rename GUI" 
+                         -ann "A renaming utility." 
+                         -ecr true 
+                         -ec true 
+                         -c " source ps_wp_rename.mel; ps_wp_rename;";
+                menuItem -label "Rename Selected Deformer Set(s)" 
+                         -ann "Renames Deformer Sets Using Connections" 
+                         -ecr true 
+                         -ec true 
+                         -c "source ps_renameDeformerSet; ps_renameSelectedDeformerSet;";
+				menuItem -label "Name Field List GUI" 
+                         -ann "Meant to streamline the process of giving a custom name to multiple objects in the scene." 
+                         -ecr true 
+                         -ec true 
+                         -c "python(\"import ps_RenameMultiWdw;reload (ps_RenameMultiWdw);ps_RenameMultiWdw.ps_RenameMultiWdw();\")";
+				//menuItem -label "Comet Rename" 
+                         //-ann "A renaming utility." 
+                         //-ecr true 
+                         //-ec true 
+                         //-c " source \"cometRename.mel\"; cometRename();";
+				//menuItem -label "renameBasedOnFileNode.mel" 
+                         //-ann "renameBasedOnFileNode.mel" 
+                         //-ecr true 
+                         //-ec true 
+                         //-c " source renameBasedOnFileNode.mel; renameBasedOnFileNode;";
+			setParent -menu ..;
+			//menuItem -divider true;
+/*SCRIPTS FOR MARKING MENUS-----------------------------------------------------------*/
+			//menuItem -subMenu true -label "+   Scripts for Marking Menus" -to true -allowOptionBoxes true;
+				//menuItem -label "GUI Show Menu" 
+                //-ann "A simple marking menu that mimicks the functionality of the \"show menu\".  Assign this function to a key-press in the Hotkey Editor" 
+                //-ecr true -ec true -c " source ps_uiShowMMenu.mel; ps_MenuNotification;";
+			//setParent -menu ..;
+/*SCRIPTS FOR CODING------------------------------------------------------------------*/
+			menuItem -subMenu true -label "+   Scripts for Coding" -to true -allowOptionBoxes true;
+				menuItem -label "Remove Invalid chars from a string" 
+                        -ann "returns a valid \"Maya name\" string from a supplied string." 
+                        -ecr true -ec true 
+                        -c " source ps_removeInvalid.mel; ps_MenuNotification;";
+                menuItem -label "JC Window Creator"
+                        -ann ""
+                        -ecr true -ec true 
+                        -c "python(\"import maya.cmds as cmds;import jcWindowCreatorUI;reload(jcWindowCreatorUI);jcWindowCreatorUI.runUI();\")";
+			setParent -menu ..;
+			//menuItem -divider true;
+			//menuItem -label "Edit \"ps_meditechCollectionMenu.mel\" In Text Editor" 
+                     //-allowOptionBoxes true 
+                     //-ann "Edit \"ps_meditechCollectionMenu.mel\" In Text Editor" 
+                     //-ecr true 
+                     //-ec true 
+                     //-c (" ps_openFolder(\"//SKYNET/RenderDrive/_Maya_Resources/scripts/2014/ps_meditechCollectionMenu.mel\")");
+			//menuItem -label "Explore Meditech Scripts Folder" 
+                     //-ann "Open Folder in which Meditech's melScripts resides" 
+                     //-ecr true 
+                     //-ec true 
+                     //-c (" ps_openFolder(\"//SKYNET/RenderDrive/_Maya_Resources/scripts/2014\")");
+			setParent -menu ..;// back to top of psTools Menu
+		setParent ..;// back to top of Maya Window
+	}
+	hotBox -um;//	-updateMenus: Reloads the hotBox menus from the main menubar. 
+    //This flag is used when the menus in the main menubar are modified, and the hotBox menus need to be refreshed.
+
+
+global proc ps_relColl()
+{//melScript that reloads the ps_collectionMenu
+	//evalDeferred("source ps_meditechCollectionMenu.mel");
+}
+
+
+global proc ps_repeatCreateOffsetBlendShape() { python("import cvshapeinverter; cvshapeinverter.invert()"); }
+                                                      
+                                

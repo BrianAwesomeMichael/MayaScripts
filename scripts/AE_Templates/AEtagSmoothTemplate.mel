@@ -1,0 +1,26 @@
+global proc AEtagSmoothTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    AEtmoTagGroups;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "smoothGroup";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Smooth" -collapse 0;
+        editorTemplate -addControl "divisions";
+        editorTemplate -addControl "smoothness";
+        editorTemplate -addControl "keepQuads";
+        editorTemplate -addControl "quadDirection";
+        editorTemplate -addControl "invert";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 0;
+        editorTemplate -addControl "tagPrefix";
+        editorTemplate -addControl "carryInputTags";
+        editorTemplate -addControl "generateUVs";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "smoothGroup";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

@@ -1,0 +1,202 @@
+{
+  "renderSetup": {
+    "name": "renderSetup", 
+    "renderLayers": [
+      {
+        "renderSetupLayer": {
+          "collections": [
+            {
+              "renderSettingsCollection": {
+                "children": [
+                  {
+                    "absUniqueOverride": {
+                      "attrValue": {
+                        "connectable": true, 
+                        "type": "Int", 
+                        "value": 1
+                      }, 
+                      "attribute": "imageFormat", 
+                      "localRender": false, 
+                      "name": "imageFormat", 
+                      "selfEnabled": true, 
+                      "targetNodeName": "redshiftOptions"
+                    }
+                  }, 
+                  {
+                    "absUniqueOverride": {
+                      "attrValue": {
+                        "connectable": true, 
+                        "enum": {
+                          "16": "Half float (16 bits)", 
+                          "32": "Float (32 bits)"
+                        }, 
+                        "type": "Enum", 
+                        "value": 32
+                      }, 
+                      "attribute": "exrBits", 
+                      "localRender": false, 
+                      "name": "exrBits", 
+                      "selfEnabled": true, 
+                      "targetNodeName": "redshiftOptions"
+                    }
+                  }, 
+                  {
+                    "absUniqueOverride": {
+                      "attrValue": {
+                        "connectable": true, 
+                        "type": "Bool", 
+                        "value": false
+                      }, 
+                      "attribute": "applyColorManagementToMaya", 
+                      "localRender": false, 
+                      "name": "applyColorManagementToMaya", 
+                      "selfEnabled": true, 
+                      "targetNodeName": "redshiftOptions"
+                    }
+                  }, 
+                  {
+                    "absUniqueOverride": {
+                      "attrValue": {
+                        "connectable": true, 
+                        "type": "Bool", 
+                        "value": false
+                      }, 
+                      "attribute": "applyColorManagementToHdrFiles", 
+                      "localRender": false, 
+                      "name": "applyColorManagementToHdrFiles", 
+                      "selfEnabled": true, 
+                      "targetNodeName": "redshiftOptions"
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "RenderSettingsCollection", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "redshiftOptions\ndefaultRenderGlobals\ndefaultResolution\ndefaultRenderQuality", 
+                    "typeFilter": 0
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }, 
+            {
+              "collection": {
+                "children": [
+                  {
+                    "collection": {
+                      "children": [
+                        {
+                          "shaderOverride": {
+                            "attribute": "", 
+                            "connectionStr": "UV_Map_Shader.outColor", 
+                            "localRender": false, 
+                            "name": "UVOverride", 
+                            "selfEnabled": true
+                          }
+                        }
+                      ], 
+                      "isolateSelected": false, 
+                      "name": "UVObjects_shadingEngines", 
+                      "selector": {
+                        "simpleSelector": {
+                          "customFilterValue": "", 
+                          "pattern": "*", 
+                          "previousPattern": "*", 
+                          "staticSelection": "", 
+                          "typeFilter": 11
+                        }
+                      }, 
+                      "selfEnabled": true
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "UVObjects", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "", 
+                    "typeFilter": 1
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }, 
+            {
+              "collection": {
+                "children": [
+                  {
+                    "collection": {
+                      "children": [
+                        {
+                          "shaderOverride": {
+                            "attribute": "", 
+                            "connectionStr": "Matte_BlackHole.outColor", 
+                            "localRender": false, 
+                            "name": "BlackHoleOverride", 
+                            "selfEnabled": true
+                          }
+                        }
+                      ], 
+                      "isolateSelected": false, 
+                      "name": "Blackhole_shadingEngines", 
+                      "selector": {
+                        "simpleSelector": {
+                          "customFilterValue": "", 
+                          "pattern": "*", 
+                          "previousPattern": "*", 
+                          "staticSelection": "", 
+                          "typeFilter": 11
+                        }
+                      }, 
+                      "selfEnabled": true
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "Blackhole", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "", 
+                    "typeFilter": 1
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }
+          ], 
+          "name": "UV", 
+          "renderable": true
+        }
+      }
+    ]
+  }, 
+  "sceneLightEditor": {
+    "lightEditor": {
+      "name": "lightEditor"
+    }, 
+    "lightGroupProperties": {
+      "lightEditor": [
+        true, 
+        false, 
+        "None"
+      ]
+    }, 
+    "lightGroupToChildren": {
+      "lightEditor": []
+    }, 
+    "lightItemToParent": {}
+  }
+}

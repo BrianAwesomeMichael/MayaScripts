@@ -1,0 +1,75 @@
+global proc jsRBF_weightNodeCreateInputOutput ( string $nodeName ) 
+{
+	source AEnewNonNumericMulti;
+	string $arrayAttr[] = {"input_nP","input_nF"};
+
+	for( $i=0; $i<size($arrayAttr); ++$i )
+			{
+				string $size = `getAttr -size ($nodeName+"."+$arrayAttr[$i])`;
+				getAttr -type ($nodeName+"."+$arrayAttr[$i]+"["+$size+"]");
+			}
+}
+
+
+global proc AEinitjsRBF_weightNodeTemplate( string $nodeAttr )
+{
+    string $buffer[];
+    $numTokens = `tokenize $nodeAttr "." $buffer`;
+    button -w 50 -h 50 -bgc 0.165 0.165 0.165 -label "add Input" -c ("jsRBF_weightNodeCreateInputOutput "+$buffer[0]) initjsRBF_weightNodeAEButton;
+}
+
+global proc AEinitjsRBF_weightNodeTemplateReplace( string $nodeAttr )
+{
+    string $buffer[];
+    $numTokens = `tokenize $nodeAttr "." $buffer`;
+    button -w 50 -h 50 -bgc 0.165 0.165 0.165 -e -c ("jsRBF_weightNodeCreateInputOutput "+$buffer[0]) initjsRBF_weightNodeAEButton;
+}
+
+
+global proc AEjsRBF_weightNodeTemplate( string $nodeName )
+{
+    
+    editorTemplate -beginScrollLayout;
+    {
+		editorTemplate -addControl "enable";
+        // initialization
+        editorTemplate -beginLayout "setup" -collapse false;
+        {
+			editorTemplate -addSeparator;
+			editorTemplate -addControl "mode"; 
+            editorTemplate  -addControl  "distance" ; 
+    		editorTemplate -beginLayout "advanced" -collapse true;
+			{
+	            AEaddRampControl( $nodeName + ".curveRamp" );
+			}
+			editorTemplate -endLayout;  
+            
+    		editorTemplate -beginLayout "inputs" -collapse true;
+			{
+				editorTemplate -addControl "inputDriverPose"; 
+				editorTemplate -addSeparator;
+				editorTemplate -callCustom "AEinitjsRBF_weightNodeTemplate" "AEinitjsRBF_weightNodeTemplateReplace" "initjsRBF_weightNode"; 
+				editorTemplate -label "positions" 	-addControl "input_nP"; 
+				editorTemplate -label "factors" 	-addControl "input_nF"; 
+			}
+			editorTemplate -endLayout;  
+        }
+        editorTemplate -endLayout;  
+		    
+	//Remove extraAttribute
+	editorTemplate -addExtraControls ;   
+
+
+    
+    }
+
+    editorTemplate -endScrollLayout;
+    editorTemplate -suppress "output";
+    editorTemplate -suppress "nodeState";
+    editorTemplate -suppress "frozen";
+    editorTemplate -suppress "caching";
+    editorTemplate -suppress "inputX";
+	editorTemplate -suppress "inputY";
+	editorTemplate -suppress "inputZ";   
+
+}

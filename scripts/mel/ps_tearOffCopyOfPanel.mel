@@ -1,0 +1,8 @@
+// command/proc to execute:
+// source ps_tearOffCopyOfPanel; ps_tearOffCopyOfPanel;
+
+global proc ps_tearOffCopyOfPanel()
+{
+	string $currentPanel = `getPanel -up`;
+	tearOffCopyItemCmd modelPanel $currentPanel;
+}

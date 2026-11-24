@@ -1,0 +1,8 @@
+global proc selectAddLatticeBase ()
+{
+	string $selections[] = `ls -sl`;
+	string $lattice = $selections[0];
+	string $base = `match "ffd[0-9]+" $lattice` ;
+	select -add ($base + "Base");
+}
+		

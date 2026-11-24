@@ -1,0 +1,9 @@
+global proc ps_hypergraphShiftNodeForward()
+{
+	reorder -relative 1;
+}
+
+global proc ps_hypergraphShiftNodeBackward()
+{
+	reorder -relative -1;
+}

@@ -1,0 +1,1 @@
+global proc ps_toggleVisibilityHideShowAndAddKey () {	string $selected[] = `ls -sl`;	for ($obj in $selected ){	int $der = `getAttr ($obj + ".v")`;	print ($der);	setKeyframe -s 0 -v (!$der) -at visibility $obj; 	print ("setKeyframe -s 0 -v  " + (!$der) + " -at visibility " + $obj + "\n");	}	PreviousFrame;	NextFrame;}

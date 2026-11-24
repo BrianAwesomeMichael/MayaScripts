@@ -1,0 +1,21 @@
+global proc AEtagDeleteTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    AEtmoTagGroups;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "deleteGroup";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Delete" -collapse 0;
+        editorTemplate -addControl "invert";
+        editorTemplate -addControl "removeOrphanVerts";
+        editorTemplate -addControl "cleanVertices";
+        editorTemplate -addControl "carryInputTags";
+        editorTemplate -addControl "tagPrefix";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "deleteGroup";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;   // deleteGroup[] lives here
+    editorTemplate -endScrollLayout;
+}

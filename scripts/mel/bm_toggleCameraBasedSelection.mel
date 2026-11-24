@@ -1,0 +1,37 @@
+// bm_toggleCameraBasedSelection.mel
+//
+// Camera Based Selection controls whether marquee / drag selection only
+// grabs objects (and components) visible to the camera, or also grabs
+// things hidden BEHIND other objects.
+//
+//   useDepth ON   -> only the front / visible stuff is selected (default)
+//   useDepth OFF  -> selection passes THROUGH occluding objects
+//
+// If you can't select things behind an object, turn this OFF.
+// Maps to the "Camera based selection" checkbox in the Tool Settings.
+
+
+// Toggle between on and off, reporting the new state.
+global proc bm_toggleCameraBasedSelection ()
+{
+	int $isOn = `selectPref -q -useDepth`;
+	bm_setCameraBasedSelection ( !$isOn );
+}
+
+
+// Explicitly set the state.  Pass 1 to turn on, 0 to turn off.
+global proc bm_setCameraBasedSelection ( int $on )
+{
+	if ( $on )
+	{
+		selectPref -useDepth true;
+		print ("// Camera Based Selection: ON  (only selects what faces the camera)\n");
+		headsUpMessage -verticalOffset 100 -time 2.0 "Camera Based Selection: ON";
+	}
+	else
+	{
+		selectPref -useDepth false;
+		print ("// Camera Based Selection: OFF  (you can now select objects behind others)\n");
+		headsUpMessage -verticalOffset 100 -time 2.0 "Camera Based Selection: OFF - select-through enabled";
+	}
+}

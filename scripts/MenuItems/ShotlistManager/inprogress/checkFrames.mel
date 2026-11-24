@@ -1,0 +1,527 @@
+// better handling of single file and empty folders
+
+
+proc string[] parseDirString(string $path)
+{
+	string $files[];
+	if(`about -win`)
+	{
+		string $native_path =		`toNativePath $path`;
+		string $dir_str =			`system ("cmd /c dir /-c "+$native_path)`;
+		string $lines[];
+		int $num_lines =			`tokenize $dir_str "\r\n" $lines`;
+		int $files_i =				0;
+		for($i=5; $i<$num_lines-2; $i++)
+		{
+			string $bits[];
+			int $num_bits =			`tokenize $lines[$i] $bits`;
+			$files[$files_i] =			$bits[3];
+			$files[$files_i+1] =		$bits[4];
+			$files_i += 2;
+		}
+	}else if(`about -mac`)
+	{
+		$path =					`substituteAllString $path "(" "\\\\("`;
+		$path =					`substituteAllString $path ")" "\\\\)"`;
+		string $dir_str =			`system ("ls -Al "+$path)`;
+		string $lines[];
+		int $num_lines =			`tokenize $dir_str "\r\n" $lines`;
+		int $files_i =				0;
+		for($i=5; $i<$num_lines-2; $i++)
+		{
+			string $bits[];
+			int $num_bits =			`tokenize $lines[$i] $bits`;
+			$files[$files_i] =			$bits[4];
+			$files[$files_i+1] =		$bits[$num_bits-1];
+			$files_i += 2;
+		}
+	}
+//	print $dir_str;print "\n";print $files;
+	return $files;
+}
+
+
+
+global proc CF_setFolder(string $tfbg, string $path, string $fileType)
+{
+	textFieldButtonGrp -e -text $path $tfbg;
+}
+
+
+
+proc missing(int $start, int $end, int $createControls)
+{
+	int $num_frames =				($end-$start)+1;
+	print ("//   >> Missing sequence: "+$start+" to "+$end+"  =>    "+$num_frames+" frame"+($num_frames>1?"s":"")+"\n");
+	if($createControls)
+	{
+		rowLayout -nc 6 -cw6 200 70 10 70 20 100 -bgc .5 .3 .3  -ct6 "right" "right" "right" "right" "right" "both";
+			text -font "fixedWidthFont" -label "Missing: " -align "right";
+			text -font "fixedWidthFont" -label $start;
+			text -font "fixedWidthFont" -label " - ";
+			text -font "fixedWidthFont" -label $end;
+			text -font "fixedWidthFont" -label "=>";
+			text -font "fixedWidthFont" -label ($num_frames+" frame"+($num_frames>1?"s":""));
+		setParent ..;
+	}
+}
+
+proc blank(string $path, string $image, int $createControls)
+{
+	print ("// Blank frame at "+$image+"\n");
+	if($createControls)
+	{
+		rowLayout -nc 3 -cw3 200 200 100 -bgc .1 .1 .1 -ct3 "right" "both" "both" ;
+			string $open_pm =		`popupMenu `;
+				if(`about -mac`)
+					menuItem -label ("Open in Finder") -p $open_pm -c ("open "+$path);
+				else
+					menuItem -label ("Open in Explorer") -p $open_pm -c ("evalEcho (\"system \\\"start explorer.exe /n,/select,\\\\\\\"" + encodeString(encodeString(toNativePath($path+$image))) + "\\\\\\\" \\\" \")");
+			text -font "fixedWidthFont" -label "Blank: " -align "right";
+			text -font "fixedWidthFont" -label $image;
+			text -font "fixedWidthFont" -label "";
+		setParent ..;
+	}
+}
+
+proc sizeDifference(string $path, string $image, int $percent, int $createControls)
+{
+	print("// Size difference of "+$percent +"% found at "+$image+"\n");
+	if($createControls)
+	{
+		rowLayout -nc 3 -cw3 200 200 100 -bgc .2 .33 .33 -ct3 "right" "both" "both";
+			string $open_pm =		`popupMenu `;
+				if(`about -mac`)
+					menuItem -label ("Open in Finder") -p $open_pm -c ("open "+$path);
+				else
+					menuItem -label ("Open in Explorer") -p $open_pm -c ("evalEcho (\"system \\\"start explorer.exe /n,/select,\\\\\\\"" + encodeString(encodeString(toNativePath($path+$image))) + "\\\\\\\" \\\" \")");
+			text -font "fixedWidthFont" -label "Size Change: " -align "right";
+			text -font "fixedWidthFont" -label $image;
+			text -font "fixedWidthFont" -label ((($percent>0)?"+":"")+$percent+"%");
+		setParent ..;
+	}
+}
+
+global proc checkFramesFolder(int $checkMissing, int $checkBlank, int $checkSize, int $tolerance, string $path, string $file_type, string $layout, string $seq_pb)
+{
+	print ("Checking Folder: "+ $path);print "\n";
+	string $native_path =	match("^.+[^\\]", `toNativePath $path`);
+	string $result =		`system ("FORFILES /P \""+$native_path+"\" /M *."+$file_type+" /C \"cmd /c IF @isdir==FALSE echo @fname\"")`;
+//print(`encodeString $result`);print "\n";
+//print ("FORFILES /P "+$native_path+" /M *."+$file_type+" /C \"cmd /c IF @isdir==FALSE echo @fname\"");print "\n";
+	if($result == ("ERROR: Files of type \"*."+$file_type+"\" not found. \r\n"))
+	{
+	}else
+	{
+		$result =				`substituteAllString $result "\"" ""`;
+		string $lines[];
+		int $size =			`tokenize $result "\r\n" $lines`;
+		string $image_names[];
+		for($line in $lines)										// look for multiple image sequences
+		{
+			string $name =			`match "^[^\.]+" $line`;
+			if(!`stringArrayContains $name $image_names`)
+				$image_names[`size $image_names`] =			$name;
+		}
+		for($image_name in $image_names)
+			checkFrames($checkMissing, $checkBlank, $checkSize, $tolerance, -1, -1, $path, $image_name, $file_type, $layout, $seq_pb);
+	}
+}
+
+global proc checkFrames(int $checkMissing, int $checkBlank, int $checkSize, int $tolerance, int $start, int $end, string $path, string $image, string $file_type, string $layout, string $seq_pb)
+{
+	string $old_parent =		`setParent`;
+	string $seq_fl;
+	int $createControls =		($layout != "");
+
+	string $frame_style =			"etchedIn";
+	print "//----------------------------------------------------------------------\n";
+	print ("// Checking frames in: "+ $path);print "\n";
+	if($createControls)
+	{
+		$seq_fl =		`frameLayout -p $layout -lv true -label $path -bs $frame_style -collapsable true`;
+			columnLayout -adj 1 ;
+	}
+	refresh;
+//		FORFILES /M * /C "cmd /c IF @isdir==FALSE echo @fsize @fname"
+/* check files for 
+- 0k size
+- solid color/ black frames  142332
+- size change out of tolerance
+*/
+//	string $native_path =	match("^.+[^\\]", `toNativePath $path`);
+//	string $result =		`system ("FORFILES /P \""+$native_path+"\" /M "+$image+"*."+$file_type+" /C \"cmd /c IF @isdir==FALSE echo @fsize @fname\"")`;
+//	$result =				`substituteAllString $result "\"" ""`;
+//	string $lines[];
+//	int $size =			`tokenize $result "\r\n" $lines`;
+	string $pairs[] =		`parseDirString $path`;
+	int $size =			`size $pairs`;
+	switch($size)
+	{
+		case 0:
+			print "// Folder is empty.\n";
+		break;
+		case 1:
+//			if($lines[0] == ("ERROR: Files of type \"*."+$file_type+"\" not found."))
+			if($pairs[0] == ("File Not Found"))
+			{
+				print "No files in folder.";
+				break;
+			} 
+//			print "// Only one file in folder.\n";
+		default:
+			int $no_errors =				true;
+//			string $first_item =			$lines[0] ;
+//			string $last_item =				$lines[$size-1] ;
+			string $first_item =			$pairs[1];
+			string $last_item =				$pairs[$size-2] ;
+			if($start == -1)							// no start / end frames given => cannot check for missing at front or back
+			{
+				$start =						(int) `match "[0-9]+$" $first_item`;
+				$end =						(int) `match "[0-9]+$" $last_item`;		// matching "image.0000"
+			}
+			print("//   Found sequence from "+$start+" to "+$end+" of '"+$image+"'\n");
+			if($createControls)
+			{
+//					intFieldGrp -label $image -cw 1 200 -nf 2 -v1 $start -v2 $end ;
+				int $num_frames =				($end-$start)+1;
+				rowLayout -nc 6 -cw6 200 70 10 70 20 100 -ct6 "right" "right" "right" "right" "right" "both" -h 27;
+					string $open_pm =		`popupMenu `;
+						if(`about -mac`)
+							menuItem -label ("Open in Finder") -p $open_pm -c ("open "+$path);
+						else
+							menuItem -label ("Open in Explorer") -p $open_pm -c ("evalEcho (\"system \\\"start explorer.exe /n,/e,\\\\\\\"" + encodeString(encodeString(toNativePath($path))) + "\\\\\\\" \\\" \")");
+						menuItem -divider true;
+						menuItem -label "Show in Fcheck" -en false;
+					setParent -m ..;
+					text -font "boldLabelFont" -h 24 -label $image -align "right" ;
+					text -font "boldLabelFont" -h 24 -label $start;
+					text -font "boldLabelFont" -h 24 -label " - ";
+					text -font "boldLabelFont" -h 24 -label $end;
+					text -font "boldLabelFont" -h 24 -label "=>";
+					text -font "boldLabelFont" -h 24 -label ($num_frames+" frame"+($num_frames>1?"s":""));
+				setParent ..;
+				separator -style "out";
+				separator -style "single";
+				separator -style "out";
+			}
+//print $lines;
+			int $lines_i =					0;
+//			int $prev_size =				(int) `match "^[0-9]+" $lines[$lines_i]`;
+			int $prev_size =				$pairs[0];
+			progressBar -edit -min $start -max $end $seq_pb;
+			for($i=$start; $i<$end+1;$i++)
+			{
+//				string $number_str =			`match "[0-9]+$" $lines[$lines_i]`;
+				string $number_str =			`match "[\.][0-9]+[\.]" $pairs[$lines_i+1]`;
+				$number_str =					`substituteAllString $number_str "\." ""`;
+				int $number =					(int) $number_str;
+				if($i > $number)
+				{
+					error( "umm "+$i+" "+$number);
+				}
+
+				if($i == $number )			// frame exists
+				{	
+//					int $size =					(int) `match "^[0-9]+" $lines[$lines_i]`;
+					int $size =					$pairs[$lines_i];
+					if($checkBlank && $size == 142332)
+					{
+						$no_errors =					false;
+						blank($path, $image+"."+$number_str+"."+$file_type, $createControls);
+					}
+					else if($checkSize)
+					{
+						int $percent =					(100 * abs($size-$prev_size)/$prev_size);
+						if($percent > $tolerance)
+						{	
+							$no_errors =					false;
+							sizeDifference($path, $image+"."+$number_str+"."+$file_type, $percent, $createControls);
+						}
+					}
+					$lines_i+=2;
+					$prev_size =					$size;
+				}
+				else
+				{	
+					$no_errors =					false;
+					missing($i, $number-1, $createControls);						//number is the next existing frame
+//					$prev_size =					(int) `match "^[0-9]+" $lines[$number-$i]`; // move ahead in $lines the number of frames skipped
+					$prev_size =					 $pairs[($number-$i)*2 + $lines_i];		 // move ahead in $lines the number of frames skipped
+					$i =							$number;
+//					$lines_i++;
+					$lines_i+=2;
+				}
+				progressBar -edit -progress $i $seq_pb;
+				refresh;
+				if (`getModifiers` == 5)			// Ctrl+Shift
+				{
+					print "// Playblast batch cancelled \n";
+					break;
+				}
+				refresh;
+			}
+
+				if($no_errors)
+				{
+					print ("//    ** No missing frames **\n");
+					if($createControls)
+					{
+						text -label "No missing frames" -bgc .5 1 .5 -font "boldLabelFont";
+						frameLayout -e -collapse true $seq_fl;
+					}
+				}
+//				}
+//			}
+	}
+
+	print "// Done checking.\n";
+	print "//----------------------------------------------------------------------\n";
+	setParent ($old_parent=="" ? "-topLevel" : $old_parent);
+}
+
+
+global proc checkFramesList(int $useShotlistManager, string $renderfarm_f, string $shots_rc)
+{
+	string $script =				"checkFramesOptions";
+	string $window =				$script+"Window";
+	if(`window -ex $window`) 
+	{
+		deleteUI $window;
+	}
+	window -title (`interToUI $script`) -wh 500 500  $window;
+
+	int $first_col =				60;
+	string $form =					`formLayout -nd 100`;
+		string $controls_cl =			`columnLayout -adj 1`;
+			string $mode_rbg =				`radioButtonGrp -label "Mode: " -numberOfRadioButtons 4 -labelArray4 "Current Shot" "Checked Shots" "All Shots" "Folder" -select 1 -cw 1 $first_col -vertical`;
+			string $folder_fl =				`frameLayout -label "Folder" -borderStyle "etchedIn" -labelVisible false -borderVisible true -collapsable false -manage false `;
+				columnLayout -adj 1  -bgc .55 .55 .55;
+					string $path =					`workspace -q -fn`+"/"+`workspace -q -rte "images"`+"/"+basenameEx(`file -q -sn`);
+					string $path_tfbg =				`textFieldButtonGrp -label "Path: " -cw 1 $first_col -adj 2 -buttonLabel "  Browse  " -text $path`;
+					string $recurse_cbg =			`checkBoxGrp -label "Recurse: " -ncb 1 -v1 true -cw 1 $first_col`;
+				setParent ..;
+			setParent ..;
+			string $file_type_tfg =			`textFieldGrp -label "File type: " -text "iff" -cw2 $first_col 30`;
+			string $options_cbg =			`checkBoxGrp -label "Options: " -ncb 3 -la3 "Check for missing images" "Check for blank images (1280x720)" "Check for file size changes" -va3 true true true -vertical -cw 1 $first_col -cat 2 "left" 4`;
+			string $size_isg =				`intSliderGrp -label "Tolerence: " -min 1 -max 100 -field true -value 20 -cw 1 $first_col -cw 2 30`;
+		setParent ..;
+		string $proceed_b =				`button -label "Proceed with Check"`;
+
+	formLayout -e 
+			-attachForm		$controls_cl		top		1
+			-attachForm		$controls_cl		left		1
+			-attachForm		$controls_cl		right	1
+//			-attachControl		$controls_cl		bottom	5	$progress
+
+			-attachControl		$proceed_b		top		5	$controls_cl
+			-attachForm		$proceed_b		left		1
+			-attachForm		$proceed_b		right	1
+			-attachForm		$proceed_b		bottom	1
+		$form;
+	showWindow $window;
+
+	
+	setFocus $proceed_b;
+
+	radioButtonGrp -e -cc4 ("control -e -manage #1 "+$folder_fl)
+		$mode_rbg;
+	textFieldButtonGrp -e -bc ("fileBrowser \"CF_setFolder "+$path_tfbg+" \" \"Select Folder\" \"\" 4")
+		$path_tfbg;
+	checkBoxGrp -e -cc3 ("control -e -manage #1 "+$size_isg)
+		$options_cbg;
+	button -e -c ("cF_doCheckFramesList  "+$controls_cl+" "+$renderfarm_f+" "+$shots_rc)
+		$proceed_b;
+	showWindow $window;
+}
+
+
+global proc cF_doCheckFramesList(string $controls_cl, string $renderfarm_f, string $shots_rc)
+{
+	float $startTime = `timerX`;
+	string $kids[] =				`layout -q -ca $controls_cl`;
+	string $mode_rbg =				$kids[0];
+	string $folder_fl =				$kids[1];
+		string $subkids[] =				`layout -q -ca $folder_fl`;
+		string $subsubkids[] =				`layout -q -ca $subkids[0]`;
+		string $path_tfbg =				$subsubkids[0];
+		string $recurse_cbg =			$subsubkids[1];
+	string $file_type_tfg =			$kids[2];
+	string $options_cbg =			$kids[3];
+	string $size_isg =				$kids[4];
+
+	int $mode_i =					`radioButtonGrp -q -select $mode_rbg`;
+	string $modes[] =				{"current", "checked", "all", "folder"};
+	string $mode =					$modes[$mode_i-1];
+	string $path =					`textFieldGrp -q -text $path_tfbg`;
+	string $recurse =				`checkBoxGrp -q -v1 $recurse_cbg`;
+	string $file_type =				`textFieldGrp -q -text $file_type_tfg`;
+	int $checkMissing =				`checkBoxGrp -q -v1 $options_cbg`;
+	int $checkBlank =				`checkBoxGrp -q -v2 $options_cbg`;
+	int $checkSize =				`checkBoxGrp -q -v3 $options_cbg`;
+	int $tolerance =				`intSliderGrp -q -v $size_isg`;
+	string $script =				"checkFrames";
+	string $window =				$script+"Window";
+	if(`window -ex $window`) 
+	{
+		deleteUI $window;
+	}
+	window -title (`interToUI $script`) -wh 500 700  $window;
+
+	string $form =					`formLayout -nd 100`;
+	string $progress_cl =			`columnLayout -adj 1`;
+		rowLayout -nc 2 -adj 2;
+			text -label "Overall";
+			string $progress =				`progressBar`;
+		setParent $progress_cl;
+		rowLayout -nc 2 -adj 2;
+			text -label "Sequence";
+			string $seq_pb =				`progressBar `;
+	setParent $form;
+	string $apply_all_b =			`button -label "Apply All Defaults" -h 30 -bgc .9 .1 .1 -manage false `;
+	string $main_sl =				`scrollLayout -cr true`;
+		string $main_cl =				`columnLayout -adj 1 -rs 5 -cal "right" `;
+	formLayout -e 
+			-attachForm		$apply_all_b	top		5
+			-attachPosition	$apply_all_b	left		25	0
+			-attachPosition	$apply_all_b	right	25	100
+
+			-attachControl		$progress_cl	top	5	$apply_all_b
+			-attachForm		$progress_cl	left		1
+			-attachForm		$progress_cl	right	1
+
+			-attachControl		$main_sl		top	5	$progress_cl
+			-attachForm		$main_sl		left		1
+			-attachForm		$main_sl		bottom	1
+			-attachForm		$main_sl		right	1
+		$form;
+	showWindow $window;
+
+	if($mode == "folder")
+	{
+		string $native_path =	match("^.+[^\\]", `toNativePath $path`);
+		string $result =		`system ("FORFILES /P \""+$native_path+"\" /S /M * /C \"cmd /c IF @isdir==TRUE echo @path\"")`;
+//print ("FORFILES /P "+$native_path+" /S /M * /C \"cmd /c IF @isdir==TRUE echo @path\"");print "\n";
+		$result =				`substituteAllString $result "\"" ""`;
+		string $folders[];
+		int $num_folders =			`tokenize $result "\r\n" $folders`;
+		progressBar -edit -maxValue $num_folders $progress;
+		for($folder in $folders)
+		{
+			progressBar -edit -step 1 $progress;
+			checkFramesFolder($checkMissing, $checkBlank, $checkSize, $tolerance, $folder, $file_type, $main_cl, $seq_pb);
+			refresh;
+		}
+		
+	}else
+	{
+		string $args[] =				`SMRFCheckShotFrames 0 $renderfarm_f $shots_rc $mode`;
+		progressBar -edit -maxValue `size $args`
+			$progress;
+
+		for($arg_str in $args)
+		{
+			string $args[] =		`stringToStringArray $arg_str ","`;	// start, end, path, imagename
+			progressBar -edit -step 1 $progress;
+			checkFrames($checkMissing, $checkBlank, $checkSize, $tolerance, (int) $args[0], (int) $args[1], $args[2], $args[3], $file_type, $main_cl, $seq_pb);
+		}
+	}
+	layout -edit -manage false $progress_cl;
+	float $totalTime = `timerX -startTime $startTime`;
+	print ("// Time to Check Frames: "+$totalTime+" seconds\n");
+
+  
+}
+
+
+
+
+
+
+
+
+//	checkSequence($start, $end, 
+//				if($contents[0] == ".DS_Store")
+//					$first_item =				$contents[1];
+//				if(`filetest -d ($path+"/"+$first_item)`)
+//				{
+//					print "// Checking subfolders...\n";
+//					for($item in $contents)
+//						if(`filetest -d ($path+"/"+$item)`)
+//							checkFrames -1 -1 ($path+"/"+$item) $file_type $layout;
+//		//				else
+//		//					print ("// Not a folder: "+$path+"/"+$item+"/");print "\n";
+//				}else
+//	
+//					int $no_errors =			true;
+//					string $start_bits[];
+//					tokenize $first_item "." $start_bits;
+//					string $start_str =			$start_bits[1];
+//					string $end_bits[];
+//					tokenize $contents[$size-1] "." $end_bits;
+//					string $end_str =			$end_bits[1];
+//					if($start_bits[0] != $end_bits[0])
+//						error("More than one file name in folder: "+ $start_bits[0]+" "+$end_bits[0]);
+//					int $num_digits =			`size $start_str`;
+//					if($start == -1)
+//						$start =				(int) $start_str;
+//					if($end == -1)
+//						$end =				(int) $end_str;
+//					int $group_start =			-1;
+//					int $group_end =			-1;
+//
+//					print("//   Found sequence from "+$start+" to "+$end+" of '"+$start_bits[0]+"'\n");
+//					if($createControls)
+//					{
+//						intFieldGrp -label $start_bits[0] -cw 1 200 -nf 2 -v1 $start -v2 $end;
+//					}
+//					for($i = $start; $i<=$end; $i++)
+//					{
+//						string $padded_i =			$i;
+//						for($k=0; $k<($num_digits-`size (""+$i)`); $k++)
+//							$padded_i = "0"+ $padded_i;
+//						if(!`filetest -r ($path+"/"+$start_bits[0]+"."+$padded_i+"."+$start_bits[2])`)		// missing frame!!
+//						{
+//							$no_errors =				false;
+//							if($group_start == -1)				// this is the first frame of the missing sequence
+//							{
+//								$group_start =			$i;
+//								$group_end =			$i;		// it could also be the last
+//							}
+//							else
+//							{
+//								$group_end =			$i;		// not the first frame, so it could be the last
+//							}
+//						}else			// current index frame exist, so print out missing frame or group of frames up to index
+//						{
+//								($group_start == -1 && $group_end == -1)		// no start or end => no missing frames
+//								($group_start == -1 && $group_end != -1)		// no start and found end => ??
+//								($group_start != -1 && $group_end == -1)		// found start and no end => in the midst of a group of missing
+//							if($group_start != -1 && $group_end != -1)		// found start and end => we found the next existing frame and closed the group
+//
+//									if($group_end == -1)
+//									{		
+//										// no missing frames found yet
+//									} else
+//									{
+//										if($group_start == -1)
+//										{
+//											print ("//   >> "+$path+"/"+$start_bits[0]+"."+$padded_i+"."+$start_bits[2]+"\n");
+//											$group_start =			-1;
+//										} else
+//								{
+//									missing($group_start, $group_end, $createControls);
+//									$group_start =			-1;
+//									$group_end =			-1;
+//								}
+//									}
+//							refresh;
+//						}
+//					}
+//print "\n";	print($group_start +" "+$group_end+" "+$start +" "+$end);print "\n";
+//					if($group_start != -1 && $group_end != -1)			// missing frames at the end of the range
+//					{
+//						$no_errors =				false;
+//						missing($group_start, $end, $createControls);
+//					}
+//

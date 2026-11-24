@@ -1,0 +1,97 @@
+// opens a dialog box for use
+global proc openSceneAndSetProject ( )
+{
+	//Find your Maya File
+	/*string $multipleFilters = "Maya Files (*.ma *.mb);;Maya ASCII (*.ma);;Maya Binary (*.mb);;All Files (*.*)";
+	string $result[] = `fileDialog2 -fileFilter $multipleFilters
+		-selectFileFilter "Maya Binary"
+		-dialogStyle 2
+		-fm 1
+		-cap "Open and Set Project"
+		-okc "Open"`;
+		*/
+	OpenScene ;
+	autoSetProject ( );
+}
+
+global proc autoSetProject ( )
+{
+	string $file = `file -q -sceneName` ;
+
+	// Find your project
+	int $found = 0 ;
+	string $projectFile = "" ;
+	
+	if ( $file != "" )
+	{
+		//grab file type so we can add it to recent files.
+		string $fileType = fileExtension($file) ;
+		
+		if ( `tolower $fileType` == "mb")
+		{
+			$fileType = "mayaBinary" ;
+		}
+		else if ( `tolower $fileType` == "ma")
+		{
+			$fileType = "mayaAscii" ;
+		}
+		else
+		{
+			$fileType = "" ;
+		}
+		
+		// grab variables to sort through
+		string $checkFile ;
+		string $checkFolder ;
+		string $tmpLocation [] ;
+		tokenize $file "/" $tmpLocation ;
+		
+		// First we will try and find our workspace.mel file
+		for ( $i = size($tmpLocation); $i > 0 ; $i -- )
+		{
+			//so we grabbed our length, and now we put it back together
+			$checkFile = "" ;
+			for ( $j = 0 ; $j < $i ; $j++ )
+			{
+				$checkFile += $tmpLocation[$j] + "/" ;	
+			}
+			
+			if ( `filetest -d ( $checkFile+"scenes")` == 1 )
+			{
+				/// found it, but will keep looking for the workspace.mel, just incasers
+				$checkFolder = $checkFile ;
+				$found = 2 ;
+			}
+			
+			
+			if ( `filetest -e ( $checkFile+"workspace.mel")` == 1 )
+			{
+				$i = 0;
+				$found = 1 ;
+			}
+		}
+		
+		//source "setProject.mel";
+		if ( $found == 1 )
+		{
+			// project found, lets set it
+			setProject (`substring $checkFile 1 (size($checkFile)-1)`);
+			print ("\nProject Set: "+$checkFile );
+		}
+		else if ( $found ==2 ) // no workspace.mel file... but the file was in a scenes folder. so we will go off that.
+		{
+			setProject (`substring $checkFolder 1 (size($checkFolder)-1)`);
+			print ("\nProject Set: "+$checkFolder );
+		}
+		
+		
+		if ( $found == 0 )
+		{
+			// project not found, warn user in script editor
+			warning "Project could not be found" ;
+		}
+	}
+}
+
+
+

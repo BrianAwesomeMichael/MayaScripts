@@ -1,0 +1,741 @@
+// tagMeshOps tool window.
+//   source "E:/Dropbox/Art_Misc/scripts/Maya/Dev/C++/BriansPlugins/briansPlugins/scripts/tagMeshOps/tagMeshOpsUI.mel"; tagMeshOpsUI;
+// The tagMeshOps nodes are part of briansPlugins.mll (loaded from Maya's plugin path).
+// Loads the AE templates and tag_mesh_ops.py from this folder.
+
+// Folder holding this file. Falls back to the known path if this file was pasted, not sourced.
+global proc string tmoRoot()
+{
+    string $where = `whatIs tagMeshOpsUI`;
+    if (`gmatch $where "Mel procedure found in: *"`) {
+        string $file = fromNativePath(`substitute "^Mel procedure found in: " $where ""`);
+        return dirname($file);
+    }
+    return "E:/Dropbox/Art_Misc/scripts/Maya/Dev/C++/BriansPlugins/briansPlugins/scripts/tagMeshOps";
+}
+
+global proc tmoInitPython()
+{
+    string $scripts = tmoRoot();
+    python("import sys, importlib\nif r'" + $scripts + "' not in sys.path: sys.path.insert(0, r'" + $scripts + "')");
+    python("import tag_mesh_ops as tmo; importlib.reload(tmo)");
+}
+
+global proc tmoLoadPlugin()
+{
+    string $root = tmoRoot();
+    if (!`pluginInfo -q -loaded briansPlugins`)
+        loadPlugin "briansPlugins";
+    eval("source \"" + $root + "/AEtmoTagGroups.mel\"");
+    string $aes[] = `getFileList -fld ($root + "/") -fs "AE*Template.mel"`;
+    for ($ae in $aes)
+        eval("source \"" + $root + "/" + $ae + "\"");
+    if (!`about -batch`) refreshEditorTemplates;
+    tmoInitPython();
+    print "tagMeshOps loaded.\n";
+}
+
+// Unloads all of briansPlugins (the tagMeshOps nodes are part of it).
+global proc tmoUnloadPlugin()
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) return;
+    flushUndo;
+    if (catch(`unloadPlugin briansPlugins`))
+        warning "briansPlugins: unload failed. Delete its nodes (or start a new scene) first.";
+    else
+        print "briansPlugins unloaded. You can rebuild now.\n";
+}
+
+// ---- string helpers for building Python calls
+
+proc string tmoPyStr(string $s) { return "\"" + encodeString($s) + "\""; }
+
+// "a, b ,c" -> ["a", "b", "c"]
+proc string tmoPyList(string $csv)
+{
+    string $parts[], $out[];
+    tokenize $csv "," $parts;
+    for ($p in $parts) {
+        $p = strip($p);
+        if ($p != "") $out[size($out)] = tmoPyStr($p);
+    }
+    return "[" + stringArrayToString($out, ", ") + "]";
+}
+
+// Target mesh: the Mesh field, else the selection (a selected op node resolves to its mesh).
+global proc string tmoTarget()
+{
+    string $t = strip(`textField -q -text tmoTargetFld`);
+    if ($t == "") $t = python("tmo.target_from_selection() or ''");
+    return $t;
+}
+
+// first selected NURBS curve, or ""
+proc string tmoSelectedCurve()
+{
+    string $sel[] = `ls -sl -o`;
+    for ($s in $sel)
+        if (`nodeType $s` == "nurbsCurve" || size(`listRelatives -s -ni -type nurbsCurve $s`)) return $s;
+    return "";
+}
+
+global proc tmoCurveToField(string $field)
+{
+    string $c = tmoSelectedCurve();
+    if ($c == "") { warning "Select a NURBS curve."; return; }
+    textField -e -text $c $field;
+}
+
+global proc tmoCurveFromSel() { tmoCurveToField tmoExtCurve; }
+
+global proc tmoMeshesToField(string $field)
+{
+    string $out[];
+    for ($s in `ls -sl -o`)
+        if (`nodeType $s` == "mesh" || size(`listRelatives -s -ni -type mesh $s`)) $out[size($out)] = $s;
+    textField -e -text (stringArrayToString($out, ", ")) $field;
+}
+
+// ---- vessel: generator -> editable curves -> mesher
+global proc tmoVessel()
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $crv = strip(`textField -q -text tmoVesCurve`);
+    if ($crv == "") $crv = tmoSelectedCurve();
+    if ($crv != "" && !`objExists $crv`) { warning ($crv + " does not exist."); return; }
+    string $cmd = "tmo.vessel(" + ($crv == "" ? "None" : tmoPyStr($crv))
+                + ", collide=" + tmoPyList(`textField -q -text tmoVesCollide`)
+                + ", generations=" + `intField -q -v tmoVesGen`
+                + ", splitRatio=" + `floatField -q -v tmoVesRatio` + ", splitRandom=" + `floatField -q -v tmoVesRandom`
+                + ", trunkRadius=" + `floatField -q -v tmoVesRadius` + ", mesh=False)";
+    print ("# " + $cmd + "\n");
+    python($cmd);
+}
+
+// first selected object (curve, locator, any transform) into a field
+// selected curves -> a new vesselMesher; or (a vessel mesh / mesher selected too) add them to it
+global proc tmoVesselMeshCurves()
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $curves[], $mesher = "";
+    for ($s in `ls -sl -o`) {
+        if (`nodeType $s` == "vesselMesher") { $mesher = $s; continue; }
+        string $m[] = `listConnections -s 1 -d 0 -type vesselMesher $s`;
+        if (!size($m)) {
+            string $sh[] = `listRelatives -s -ni -type mesh $s`;
+            if (size($sh)) $m = `listConnections -s 1 -d 0 -type vesselMesher $sh[0]`;
+        }
+        if (size($m)) { $mesher = $m[0]; continue; }
+        if (`nodeType $s` == "nurbsCurve" || size(`listRelatives -s -ni -type nurbsCurve $s`)) $curves[size($curves)] = $s;
+    }
+    if (!size($curves)) { warning "Select curves (and a vessel mesh to add them to it)."; return; }
+    string $list = "['" + stringArrayToString($curves, "', '") + "']";
+    float $r = `floatField -q -v tmoVesRadius`;
+    string $cmd = "tmo.vessel_mesh(" + $list + ", radius=" + $r + ", sides=" + `intField -q -v tmoVesSides`
+                + ", minSides=" + `intField -q -v tmoVesBranchSides` + ")";
+    if ($mesher != "") $cmd = "tmo.vessel_add_curves('" + $mesher + "', " + $list + ", radius=" + $r + ")";
+    print ("# " + $cmd + "\n");
+    python($cmd);
+}
+
+// two or more vessel meshes (+ optional guide curves) -> the tubes joining their tips
+global proc tmoVesselBridge()
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $meshes[], $curves[];
+    for ($s in `ls -sl -o`) {
+        if (`nodeType $s` == "nurbsCurve" || size(`listRelatives -s -ni -type nurbsCurve $s`)) { $curves[size($curves)] = $s; continue; }
+        if (python("import tag_mesh_ops as tmo; tmo.is_vessel_mesh('" + $s + "')"))
+            $meshes[size($meshes)] = $s;
+    }
+    if (size($meshes) < 2) { warning "Select two or more vessel meshes (and optionally guide curves for the tubes)."; return; }
+    string $cmd = "tmo.vessel_bridge(['" + stringArrayToString($meshes, "', '") + "'], guides=" +
+                  (size($curves) ? "['" + stringArrayToString($curves, "', '") + "']" : "[]") +
+                  ", divisions=" + `intField -q -v tmoVesBridgeDiv` + ")";
+    print ("# " + $cmd + "\n");
+    python($cmd);
+}
+
+global proc tmoObjToField(string $field)
+{
+    string $sel[] = `ls -sl -o`;
+    if (!size($sel)) { warning "Select a curve or a transform/locator."; return; }
+    textField -e -text $sel[0] $field;
+}
+
+// ---- materials: face tags -> material, live
+global proc tmoMaterialFromSel()
+{
+    string $m[] = `ls -sl -mat`;
+    if (!size($m)) $m = `ls -sl -type shadingEngine`;
+    if (!size($m)) { warning "Select a material (e.g. in the Hypershade)."; return; }
+    textField -e -text $m[0] tmoMatFld;
+}
+
+global proc tmoAssignMaterial()
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $t = tmoTarget();
+    if ($t == "") { warning "Pick a mesh (Mesh section) or select one."; return; }
+    string $tags = strip(`textField -q -text tmoTagsFld`);
+    if ($tags == "") { warning "Put the face tags in Op Input > Tags (pick them in the tag list)."; return; }
+    string $mat = strip(`textField -q -text tmoMatFld`);
+    if ($mat == "") { string $m[] = `ls -sl -mat`; if (size($m)) $mat = $m[0]; }
+    if ($mat == "" || !`objExists $mat`) { warning "Choose a material."; return; }
+    string $cmd = "tmo.assign_material(" + tmoPyStr($t) + ", " + tmoPyList($tags) + ", " + tmoPyStr($mat) + ")";
+    print ("# " + $cmd + "\n");
+    python($cmd);
+}
+
+// ---- combine: selected meshes -> one live mesh
+// what: "new" combines the selection; "add" / "remove" change the combine of the LAST selected object
+global proc tmoCombine(string $what)
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $meshes[];
+    for ($s in `ls -sl -o -l`)
+        if (`nodeType $s` == "mesh" || size(`listRelatives -s -ni -type mesh $s`)) $meshes[size($meshes)] = $s;
+    string $modes[] = {"wire", "hide", "keep"};
+    int $pick = `optionMenu -q -select tmoCmbSources`;
+    string $mode = $modes[$pick - 1];
+    if ($what == "new") {
+        if (!size($meshes)) { warning "Select the meshes to combine."; return; }
+        string $cmd = "tmo.combine(" + tmoPyList(stringArrayToString($meshes, ",")) + ", sources='" + $mode + "')";
+        print ("# " + $cmd + "\n");
+        python($cmd);
+        return;
+    }
+    if (size($meshes) < 2) { warning "Select the meshes, then the combined mesh last."; return; }
+    string $target = $meshes[size($meshes) - 1];
+    string $node = "";
+    for ($h in `listHistory $target`) if (`nodeType $h` == "tagCombine") { $node = $h; break; }
+    if ($node == "") { warning ($target + " was not made by a combine (select it last)."); return; }
+    stringArrayRemoveAtIndex(size($meshes) - 1, $meshes);
+    string $list = tmoPyList(stringArrayToString($meshes, ","));
+    string $edit = $what == "add" ? ("tmo.add_inputs('" + $node + "', " + $list + ", sources='" + $mode + "')")
+                                  : ("tmo.remove_inputs('" + $node + "', " + $list + ")");
+    print ("# " + $edit + "\n");
+    python($edit);
+    select -r $target;
+}
+
+// ---- op chains: copy an object's ops onto others, or swap the mesh they start from
+global proc tmoChain(string $what)
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $sel[] = `ls -sl -o -tr`;
+    if (size($sel) < 2) {
+        warning ($what == "copy" ? "Select the object with the ops, then the objects to copy them onto."
+                                 : "Select the new start mesh, then the object with the ops.");
+        return;
+    }
+    string $cmd;
+    string $check[];
+    if ($what == "copy") {
+        string $targets[];
+        for ($i = 1; $i < size($sel); $i++) $targets[size($targets)] = $sel[$i];
+        $cmd = "tmo.copy_ops('" + $sel[0] + "', ['" + stringArrayToString($targets, "', '") + "'])";
+        $check = $targets;
+    } else {
+        $cmd = "tmo.swap_base('" + $sel[1] + "', '" + $sel[0] + "')";
+        $check[0] = $sel[1];
+    }
+    print ("# " + $cmd + "\n");
+    python($cmd);
+    for ($obj in $check) {
+        string $missing = python("'; '.join('%s needs %s' % (n, ', '.join(t)) for n, t in tmo.missing_tags('" + $obj + "').items())");
+        if ($missing != "") warning ($obj + ": tags not found - " + $missing);
+    }
+    select -r $check;
+}
+
+// ---- stent: pattern pieces tiled around a cylinder
+global proc tmoStent()
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $pats = strip(`textField -q -text tmoStentPats`);
+    if ($pats == "") {
+        string $m[];
+        for ($s in `ls -sl -o`)
+            if (`nodeType $s` == "mesh" || size(`listRelatives -s -ni -type mesh $s`)) $m[size($m)] = $s;
+        $pats = stringArrayToString($m, ", ");
+    }
+    if ($pats == "") { warning "Select the pattern meshes (in order), or fill in the Patterns field."; return; }
+    string $cmd = "tmo.stent(" + tmoPyList($pats)
+                + ", around=" + `intField -q -value tmoStentAround`
+                + ", up=" + `intField -q -value tmoStentUp`
+                + ", offset=" + `floatField -q -value tmoStentOffset` + ")";
+    print ("# " + $cmd + "\n");
+    python($cmd);
+}
+
+global proc tmoStentColors()
+{
+    string $sel[] = `ls -sl -o`;
+    if (!size($sel)) { warning "Select the pattern meshes (or the stentGen node)."; return; }
+    string $cmd = "tmo.stent_colors(['" + stringArrayToString($sel, "', '") + "'])";
+    if (size($sel) == 1 && `nodeType $sel[0]` == "stentGen") $cmd = "tmo.stent_colors('" + $sel[0] + "')";
+    print ("# " + $cmd + "\n");
+    python($cmd);
+}
+
+global proc tmoTargetFromSel()
+{
+    textField -e -text (python("tmo.target_from_selection() or ''")) tmoTargetFld;
+    tmoRefreshTags;
+}
+
+// ---- tag list
+
+global proc tmoRefreshTags()
+{
+    if (!`textScrollList -exists tmoTagList`) return;
+    textScrollList -e -removeAll tmoTagList;
+    string $t;
+    if (catchQuiet($t = tmoTarget()) || $t == "" || !`objExists $t`) {
+        text -e -label "Tags on: (nothing selected)" tmoTagLabel;
+        return;
+    }
+    text -e -label ("Tags on: " + $t) tmoTagLabel;
+    string $items[];
+    if (catchQuiet($items = python("tmo.tag_items(" + tmoPyStr($t) + ")"))) return;
+    for ($i in $items) textScrollList -e -append $i tmoTagList;
+}
+
+// Append the highlighted tags ("[f] roof" -> "roof") to a text field.
+global proc tmoUseTags(string $field)
+{
+    string $sel[] = `textScrollList -q -selectItem tmoTagList`;
+    if (!size($sel)) { warning "Pick tags in the list first."; return; }
+    string $names[];
+    for ($s in $sel) $names[size($names)] = `substitute "^\\[.\\] " $s ""`;
+    string $cur = strip(`textField -q -text $field`);
+    string $add = stringArrayToString($names, ", ");
+    textField -e -text (($cur == "") ? $add : ($cur + ", " + $add)) $field;
+}
+
+global proc tmoTagSelection()
+{
+    string $name = strip(`textField -q -text tmoTagNameFld`);
+    if ($name == "") { warning "Type a tag name first."; return; }
+    string $obj = python("tmo.target_from_selection() or ''");
+    if ($obj == "") { warning "Select faces, edges or vertices first."; return; }
+    // with history, the tag is stored in a tagCreate node at the end of it (nothing is baked)
+    python("tmo.tag_selection(" + tmoPyStr($name) + ")");
+    print ("Tagged " + $name + " on " + $obj + "\n");
+    tmoRefreshTags;
+}
+
+// ---- ops
+
+global proc tmoOp(string $op)
+{
+    if (!`pluginInfo -q -loaded briansPlugins`) tmoLoadPlugin;
+    string $obj = tmoTarget();
+    if ($obj == "" || !`objExists $obj`) { warning "Select a mesh (or fill in the Mesh field)."; return; }
+
+    // Selected faces/edges/verts become a new tag (converted to what the op works on). Otherwise the typed
+    // tags; otherwise a selected object becomes a tag of all its faces/edges/verts (mirror: the whole mesh).
+    string $tagCsv = strip(`textField -q -text tmoTagsFld`);
+    if ($op != "bridge") {
+        int $wholeObj = ($tagCsv == "" && $op != "mirror");
+        string $auto = python("tmo.selection_tag(" + tmoPyStr($op) + ", " + ($wholeObj ? "True" : "False") + ")");
+        if ($auto != "") {
+            $tagCsv = $auto;
+            print ("Tag: " + $auto + "\n");
+        }
+    }
+    string $o = tmoPyStr($obj);
+    string $tags = tmoPyList($tagCsv);
+    string $names = "names=" + tmoPyList(`textField -q -text tmoNamesFld`);
+    int $needsTags = ($op != "bridge" && $op != "fill" && $op != "mirror");
+    int $empty = 0;
+    if ($needsTags && $tagCsv == "") {
+        $tags = "[\"\"]";   // nothing selected or typed: an empty row to fill in from the Attribute Editor
+        $empty = 1;
+    }
+
+    string $cmd, $a, $b;
+    int $all, $whole;
+    switch ($op) {
+        case "extrude":
+            $cmd = "tmo.extrude(" + $o + ", " + $tags + ", " + $names
+                 + ", thickness=" + `floatField -q -v tmoExtThick` + ", divisions=" + `intField -q -v tmoExtDiv`
+                 + ", bend=" + `floatField -q -v tmoExtBend` + ", bendDirection=" + `floatField -q -v tmoExtBendDir`
+                 + ", transformSpace=" + `checkBox -q -v tmoExtLocal` + ", bendSpace=" + `checkBox -q -v tmoExtBendLocal`
+                 + ", keepBase=" + `checkBox -q -v tmoExtKeepBase`;
+            $a = strip(`textField -q -text tmoExtCurve`);
+            if ($a != "") $cmd += ", curve=" + tmoPyStr($a) + ", curveReverse=" + `checkBox -q -v tmoExtCurveRev`;
+            $cmd += ")";
+            break;
+        case "bevel":
+            $cmd = "tmo.bevel(" + $o + ", " + $tags + ", " + $names
+                 + ", width=" + `floatField -q -v tmoBevWidth` + ", segments=" + `intField -q -v tmoBevSeg`
+                 + (`checkBox -q -v tmoBevConcave` ? ", profileMode=1, profileDepth=-0.5" : "") + ")";
+            break;
+        case "delete":
+            $cmd = "tmo.delete(" + $o + ", " + $tags + ", invert=" + `checkBox -q -v tmoDelInvert` + ")";
+            break;
+        case "smooth":
+            $cmd = "tmo.smooth(" + $o + ", " + $tags + ", " + $names
+                 + ", divisions=" + `intField -q -v tmoSmoothDiv` + ", smoothness=" + `floatField -q -v tmoSmoothAmt`
+                 + ", keepQuads=" + `checkBox -q -v tmoSmoothQuads` + ", quadDirection=" + `checkBox -q -v tmoSmoothAround`
+                 + ", invert=" + `checkBox -q -v tmoSmoothInvert` + ")";
+            break;
+        case "transform":
+            $cmd = "tmo.transform(" + $o + ", " + $tags + ", " + $names
+                 + ", orientation=" + (`optionMenu -q -select tmoXfOrient` - 1)
+                 + ", falloffRadius=" + `floatField -q -v tmoXfSoft`
+                 + ", falloffMode=" + `checkBox -q -v tmoXfSurface` + ")";
+            break;
+        case "bridge":
+            $a = strip(`textField -q -text tmoBridgeA`);
+            $b = strip(`textField -q -text tmoBridgeB`);
+            if ($a == "" || $b == "") { warning "Fill in Bridge A and B."; return; }
+            $cmd = "tmo.bridge(" + $o + ", [(" + tmoPyStr($a) + ", " + tmoPyStr($b) + ")]"
+                 + ", divisions=" + `intField -q -v tmoBridgeDiv` + ")";
+            break;
+        case "merge":
+            $cmd = "tmo.merge_vertices(" + $o + ", " + $tags + ", distance=" + `floatField -q -v tmoMergeDist` + ")";
+            break;
+        case "loop":
+            $cmd = "tmo.insert_loop(" + $o + ", " + $tags + ", " + $names + ", count=" + `intField -q -v tmoLoopCount`
+                 + ", direction=" + `checkBox -q -v tmoLoopAlong` + ", invert=" + `checkBox -q -v tmoLoopInvert` + ")";
+            break;
+        case "fill":
+            $all = `checkBox -q -v tmoFillAll`;
+            if (!$all && $tagCsv == "") { warning "Enter tags, or tick 'All holes'."; return; }
+            $cmd = "tmo.fill_holes(" + $o + ", " + $tags + ", " + $names
+                 + ", fillAll=" + $all + ", fillMode=" + `checkBox -q -v tmoFillFan` + ")";
+            break;
+        case "mirror":
+            $whole = ($tagCsv == "");
+            $cmd = "tmo.mirror(" + $o + ", " + $tags + ", mirrorAll=" + $whole
+                 + ", axis=" + (`radioButtonGrp -q -sl tmoMirAxis` - 1) + ", pivot=" + `floatField -q -v tmoMirPivot`
+                 + ", weld=" + `checkBox -q -v tmoMirWeld` + ")";
+            break;
+    }
+    string $node = python($cmd);
+    if ($empty)
+        print ("Created " + $node + " with no tag: pick one in its Attribute Editor (Ctrl+A), Tags section.\n");
+    else
+        print ("Created " + $node + "  (Ctrl+A for all its settings)\n");
+    tmoRefreshTags;
+}
+
+// ---- window
+
+proc tmoOpRow(string $label, string $op)
+{
+    button -label $label -width 90 -command ("tmoOp " + $op);
+}
+
+global proc tagMeshOpsUI()
+{
+    tmoLoadPlugin;
+    if (`window -exists tagMeshOpsWin`) deleteUI tagMeshOpsWin;
+    window -title "tagMeshOps" -widthHeight 400 700 tagMeshOpsWin;
+    scrollLayout -childResizable 1;
+    columnLayout -adjustableColumn 1 -rowSpacing 4;
+
+    frameLayout -label "Plugin" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        rowLayout -numberOfColumns 3 -columnWidth3 120 120 120;
+            button -label "Load / Reload UI" -width 118 -command "tmoLoadPlugin; tmoRefreshTags";
+            button -label "Unload (to rebuild)" -width 118 -command "tmoUnloadPlugin";
+            button -label "Close" -width 118 -command "deleteUI tagMeshOpsWin";
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Mesh" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        rowLayout -numberOfColumns 2 -adjustableColumn 1 -columnWidth2 280 90;
+            textField -annotation "Leave blank to use the current selection" tmoTargetFld;
+            button -label "<< Selected" -width 88 -command "tmoTargetFromSel";
+        setParent ..;
+        text -label "Blank = use the selection (a selected op node counts as its mesh)." -align "left";
+    setParent ..;
+
+    frameLayout -label "Component Tags" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+        rowLayout -numberOfColumns 2 -adjustableColumn 1 -columnWidth2 280 90;
+            textField -annotation "Name for the new tag" tmoTagNameFld;
+            button -label "Tag Selection" -width 88 -command "tmoTagSelection"
+                -annotation "Store the selected faces/edges/vertices as a tag with this name";
+        setParent ..;
+        text -label "Tags on: (nothing selected)" -align "left" tmoTagLabel;
+        textScrollList -height 160 -allowMultiSelection 1 -doubleClickCommand "tmoUseTags tmoTagsFld" tmoTagList;
+        rowLayout -numberOfColumns 4 -columnWidth4 70 90 90 90;
+            button -label "Refresh" -width 68 -command "tmoRefreshTags";
+            button -label "-> Op Tags" -width 88 -command "tmoUseTags tmoTagsFld";
+            button -label "-> Bridge A" -width 88 -command "tmoUseTags tmoBridgeA";
+            button -label "-> Bridge B" -width 88 -command "tmoUseTags tmoBridgeB";
+        setParent ..;
+        text -label "[f] face  [e] edge  [v] vertex.  Double-click adds to Op Tags." -align "left";
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Op Input" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        rowLayout -numberOfColumns 2 -adjustableColumn 2 -columnWidth2 90 280;
+            text -label "Tags" -align "right" -width 85;
+            textField -annotation "Optional, comma separated; each tag becomes one group. Used when no components are selected" tmoTagsFld;
+        setParent ..;
+        rowLayout -numberOfColumns 2 -adjustableColumn 2 -columnWidth2 90 280;
+            text -label "Group names" -align "right" -width 85;
+            textField -annotation "Optional, comma separated, one per tag. Names the per-group output tags" tmoNamesFld;
+        setParent ..;
+        text -label "Buttons tag the selection: faces/edges/verts become a new tag, a whole object all of them." -align "left";
+    setParent ..;
+
+    frameLayout -label "Ops" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+
+        rowLayout -numberOfColumns 5 -columnWidth5 95 60 70 40 60;
+            tmoOpRow "Extrude" "extrude";
+            text -label "Thickness"; floatField -value 1.0 -precision 3 -width 65 tmoExtThick;
+            text -label "Div"; intField -value 1 -minValue 1 -width 55 tmoExtDiv;
+        setParent ..;
+        rowLayout -numberOfColumns 5 -columnWidth5 95 60 70 40 60;
+            text -label "";
+            text -label "Bend"; floatField -value 0.0 -precision 1 -width 65
+                -annotation "Degrees over the whole extrude" tmoExtBend;
+            text -label "Dir"; floatField -value 0.0 -precision 1 -width 55
+                -annotation "Bend direction in degrees around the extrude axis" tmoExtBendDir;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 95 85 85 90;
+            text -label "";
+            checkBox -label "Local axes" -value 0
+                -annotation "Translate/rotate/scale in each face's own axes (Z = normal) instead of object axes" tmoExtLocal;
+            checkBox -label "Local bend" -value 0
+                -annotation "Bend direction follows each face, so opposite faces bend opposite ways" tmoExtBendLocal;
+            checkBox -label "Keep base" -value 0
+                -annotation "Open meshes (a plane): keep the original faces, closing the extrude" tmoExtKeepBase;
+        setParent ..;
+        rowLayout -numberOfColumns 5 -adjustableColumn 3 -columnWidth5 95 40 150 30 70;
+            text -label "";
+            text -label "Curve";
+            textField -annotation "Optional NURBS curve to extrude along (start to end)" tmoExtCurve;
+            button -label "<<" -width 28 -command "tmoCurveFromSel" -annotation "Use the selected curve";
+            checkBox -label "Reverse" -value 0 -annotation "Follow the curve end to start" tmoExtCurveRev;
+        setParent ..;
+        rowLayout -numberOfColumns 5 -columnWidth5 95 60 70 40 60;
+            tmoOpRow "Bevel" "bevel";
+            text -label "Width"; floatField -value 0.1 -precision 3 -width 65 tmoBevWidth;
+            text -label "Seg"; intField -value 2 -minValue 1 -width 55 tmoBevSeg;
+        setParent ..;
+        rowLayout -numberOfColumns 2 -columnWidth2 95 200;
+            text -label "";
+            checkBox -label "Concave (cove)" -value 0
+                -annotation "Profile curve bowed inward; edit profileCurve / profileDepth in the AE" tmoBevConcave;
+        setParent ..;
+        rowLayout -numberOfColumns 2 -columnWidth2 95 270;
+            tmoOpRow "Delete" "delete";
+            checkBox -label "Invert (faces: keep tagged)" -value 0
+                -annotation "Face tags delete faces; edge/vertex tags dissolve them like Maya's Delete Edge/Vertex" tmoDelInvert;
+        setParent ..;
+        rowLayout -numberOfColumns 5 -columnWidth5 95 30 50 60 100;
+            tmoOpRow "Smooth" "smooth";
+            text -label "Div"; intField -value 1 -minValue 1 -maxValue 6 -width 45 tmoSmoothDiv;
+            floatField -value 1.0 -minValue 0.0 -maxValue 1.0 -precision 2 -width 55
+                -annotation "Smoothness: 0 = plain subdivide, 1 = Catmull-Clark" tmoSmoothAmt;
+            checkBox -label "Keep quads" -value 1
+                -annotation "Split neighbouring quads too so no 5-sided faces are left" tmoSmoothQuads;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 120 120;
+            text -label "";
+            checkBox -label "Cuts go around" -value 1
+                -annotation "Keep quads: close the extra cuts in the row round the region (off: run them outward along edge rings)" tmoSmoothAround;
+            checkBox -label "Invert" -value 0 -annotation "Smooth everything except the tagged faces" tmoSmoothInvert;
+        setParent ..;
+        rowLayout -numberOfColumns 2 -columnWidth2 95 250;
+            tmoOpRow "Transform" "transform";
+            optionMenu -label "Axes" -annotation "Object axes; Normal = one frame per group; Per Island = each connected piece; Per Face = every face on its own (X/Y scale each face in its own plane)" tmoXfOrient;
+                menuItem -label "Object";
+                menuItem -label "Normal (per group)";
+                menuItem -label "Per Island";
+                menuItem -label "Per Face";
+            optionMenu -e -select 3 tmoXfOrient;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 95 60 70 90;
+            text -label "";
+            text -label "Soft radius"; floatField -value 0.0 -minValue 0.0 -precision 3 -width 65
+                -annotation "Soft selection radius (0 = off)" tmoXfSoft;
+            checkBox -label "Surface" -value 1 -annotation "Measure along the surface instead of straight-line" tmoXfSurface;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 60 70;
+            tmoOpRow "Insert Loop" "loop";
+            text -label "Count"; intField -value 1 -minValue 1 -width 65 tmoLoopCount;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 80 150;
+            text -label "";
+            checkBox -label "Along" -value 0
+                -annotation "Off: loops cut across the tagged edges / region border. On: loops run alongside them (around a tagged band)" tmoLoopAlong;
+            checkBox -label "Invert (skip tagged faces)" -value 0
+                -annotation "Face tags: the loops go through the rest of the mesh and leave the tagged faces whole" tmoLoopInvert;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 60 70;
+            tmoOpRow "Merge Verts" "merge";
+            text -label "Distance"; floatField -value 0.01 -precision 4 -width 65 tmoMergeDist;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 100 100;
+            tmoOpRow "Fill Holes" "fill";
+            checkBox -label "All holes" -value 0 tmoFillAll;
+            checkBox -label "Triangle fan" -value 0 tmoFillFan;
+        setParent ..;
+
+        separator -height 8 -style "in";
+        rowLayout -numberOfColumns 2 -adjustableColumn 2 -columnWidth2 95 250;
+            text -label "Bridge A" -align "right" -width 90; textField tmoBridgeA;
+        setParent ..;
+        rowLayout -numberOfColumns 2 -adjustableColumn 2 -columnWidth2 95 250;
+            text -label "Bridge B" -align "right" -width 90; textField tmoBridgeB;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 60 70;
+            tmoOpRow "Bridge" "bridge";
+            text -label "Div"; intField -value 0 -minValue 0 -width 65 tmoBridgeDiv;
+        setParent ..;
+
+        separator -height 8 -style "in";
+        rowLayout -numberOfColumns 2 -columnWidth2 95 250;
+            tmoOpRow "Mirror" "mirror";
+            radioButtonGrp -numberOfRadioButtons 3 -label "Axis" -labelArray3 "X" "Y" "Z" -select 1
+                -columnWidth4 35 40 40 40 tmoMirAxis;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 95 45 70 80;
+            text -label "";
+            text -label "Pivot"; floatField -value 0.0 -precision 3 -width 65 tmoMirPivot;
+            checkBox -label "Weld" -value 1 tmoMirWeld;
+        setParent ..;
+        text -label "Mirror with no tags mirrors the whole mesh." -align "left";
+
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Materials (face tags -> material, live)" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+        rowLayout -numberOfColumns 3 -adjustableColumn 2 -columnWidth3 95 150 30;
+            text -label "Material" -align "right" -width 90;
+            textField -annotation "Material or shading group (empty: the selected material)" tmoMatFld;
+            button -label "<<" -width 28 -command "tmoMaterialFromSel" -annotation "Use the selected material";
+        setParent ..;
+        rowLayout -numberOfColumns 2 -columnWidth2 95 200;
+            text -label "";
+            button -label "Assign To Tags" -width 150
+                -annotation "The faces in Op Input > Tags get the material, and keep it through every op (a normal per-face assignment for renderers)"
+                -command "tmoAssignMaterial";
+        setParent ..;
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Op Chains (copy ops / swap the start mesh)" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 120 120;
+            text -label "";
+            button -label "Copy Ops" -width 118 -command "tmoChain copy"
+                -annotation "Select the object with the ops, then the objects to copy them onto";
+            button -label "Swap Base" -width 118 -command "tmoChain swap"
+                -annotation "Select the new start mesh, then the object whose ops should start from it (live)";
+        setParent ..;
+        text -label "Ops find their tags by name: give the new mesh the same starting tags." -align "left"
+            -font "smallObliqueLabelFont";
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Combine (meshes -> one live mesh)" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+        rowLayout -numberOfColumns 2 -columnWidth2 95 150;
+            text -label "Sources" -align "right" -width 90;
+            optionMenu -annotation "How the original meshes show once combined (they stay live: move/scale them to move their part)" tmoCmbSources;
+                menuItem -label "Wireframe (still selectable)";
+                menuItem -label "Hidden";
+                menuItem -label "Unchanged";
+        setParent ..;
+        button -label "Combine Selected"
+            -annotation "New mesh built live from the selected meshes. Each source's faces are tagged <combine>_<name>; run any op on it"
+            -command "tmoCombine new";
+        rowLayout -numberOfColumns 2 -columnWidth2 150 150;
+            button -label "Add To Combined" -width 145
+                -annotation "Select meshes, then the combined mesh last" -command "tmoCombine add";
+            button -label "Remove From Combined" -width 145
+                -annotation "Select source meshes, then the combined mesh last" -command "tmoCombine remove";
+        setParent ..;
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Stent (pattern pieces -> tiled tube)" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+        rowLayout -numberOfColumns 3 -adjustableColumn 2 -columnWidth3 95 150 30;
+            text -label "Patterns" -align "right" -width 90;
+            textField -annotation "Pattern meshes going around, in order, modelled flat; name*3 for three in a row (A*3, B*2, C). Empty: the selection" tmoStentPats;
+            button -label "<<" -width 28 -command "tmoMeshesToField tmoStentPats" -annotation "Use the selected meshes, in order";
+        setParent ..;
+        rowLayout -numberOfColumns 6 -columnWidth6 95 50 30 50 50 60;
+            text -label "Times around" -align "right" -width 90;
+            intField -value 8 -minValue 1 -width 48 -annotation "How many times the pattern unit repeats around (sets the radius)" tmoStentAround;
+            text -label "Up" -align "right";
+            intField -value 4 -minValue 1 -width 48 -annotation "How many rows" tmoStentUp;
+            text -label "Offset" -align "right";
+            floatField -value 0 -precision 2 -width 58 -annotation "Degrees each row turns further round (left, seen from outside) than the row below" tmoStentOffset;
+        setParent ..;
+        text -label "More layouts (stacked on top), axes and weld: in the Attribute Editor." -align "left" -font "smallObliqueLabelFont";
+        rowLayout -numberOfColumns 3 -columnWidth3 95 125 150;
+            text -label "";
+            button -label "Create Stent" -width 120 -command "tmoStent";
+            button -label "Add Control Colours" -width 145 -command "tmoStentColors"
+                -annotation "Selected pattern meshes or stentGen: a 'stent' colour set to paint. Red stiff (black bends), green push out/in (0.5 none), blue weld points";
+        setParent ..;
+        setParent ..;
+    setParent ..;
+
+    frameLayout -label "Vessel (curves, then mesh)" -collapsable 1 -marginWidth 4 -marginHeight 4;
+        columnLayout -adjustableColumn 1 -rowSpacing 3;
+        rowLayout -numberOfColumns 3 -adjustableColumn 2 -columnWidth3 95 150 30;
+            text -label "Curve" -align "right" -width 90;
+            textField -annotation "NURBS curve the trunk follows, start to end (empty: the selected curve, or none: straight up)" tmoVesCurve;
+            button -label "<<" -width 28 -command "tmoCurveToField tmoVesCurve" -annotation "Use the selected curve";
+        setParent ..;
+        rowLayout -numberOfColumns 6 -columnWidth6 95 45 35 50 50 50;
+            text -label "Generations" -align "right" -width 90;
+            intField -value 3 -minValue 0 -maxValue 12 -width 40 -annotation "Splits: 1 = 2 tips, 2 = 4, 3 = 8 ..." tmoVesGen;
+            text -label "Split";
+            floatField -value 0.5 -minValue 0.05 -maxValue 0.95 -precision 2 -width 45
+                -annotation "Left child's radius as a fraction of the parent's (right child gets the rest). 0.5 = even split" tmoVesRatio;
+            text -label "Random";
+            floatField -value 0.0 -minValue 0 -maxValue 1 -precision 2 -width 45
+                -annotation "Randomises the split around that value per branch" tmoVesRandom;
+        setParent ..;
+        rowLayout -numberOfColumns 6 -columnWidth6 95 45 35 50 80 50;
+            text -label "Radius" -align "right" -width 90;
+            floatField -value 0.5 -minValue 0.0001 -precision 3 -width 45 -annotation "Trunk radius" tmoVesRadius;
+            text -label "Sides";
+            intField -value 12 -minValue 3 -width 45 -annotation "Trunk sides (mesher)" tmoVesSides;
+            text -label "Min sides";
+            intField -value 6 -minValue 3 -width 45
+                -annotation "Minimum sides of the branches; each has half its parent's + 2, at least this (mesher)" tmoVesBranchSides;
+        setParent ..;
+        rowLayout -numberOfColumns 3 -adjustableColumn 2 -columnWidth3 95 150 30;
+            text -label "Collide" -align "right" -width 90;
+            textField -annotation "Meshes the branches run along instead of through (a closed one the trunk starts in keeps them inside)" tmoVesCollide;
+            button -label "<<" -width 28 -command "tmoMeshesToField tmoVesCollide" -annotation "Use the selected meshes";
+        setParent ..;
+        rowLayout -numberOfColumns 3 -columnWidth3 95 125 160;
+            text -label "";
+            button -label "Create Curves" -width 120 -command "tmoVessel"
+                -annotation "Grows the vessel as editable curves (one transform, startRadius / endRadius on each), selected, ready to mesh";
+            button -label "Mesh Selected Curves" -width 150 -command "tmoVesselMeshCurves"
+                -annotation "Selected curves (the generated curves transform, or curves you drew; Radius above for ones without one) -> a vessel mesh, with the Sides / Min sides above. With a vessel mesh selected too: adds them to it, e.g. a main vessel the trunks join onto";
+        setParent ..;
+        text -label "1. Create Curves. 2. Edit them (and their startRadius / endRadius) if you like. 3. Mesh Selected Curves; the mesh follows later edits. Generator settings (Attribute Editor) regenerate the curves (Live), replacing edits. No curve: the trunk grows up Y from the curves transform."
+            -align "left" -wordWrap 1;
+        separator -style "in" -height 8;
+        rowLayout -numberOfColumns 4 -columnWidth4 95 45 40 170;
+            text -label "Divisions" -align "right" -width 90;
+            intField -value 8 -minValue 1 -width 40 -annotation "Rings along each bridge tube" tmoVesBridgeDiv;
+            text -label "";
+            button -label "Bridge Vessel Meshes" -width 165 -command "tmoVesselBridge"
+                -annotation "Select two or more vessel meshes (and optionally curves shaping the tubes): tips on different meshes are joined nearest first (within the bridge's Max Distance, one tube per tip unless you raise Max Connections), or along a selected curve, by tubes matching their width, direction and normals. Outputs just the tubes (the vessels stay as they are).";
+        setParent ..;
+    setParent ..;
+
+    scriptJob -parent tagMeshOpsWin -event "SelectionChanged" "tmoRefreshTags";
+    showWindow tagMeshOpsWin;
+    tmoRefreshTags;
+}

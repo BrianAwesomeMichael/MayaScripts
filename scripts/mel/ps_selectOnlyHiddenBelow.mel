@@ -1,0 +1,12 @@
+global proc ps_selectOnlyHiddenBelow()
+{
+	string $allIo[] = `ls -dag -io -sl`; 
+	string $allIv[] = `ls -dag -iv -sl`; 
+	select -r $allIo;
+	select -add $allIv;
+	string $result_ps[] = `ls -sl`; 
+	if((size($result_ps))==0)
+	{
+		warning "//  No invisible objects selected.\n";
+	}
+}

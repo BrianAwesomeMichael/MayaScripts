@@ -1,0 +1,585 @@
+global proc BM_CreateDefaultLightsWithDialog (string $type )
+{
+	string $result = `promptDialog 
+			-title "Enter your light name."
+			-message "Enter Name Of your New Light Setup."
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $lightText = `promptDialog -query -text`;
+		switch ($type)
+        {
+            case "KeyLight": 
+                BM_lightCreateDefault1PointLights($lightText  );
+                break;
+            case "3PointLights": 
+                BM_lightCreateDefault3PointLights($lightText  );
+                break;
+            case "4PointLights": 
+                BM_lightCreateDefault4PointRimLights($lightText  );
+                break;
+            case "SSSLights": 
+                BM_lightCreateDefaultSSSLights($lightText  );
+                break;
+            case "SpecularDome": 
+                BM_lightCreateDefaultSpecularLights($lightText  );
+                break;
+            case "DomeLights": 
+                BM_lightCreateDefaultDomeLight($lightText  );
+                break;
+            default:
+                break;
+        }
+	}
+}
+
+global proc string BM_copyAndLinkTexture( string $basePath )
+{
+    string $projectPath = `workspace -q -rd`;
+
+    // Get the filename from the base path
+    string $buffer[];
+    $basePath = `substituteAllString $basePath "\\" "/"`;
+    tokenize $basePath "/" $buffer;
+    string $filename = $buffer[size($buffer)-1];
+
+    // Construct the destination path
+    string $destinationPath = $projectPath + "sourceimages/LightingAssets/" + $filename;
+
+    if (!`filetest -f $destinationPath`) 
+    {
+        string $pythonCommand = ("import MayaCopyFile as MCF; MCF.MayaCopyFile('" + $basePath + "', '" + $destinationPath + "')");
+        python($pythonCommand);
+    }
+    
+    return $destinationPath;
+}
+
+global proc string BM_createRectLight ( string $name , float $intensity, float $uSize, float $vSize, float $subdivs, int $shadows )
+{
+    string $light[] ;
+    string $lightShape[];
+    
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        $light[0] = `shadingNode -asLight -name ($name + "Shape#") VRayLightRectShape`;
+        $lightShape = `listRelatives -s $light[0]` ;
+        
+        setAttr ( $lightShape[0] + ".intensityMult") $intensity;
+        setAttr ( $lightShape[0] + ".uSize") $uSize;
+        setAttr ( $lightShape[0] + ".vSize") $vSize;
+        setAttr ( $lightShape[0] + ".subdivs") $subdivs;
+        setAttr ( $lightShape[0] + ".shadows") $shadows;
+        setAttr ( $lightShape[0] + ".invisible") 1;
+    }
+    else
+    {
+        $light[0] = `shadingNode -asLight -name ($name + "Shape#") RedshiftPhysicalLight`;
+        string $fileNode = `shadingNode -asTexture -name ($name + "FileNode#") "file"`;
+        string $TextureNode= `shadingNode -asUtility -name ($name + "Place2dTextureNode#") "place2dTexture"`;
+        $lightShape = `listRelatives -s $light[0]` ;
+        
+        connectAttr -f  ( $TextureNode + ".uvCoord")  ( $fileNode + ".uvCoord") ;
+        connectAttr -f  ( $fileNode + ".outColor")  ( $lightShape[0] + ".color") ;
+
+        setAttr ( $lightShape[0] + ".intensity") $intensity;
+        //scale -a $uSize $vSize $vSize $light[0];
+        setAttr ( $lightShape[0] + ".areaSamples") $subdivs;
+        setAttr ( $lightShape[0] + ".shadow") $shadows;
+        setAttr ( $lightShape[0] + ".areaVisibleInRender") 0;
+        string $newPath = BM_copyAndLinkTexture( `getenv "MEDITECH_PATH"`  + "\\sourceImages\\SoftBox_SoftEdge_sm.exr" );
+        setAttr -type "string" ( $fileNode + ".ftn" ) ($newPath) ;
+        
+    }
+    
+    //print $light[0];
+    return $light[0];
+}
+
+global proc string[] BM_createDomeLight ( string $name , float $intensity,  int $shadows )
+{
+    string $light[] ;
+    string $lightShape[];
+    
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        $light[0] = `shadingNode -asLight -name ($name + "Shape#") VRayLightDomeShape`;
+        string $fileNode = `shadingNode -asTexture -name ($name + "FileNode#") "file"`;
+        string $envNode = `shadingNode -asUtility -name ($name + "EnvironmentNode#") "VRayPlaceEnvTex"`;
+        string $TextureNode= `shadingNode -asUtility -name ($name + "Place2dTextureNode#") "place2dTexture"`;
+        $lightShape = `listRelatives -s $light[0]` ;
+        
+        setAttr ( $lightShape[0] + ".intensityMult") $intensity;
+        setAttr ( $lightShape[0] + ".useDomeTex") 1;
+        setAttr ( $lightShape[0] + ".shadows") $shadows;
+        setAttr ( $lightShape[0] + ".invisible") 1;
+        string $newPath = BM_copyAndLinkTexture( `getenv "MEDITECH_PATH"`  + "\\sourceImages\\med_007SX_sm.hdr" );
+        setAttr -type "string" ( $lightShape[0] + ".tex0" ) ($newPath) ;
+        setAttr ( $envNode + ".useTransform") 1;
+        
+        connectAttr -f  ( $TextureNode + ".uvCoord")  ( $envNode + ".outUV") ;
+        connectAttr -f  ( $envNode + ".outUV")  ( $fileNode + ".uvCoord") ;
+        connectAttr -f  ( $fileNode + ".outColor")  ( $lightShape[0] + ".domeTex") ;
+
+        $light[1] = $envNode;
+        $light[2] = $fileNode;
+    }
+    else
+    {
+        $light[0] = `shadingNode -asLight -name ($name + "Shape#") RedshiftDomeLight`;
+        $lightShape = `listRelatives -s $light[0]` ;
+        
+        string $newPath = BM_copyAndLinkTexture( `getenv "MEDITECH_PATH"`  + "\\sourceImages\\med_007SX_sm.hdr" );
+        setAttr -type "string" ( $lightShape[0] + ".tex0" ) ($newPath) ;
+        //setAttr ( $lightShape[0] + ".intensity") $intensity;
+        //setAttr ( $lightShape[0] + ".uSize") $uSize;
+        //setAttr ( $lightShape[0] + ".vSize") $vSize;
+        //setAttr ( $lightShape[0] + ".areaSamples") $subdivs;
+        //setAttr ( $lightShape[0] + ".shadow") $shadows;
+        //setAttr ( $lightShape[0] + ".areaVisibleInRender") 0;
+    }
+    
+    //print $light[0];
+    return $light;
+}
+
+
+global proc BM_lightApplyTransform ( string $obj, float $pos[],float $rot[], float $scale[] )
+{
+    move -a -ls $pos[0] $pos[1] $pos[2] $obj;
+    rotate -a -os -fo $rot[0] $rot[1] $rot[2] $obj;
+    scale -a $scale[0] $scale[1] $scale[2] $obj;
+}
+
+global proc string BM_lightCreateArrow ( string $name )
+{
+    float $scale = 5;
+    string $curve = `curve -d 1 -p (0.4034517 * $scale) 0 ( 0.6724194 * $scale)  -p  ( 0.4034517 * $scale) 0 0  -p ( 0.6724194 * $scale) 0 0  -p  0 0 ( -0.4034517 * $scale) -p ( -0.6724194 * $scale) 0 0  -p ( -0.4034517 * $scale) 0 0  -p ( -0.4034517 * $scale) 0 ( 0.6724194  * $scale) -p  ( 0.4034517  * $scale) 0 ( 0.6724194 * $scale) -k 0 -k 1 -k 2 -k 3 -k 4 -k 5 -k 6 -k 7 -n $name`;
+    return $curve;
+}
+
+
+global proc BM_lightsPutInCorrectPlace ( string $LightsGroup )
+{
+    source BM_CreateFullDagPath.mel; 
+    string $fullPath = `BM_CreateFullDagPath("Scene|Lights")`;
+
+	parent $LightsGroup $fullPath ;
+
+}
+
+global proc BM_lightCreateDefault1PointLights(string $name)
+{
+    //Light Setup - string $keyPos = BM_createRectLight ( "KeyLight",  $intensity1, $uSize1, $vSize1, $subdivs1, $shadows1 );
+    string $keyPos = BM_createRectLight ( "KeyLight#", 50, 20, 20, 16, 1 );
+
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {1,1,1} );
+    }
+    else
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {20,20,20} );
+    }
+
+    ///Create group nodes
+    string $keyGroup = `group -a -em -n ( $keyPos + "_grp#")` ;
+    string $createArrow = BM_lightCreateArrow($name);
+
+    //Parent them.
+    parent $keyPos $keyGroup ;
+
+    //transform group nodes
+    BM_lightApplyTransform ( $keyGroup, {0,0,0},{0,0,0}, {1,1,1} );
+    BM_lightApplyTransform ( $createArrow, {0,0,30},{0,0,0}, {1,1,1} );
+
+    //Connect Attrs
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyEnabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyIntensity", ".intensity",50,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyShadows", ".shadow",1,"bool");
+
+    //Group lights and put away.
+    //string $LightsGroup = `group -em -n ( $name )` ;
+    parent $keyGroup $createArrow ;
+    BM_lightsPutInCorrectPlace ( $createArrow );
+}
+
+global proc BM_lightCreateDefault3PointLights(string $name)
+{
+    //Light Setup - string $keyPos = BM_createRectLight ( "KeyLight",  $intensity1, $uSize1, $vSize1, $subdivs1, $shadows1 );
+    string $keyPos = BM_createRectLight ( "KeyLight#", 50, 20, 20, 16, 1 );
+    string $Fill1 = BM_createRectLight ( "Fill1Light#", 30, 20, 20, 16, 1 );
+    string $Fill2 = BM_createRectLight ( "Fill2Light#", 10, 20, 20, 16, 1 );
+
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {1,1,1} );
+        BM_lightApplyTransform ( $Fill1, {0,0,200},{0,0,0}, {1,1,1} );
+        BM_lightApplyTransform ( $Fill2, {0,0,200},{0,0,0}, {1,1,1} );
+    }
+    else
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {20,20,20} );
+        BM_lightApplyTransform ( $Fill1, {0,0,200},{0,0,0}, {20,20,20} );
+        BM_lightApplyTransform ( $Fill2, {0,0,200},{0,0,0}, {20,20,20} );
+    }
+
+    ///Create group nodes
+    string $keyGroup = `group -a -em -n ( $keyPos + "_grp#")` ;
+    string $Fill1Group = `group -a -em  -n ( $Fill1 + "_grp#")` ;
+    string $Fill2Group = `group -a -em -n ( $Fill2 + "_grp#")` ;
+    string $createArrow = BM_lightCreateArrow($name);
+
+    //Parent them.
+    parent $keyPos $keyGroup ;
+    parent $Fill1 $Fill1Group ;
+    parent $Fill2 $Fill2Group ;
+
+    //transform group nodes
+    BM_lightApplyTransform ( $keyGroup, {0,0,0},{-41.769,-37.176,4.471}, {1,1,1} );
+    BM_lightApplyTransform ( $Fill1Group, {0,0,0},{-57.428,23.694,-35.411}, {1,1,1} );
+    BM_lightApplyTransform ( $Fill2Group, {0,0,0},{46.994,-3.928,-5.037}, {1,1,1} );
+    BM_lightApplyTransform ( $createArrow, {0,0,30},{0,0,0}, {1,1,1} );
+
+    //Connect Attrs
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyEnabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyIntensity", ".intensity",50,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyShadows", ".shadow",1,"bool");
+    
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill1}, "Fill_A_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$Fill1}, "Fill_A_ScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$Fill1}, "Fill_A_ScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill1}, "Fill_A_Intensity", ".intensity",30,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill1}, "Fill_A_Shadows", ".shadow",1,"bool");
+
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill2}, "Fill_B_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$Fill2}, "Fill_B_ScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$Fill2}, "Fill_B_ScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill2}, "Fill_B_Intensity", ".intensity",10,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill2}, "Fill_B_Shadows", ".shadow",1,"bool");
+
+    //Group lights and put away.
+    //string $LightsGroup = `group -em -n ( $name )` ;
+    parent $keyGroup $Fill1Group $Fill2Group $createArrow ;
+    BM_lightsPutInCorrectPlace ( $createArrow );
+}
+
+global proc BM_lightCreateDefault4PointRimLights(string $name)
+{
+    //Light Setup - string $keyPos = BM_createRectLight ( "KeyLight",  $intensity1, $uSize1, $vSize1, $subdivs1, $shadows1 );
+    string $keyPos = BM_createRectLight ( "KeyLight#", 50, 20, 20, 16, 1 );
+    string $Fill1 = BM_createRectLight ( "Fill1Light#", 30, 20, 20, 16, 1 );
+    string $Fill2 = BM_createRectLight ( "Fill2Light#", 10, 20, 20, 16, 1 );
+    string $Rim = BM_createRectLight ( "RimLight#", 50 , 20, 20, 16, 1 );
+
+
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {1,1,1} );
+        BM_lightApplyTransform ( $Fill1, {0,0,200},{0,0,0}, {1,1,1} );
+        BM_lightApplyTransform ( $Fill2, {0,0,200},{0,0,0}, {1,1,1} );
+        BM_lightApplyTransform ( $Rim, {0,0,200},{0,0,0}, {1,1,1} );
+    }
+    else
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {20,20,20} );
+        BM_lightApplyTransform ( $Fill1, {0,0,200},{0,0,0}, {20,20,20} );
+        BM_lightApplyTransform ( $Fill2, {0,0,200},{0,0,0}, {20,20,20} );
+        BM_lightApplyTransform ( $Rim, {0,0,200},{0,0,0}, {20,20,20} );
+    }
+    
+
+    ///Create group nodes
+    string $keyGroup = `group -a -em -n ( $keyPos + "_grp#")` ;
+    string $Fill1Group = `group -a -em  -n ( $Fill1 + "_grp#")` ;
+    string $Fill2Group = `group -a -em -n ( $Fill2 + "_grp#")` ;
+    string $RimGroup = `group -a -em -n ( $Rim + "_grp#")` ;
+    string $createArrow = BM_lightCreateArrow($name);
+
+    //Parent them.
+    parent $keyPos $keyGroup ;
+    parent $Fill1 $Fill1Group ;
+    parent $Fill2 $Fill2Group ;
+    parent $Rim $RimGroup ;
+
+    //transform group nodes
+    BM_lightApplyTransform ( $keyGroup, {0,0,0},{-41.769,-37.176,4.471}, {1,1,1} );
+    BM_lightApplyTransform ( $Fill1Group, {0,0,0},{-57.428,23.694,-35.411}, {1,1,1} );
+    BM_lightApplyTransform ( $Fill2Group, {0,0,0},{46.994,-3.928,-5.037}, {1,1,1} );
+    BM_lightApplyTransform ( $RimGroup, {0,0,0},{201.104,-61.721,12.655}, {1,1,1} );
+    BM_lightApplyTransform ( $createArrow, {0,0,30},{0,0,0}, {1,1,1} );
+
+    //Connect Attrs
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyEnabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyIntensity", ".intensity",50,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyShadows", ".shadow",1,"bool");
+
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill1}, "Fill_A_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$Fill1}, "Fill_A_ScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$Fill1}, "Fill_A_ScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill1}, "Fill_A_Intensity", ".intensity",30,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill1}, "Fill_A_Shadows", ".shadow",1,"bool");
+
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill2}, "Fill_B_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$Fill2}, "Fill_B_ScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$Fill2}, "Fill_B_ScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill2}, "Fill_B_Intensity", ".intensity",10,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Fill2}, "Fill_B_Shadows", ".shadow",1,"bool");
+
+    BM_lightSpaceConnectAttributes($createArrow, {$Rim}, "Rim_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$Rim}, "RimScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$Rim}, "RimScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Rim}, "RimIntensity", ".intensity",50,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$Rim}, "RimShadows", ".shadow",1,"bool");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "ReflectContribution", ".reflectionRayContributionScale",0,"float");
+
+    //Group lights and put away.
+    //string $LightsGroup = `group -em -n ( $name )` ;
+    parent $keyGroup $Fill1Group $Fill2Group $RimGroup $createArrow ;
+    BM_lightsPutInCorrectPlace ( $createArrow );
+}
+
+
+global proc BM_lightConnectAttributes(string $arrow, string $lights[], string $attributeA, string $attributeB, float $default,string $type )
+{
+    string $obj = $arrow + "." + $attributeA ;
+
+    int $attrTest = `objExists $obj`;
+    if($attrTest == 0 )
+    {
+        switch($type)
+        {
+            case "float":
+                addAttr -ln $attributeA -at double $arrow;
+                setAttr -e-keyable true $obj ;
+                setAttr $obj $default;
+                break;
+            case "bool":
+                addAttr -ln $attributeA -at bool $arrow;
+                setAttr -e-keyable true $obj ;
+                setAttr $obj $default;
+                break;
+            default:
+                addAttr -ln $attributeA -at double $arrow;
+                setAttr -e-keyable true $obj ;
+                setAttr $obj $default;
+                break;
+        }
+    }
+
+    for ( $i in $lights )
+    {
+        if ( $i != $arrow )
+        {
+            connectAttr -f $obj ( $i+$attributeB) ;
+        }
+    }  
+}
+
+global proc BM_lightSpaceConnectAttributes(string $arrow, string $lights[], string $attributeA, string $attributeB, float $default,string $type)
+{
+    string $obj = $arrow + "." + $attributeA ;
+
+    int $attrTest = `objExists $obj`;
+    if($attrTest == 0 )
+    {
+        switch($type)
+        {
+            case "float":
+                addAttr -ln $attributeA -at double $arrow;
+                setAttr -e-keyable true $obj ;
+                setAttr $obj $default;
+                break;
+            case "bool":
+                addAttr -ln $attributeA -at bool $arrow;
+                setAttr -e-keyable true $obj ;
+                setAttr $obj $default;
+                break;
+            default:
+                addAttr -ln $attributeA -at double $arrow;
+                setAttr -e-keyable true $obj ;
+                setAttr $obj $default;
+                break;
+        }
+    }
+
+    for ( $i in $lights )
+    {
+        if ( $i != $arrow )
+        {
+            string $shapes[] = `listRelatives -s $i`;
+
+            connectAttr -f $obj ( $shapes[0]+$attributeB) ;
+        }
+    }  
+}
+
+
+global proc BM_lightCreateDefaultSpecularLights(string $name)
+{
+    //Light Setup - string $keyPos = BM_createRectLight ( "KeyLight",  $intensity1, $uSize1, $vSize1, $subdivs1, $shadows1 );
+    string $lights[]; 
+    $lights[size($lights)]= BM_createRectLight ( "Fill1Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill2Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill3Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill4Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill5Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill6Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill7Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill8Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)]= BM_createRectLight ( "Fill9Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill10Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill11Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill12Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill13Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill14Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill15Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill16Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill17Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill18Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill19Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill20Light#", 10, 20, 20, 16, 1 );
+    $lights[size($lights)] = BM_createRectLight ( "Fill21Light#", 10, 20, 20, 16, 1 );
+
+    $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        for ($light in $lights){
+            BM_lightApplyTransform ( $light, {0,0,200},{0,0,0}, {1,1,1} );
+        }
+    }
+    else
+    {
+        for ($light in $lights){
+            BM_lightApplyTransform ( $light, {0,0,200},{0,0,0}, {20,20,20} );
+        }
+    }
+    
+    ///Create group nodes
+    string $FillGroup[];
+
+    for ($light in $lights){
+        $FillGroup[size($FillGroup)] = `group -a -em  -n ( $light + "_grp#")` ;
+        parent $light $FillGroup[size($FillGroup)-1] ;
+    }
+    
+    string $createArrow = BM_lightCreateArrow($name);
+
+    BM_lightApplyTransform ( $FillGroup[0], {0,0,0},{0,000,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[1], {0,0,0},{0,045,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[2], {0,0,0},{0,090,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[3], {0,0,0},{0,135,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[4], {0,0,0},{0,180,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[5], {0,0,0},{0,270,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[6], {0,0,0},{0,315,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[7], {0,0,0},{0,360,00}, {1,1,1} );
+
+    BM_lightApplyTransform ( $FillGroup[8], {0,0,0},{-30,22,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[9], {0,0,0},{-30,67,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[10], {0,0,0},{-30,112,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[11], {0,0,0},{-30,157,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[12], {0,0,0},{-30,202,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[13], {0,0,0},{-30,247,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[14], {0,0,0},{-30,292,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[15], {0,0,0},{-30,337,00}, {1,1,1} );
+
+    BM_lightApplyTransform ( $FillGroup[16], {0,0,0},{-60,0,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[17], {0,0,0},{-60,90,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[18], {0,0,0},{-60,180,00}, {1,1,1} );
+    BM_lightApplyTransform ( $FillGroup[19], {0,0,0},{-60,270,00}, {1,1,1} );
+
+    BM_lightApplyTransform ( $FillGroup[20], {0,0,0},{-90,0,0}, {1,1,1} );
+    
+    BM_lightApplyTransform ( $createArrow, {0,0,0},{0,0,0}, {1,1,1} );
+
+    BM_lightSpaceConnectAttributes($createArrow, $lights, "Specs_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, $lights, "ScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, $lights, "ScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, $lights, "Intensity", ".intensity",10,"float");
+    BM_lightSpaceConnectAttributes($createArrow, $lights, "Shadows", ".shadow",1,"bool");
+
+    //Group lights and put away.
+    //string $LightsGroup = `group -em -n ( $name )` ;
+    parent $FillGroup  $createArrow ;
+    BM_lightsPutInCorrectPlace ( $createArrow );
+}
+
+global proc BM_lightCreateDefaultSSSLights(string $name)
+{
+    //Light Setup - string $keyPos = BM_createRectLight ( "KeyLight",  $intensity1, $uSize1, $vSize1, $subdivs1, $shadows1 );
+    string $keyPos = BM_createRectLight ( "SSSLight#", 200, 20, 20, 16, 1 );
+
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    if ( $curRender == "vray")
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {1,1,1} );
+    }
+    else
+    {
+        BM_lightApplyTransform ( $keyPos, {0,0,200},{0,0,0}, {20,20,20} );
+    }
+
+    ///Create group nodes
+    string $keyGroup = `group -a -em -n ( $keyPos + "_grp#")` ;
+    string $createArrow = BM_lightCreateArrow($name);
+
+    //Parent them.
+    parent $keyPos $keyGroup ;
+
+    //transform group nodes
+    BM_lightApplyTransform ( $keyGroup, {0,0,0},{-15,150,0}, {1,1,1} );
+    BM_lightApplyTransform ( $createArrow, {0,0,30},{0,0,0}, {1,1,1} );
+
+    //Group lights and put away.
+    //Connect Attrs
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "Rim_Enabled", ".on",1,"bool");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleX", ".sx",20,"float");
+    BM_lightConnectAttributes($createArrow, {$keyPos}, "KeyScaleY", ".sy",20,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyIntensity", ".intensity",200,"float");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "KeyShadows", ".shadow",1,"bool");
+    BM_lightSpaceConnectAttributes($createArrow, {$keyPos}, "ReflectContribution", ".reflectionRayContributionScale",0,"float");
+
+
+    //string $LightsGroup = `group -em -n ( $name )` ;
+    parent $keyGroup $createArrow;
+    BM_lightsPutInCorrectPlace ( $createArrow );
+}
+
+global proc BM_lightCreateDefaultDomeLight(string $name)
+{
+    //Light Setup - string $keyPos = BM_createRectLight ( "KeyLight",  $intensity1, $uSize1, $vSize1, $subdivs1, $shadows1 );
+    string $keyPos[] = BM_createDomeLight ( "DomeLight#", 1, 1 );
+
+    //BM_lightApplyTransform ( $keyPos, {0,0,}0,{0,0,0}, {1,1,1} );
+
+    ///Create group nodes
+    string $keyGroup = `group -a -em -n ( $keyPos[0] + "_grp#")` ;
+    string $createArrow = BM_lightCreateArrow($name);
+
+    //Parent them.
+    parent $keyPos[0] $keyGroup ;
+
+    //transform group nodes
+    //BM_lightApplyTransform ( $keyGroup, {0,0,0},{0,0,0}, {1,1,1} );
+    BM_lightApplyTransform ( $createArrow, {0,0,0},{0,0,0}, {2,2,2} );
+    //connectAttr -f  ( $keyPos[0] + ".worldMatrix[0]")  ( $keyPos[1] + ".transform") ;
+
+    //Group lights and put away.
+    //string $LightsGroup = `group -em -n ( $name )` ;
+    parent $keyGroup $createArrow;
+    BM_lightsPutInCorrectPlace ( $createArrow );
+}

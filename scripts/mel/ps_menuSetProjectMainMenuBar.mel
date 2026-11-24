@@ -1,0 +1,1637 @@
+/*this was designed for Maya 2014
+*/
+// ps_ stands for Patrick Schwalbe, me.
+// email:  apatrickschwalbe@gmail.com
+// SPM stands for Set.Project.Menu.    // SPMMMB stands for 
+//                              Set.Project.Menu.Main.Menu.Bar.
+// The purpose of this Menu is to allow access to all current working 
+//                              projects, and the scenes within them.  
+// The user can open any scene in any defined project folder.  
+// This melScript has only been tested on PC's.
+// features:
+//	[X] defining where the projects are
+//	[X] removing/adding projects
+//	[X] defined-directories are checked evertime the Menu is run
+//	[X] ability to open project folders in windows explorer
+//	[X] ".ma", ".mb", and ".obj" compatable
+//	[X] can add more folders to a project other than just "scenes" 
+//                              folder (project-associcated folder)
+//	[X] the <file -f -o> does not auto-force open.  It makes it so 
+//                              there are checkpoints before opening 
+//                              so as to ensure no loss of work in scene files.
+//	[X] functionality that "auto" setProject's the currently opened scene file.
+//                              (a Matt Thelin request)
+//	[X] when you cancel out of opening a file, you don't set the project 
+//                              to the attempted new project  
+//	[x] import functionality
+//	[X] functionality to remove specific associcated-folders
+//	[X] functionality to rename specific associcated-folders	
+//	[X] functionality for rearanging projects' order
+//	[X] functionality for rearanging associated folders' order
+//	[X] when there are too many items to view properly, it will 
+//                              add another sub menu 
+//                              (i.e. every 40 items get their own submenu)
+//		[X] by the time 2012 came around, this was auto implemented 
+//	[ ] keeps all sessions of maya pointing to the same information 
+//                              (userPrefs.mel) instead of each session 
+//                              referencing to their individual cached-session 
+//                              information
+//	[X] functionality for ensuring maya-friendly naming using removeInvalid.mel 
+//                              file for use when people enter 
+//                              in names for <titles>
+//	[X] functionality for redirecting projects
+//	[X] functionality for redirecting associated folders
+
+
+
+/*
+===============================================================================
+===============================================================================
+//				   REMOVE INVALID CHARACTERS 		      				
+===============================================================================
+===============================================================================
+*/
+	// ps_SPM_removeInvalid.mel
+	//	by Naughty (naughty_genepool@hotmail.com)
+	//
+	// This proc returns a valid "Maya name" string from a supplied string. It basically strips out any 
+	// characters that would be invalid in a node name. It has two modes of operation, the first simply 
+	// strips the offending chars from the string, and the second mode replaces them with an underscore.
+	// It even handles numbers at the start of the string (not allowed in Maya) by inserting an underscore
+	// in front.
+	//
+	// Usage:
+	//
+	//	ps_SPM_removeInvalid <string> <mode>;	// modes: 0 = strip chars, 1 = replace with _
+	//
+	// Usage examples:
+	//
+	//	ps_SPM_removeInvalid "thi$ is @ really un£r|endly Str[ng" 0;	// Result: thiisreallyunrendlyStrng
+	//	ps_SPM_removeInvalid "thi$ is @ really un£r|endly Str[ng" 1;	// Result: thi__is___really_un_r_endly_Str_ng
+	//	ps_SPM_removeInvalid "1Maya_does_not_allow_numbers_first" 1;	// Result: _1Maya_does_not_allow_numbers_first
+	//
+	// goto:
+	//	http://www.naughtynathan.supanet.com/mel.htm
+	// for more detailed explanations, pictures and even more MEL scripts...
+
+	global proc string ps_SPM_removeInvalid(string $input, int $mode)	// 0=strip 1=replace_
+	{
+		string $output = "";
+		for ($n = 1 ; $n < size($input)+1 ; $n++)
+		{
+			string $char = `substring $input $n $n`;
+			if ($n == 1 && `match "[0-9]" $char` != "")
+				$output += ("_"+$char);
+			else	if (`match "[a-zA-Z0-9_]" $char` != "")
+				$output += $char;
+			else	if ($mode)
+				$output += "_";
+		}
+		return $output;
+	}
+/*
+===============================================================================
+===============================================================================
+//				   OPEN FOLDERS		      				
+===============================================================================
+===============================================================================
+*/
+	// this proc finds and opens folders that user specifies
+	global proc ps_SPM_openFolder(string $path)
+	{
+		if(`about -mac`)
+		{
+		print $path;
+			system("open "+$path);
+		}else
+		{
+			$path = `substituteAllString $path "/" "\\\\"`;  
+			eval ("system \"C:/Windows/explorer.exe /n,/e," + $path + "\"");
+		}
+	}
+/*
+===============================================================================
+===============================================================================
+//				   CHECK CURRENT TIME UNIT		      				
+===============================================================================
+===============================================================================
+*/
+	// this proc will determine if you're using 24fps in your scene, and notify 
+    // you if "yes".
+	global proc ps_SPM_checkCurrentTimeUnitFilm()
+	{
+		if(`currentUnit -q -t` == "film") 
+		{
+			string $text;
+			string $result = `confirmDialog
+						    -title "Time Unit"
+						    -message "Your current time unit is film."
+						    -button "OK" -button "Settings"
+						    -defaultButton "OK" -cancelButton "Settings"
+						    -dismissString "OK"`;
+
+			if ($result == "Settings") 
+			{
+			    preferencesWnd "";
+			    switchPrefTabs 12;
+			}
+		}
+	}
+/*
+===============================================================================
+===============================================================================
+//				   SET RECENT PROJECTS AND RECENT FILES 		      				
+===============================================================================
+===============================================================================
+*/
+	global proc ps_SPM_addRecentFileAndProj(string $SPM_menuFolder, 
+                                            string $SPM_eachFile)
+    // this proc adds a new entry into the 
+    // "Recent Files" AND "Recent Projects" Menu
+	{
+		// this was taken almost directly from maya's own default code for 
+        // recent-file-and-recent-project-saving
+        string $workspace = $SPM_menuFolder;
+		$readType = uiRes("m_fileOptions.kBestGuess");
+		if (`optionVar -exists defaultFileOpenType`) 
+		{
+			$readType = `optionVar -q defaultFileOpenType`;
+		}
+		$type[0] = (uiRes("m_projectViewer.kOpen"));
+		$type[1] = $readType;
+		$type[2] = "0";
+        //command for adding recent workspace
+        setWorkingDirectory $workspace $readType "scene";
+		string $SPM_recentFile = ($SPM_menuFolder+"/scenes/"+$SPM_eachFile);
+		//command for adding recent file
+        addRecentFile($SPM_recentFile, "mayaBinary");
+		savePrefs -g;//saves the preferences for optionVars
+	}
+	global proc ps_SPM_addRecentProj(string $SPM_menuFolder) // this proc adds a new entry into just the "Recent Projects" Menu
+	{
+		string $workspace = $SPM_menuFolder;
+		$readType = uiRes("m_fileOptions.kBestGuess");
+		if (`optionVar -exists defaultFileOpenType`) 
+		{
+			$readType = `optionVar -q defaultFileOpenType`;
+		}
+		$type[0] = (uiRes("m_projectViewer.kOpen"));
+		$type[1] = $readType;
+		$type[2] = "0";
+		setWorkingDirectory $workspace $readType "scene";  //command for adding recent workspace
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   BROWSER DIALOG WINDOWS 		      				       																				                                                                                                       						                                                                                                         
+===============================================================================
+===============================================================================
+*/
+	// menuItem -labeled "Add a Project:" calls this proc
+	// adding this extra step into the process of opening a fileBrowserDialog will open the dialog to our user-defined directory
+	global proc ps_SPM_browseForProject( string $startFolder)//ps_SPM_browseForProject("<directory>", "<int>" etc..); 
+	{
+		string $mayaFolder = `workspace -q -dir`;// Get current directory.. we'll restore this when we're done
+		catchQuiet(`workspace -dir $startFolder`);//assign new workspace so when folderBrowseDialogWindow opens, it opens to this directory.
+		//fileBrowserDialog -mode 4 -includeName $startFolder -fileCommand ( "ps_SPM_browseForProjectCallback \""+$mayaFolder+"\"") -actionName "Pick Your Folder";
+		string $resultingProj[] = `fileDialog2 -fileMode 3 -okCaption "Accept Project Folder" -startingDirectory $mayaFolder -caption "Pick Your Folder"`;
+        if($resultingProj[0] != "")
+        {
+            string $native = $resultingProj[0];
+            string $path = fromNativePath( $native );// convert path string to maya-friendly version (c:/folder/subfolder/subsubFolder)
+            ps_SPM_browseForProjectCallback($mayaFolder, $path, "Best Guess");
+            //optionVar -iv FileDialogStyle $ps_SPM_dialogStyleQuery;//switch dialog style back to user's preference
+        }
+	}
+	// menuItem -labeled "Add a Project:" calls this proc
+	// adding this extra step into the process of opening a fileBrowserDialog will open the dialog to our user-defined directory
+	global proc ps_SPM_browseForRetargetProjectDir( string $startFolder, int $whichProj)//ps_SPM_browseForProject("<directory>", "<int>" etc..); 
+	{
+		string $mayaFolder = `workspace -q -dir`;// Get current directory.. we'll restore this when we're done
+		catchQuiet(`workspace -dir $startFolder`);//assign new workspace so when folderBrowseDialogWindow opens, it opens to this directory.
+		//fileBrowserDialog -mode 4 -includeName $startFolder -fileCommand ( "ps_SPM_browseForProjectCallback \""+$mayaFolder+"\"") -actionName "Pick Your Folder";
+		string $resultingProj[] = `fileDialog2 -fileMode 3 -okCaption "Accept Project Folder" -startingDirectory $startFolder -caption "Pick Your Folder"`;
+        if($resultingProj[0] != "")
+        {
+            string $native = $resultingProj[0];
+            string $path = fromNativePath( $native );// convert path string to maya-friendly version (c:/folder/subfolder/subsubFolder)
+            ps_SPM_browseForRetargetProjectDirCallback($mayaFolder, $path, "Best Guess", $whichProj);
+            //optionVar -iv FileDialogStyle $ps_SPM_dialogStyleQuery;//switch dialog style back to user's preference
+        }
+	}
+	// menuItem -labeled "Add Associated Folder" calls this proc
+	// adding this extra step into the process of opening a fileBrowserDialog will open the dialog to our user-defined directory
+	global proc SPM_browseForAscFolder( string $startFolder, int $whichProj)//SPM_browseForAscFolder("<directory>", "<int>" etc..); 
+	{
+		string $mayaFolder = `workspace -q -dir`;// Get current directory.. we'll restore this when we're done
+		catchQuiet(`workspace -dir $startFolder`);//assign new workspace so when folderBrowseDialogWindow opens, it opens to this directory.
+		//fileBrowserDialog -mode 4 -includeName $startFolder -fileCommand ( "ps_SPM_addAscFolCallback \""+$mayaFolder+"\" \""+$whichProj+"\"") -actionName "Pick Your Folder";
+		string $resultingAscFolder[] = `fileDialog2 -fileMode 3 -okCaption "Accept Project Folder" -startingDirectory $startFolder -caption "Pick Your Folder"`;
+        if($resultingAscFolder[0] != "")
+        {
+            string $native = $resultingAscFolder[0];
+            string $path = fromNativePath( $native );// convert path string to maya-friendly version (c:/folder/subfolder/subsubFolder)
+            ps_SPM_addAscFolCallback($mayaFolder, $whichProj, $path, "Best Guess");	     
+            //global string $ps_SPM_assocFolderCurrentName = $resultingAscFolder[0];
+            //optionVar -iv FileDialogStyle $ps_SPM_dialogStyleQuery;//switch dialog style back to user's preference
+        }
+	}
+	// menuItem -label ("Point Associated Folder: \""+$SPM_each+"\" To New Directory")
+	// adding this extra step into the process of opening a fileBrowserDialog will open the dialog to our user-defined directory
+	global proc SPM_browseForRetargetAscFolderDir( string $startFolder, int $whichProj, int $whichAssocFol)//SPM_browseForAscFolder("<directory>", "<int>" etc..); 
+	{
+		string $mayaFolder = `workspace -q -dir`;// Get current directory.. we'll restore this when we're done
+		catchQuiet(`workspace -dir $startFolder`);//assign new workspace so when folderBrowseDialogWindow opens, it opens to this directory.
+		//fileBrowserDialog -mode 4 -includeName $startFolder -fileCommand ( "ps_SPM_addAscFolCallback \""+$mayaFolder+"\" \""+$whichProj+"\"") -actionName "Pick Your Folder";
+		string $resultingAscFolder[] = `fileDialog2 -fileMode 3 -okCaption "Accept Project Folder" -startingDirectory $startFolder -caption "Pick Your Folder"`;
+        if($resultingAscFolder[0] != "")
+        {
+            string $native = $resultingAscFolder[0];
+            string $path = fromNativePath( $native );// convert path string to maya-friendly version (c:/folder/subfolder/subsubFolder)
+            ps_SPM_retargetAscFolCallback($mayaFolder, $whichProj, $path, "Best Guess", $whichAssocFol);	     
+            //global string $ps_SPM_assocFolderCurrentName = $resultingAscFolder[0];
+            //optionVar -iv FileDialogStyle $ps_SPM_dialogStyleQuery;//switch dialog style back to user's preference
+        }
+      
+	}
+/*
+===============================================================================
+===============================================================================
+//				   ADD & RETARGET PROJECTS											      
+===============================================================================
+===============================================================================
+*/
+	//This proc uses the user-defined directory that's chosen (in the fileBrowserDialog) and 
+	//saves that value to an optionVar string.
+	//It also, once all that is done, reassigns the old workspace value 
+	//defined by "$startFolder" in "ps_SPM_browseForProject( string $startFolder)".
+	global proc ps_SPM_browseForProjectCallback( string $mayaFolder, string $path, string $type )
+	{
+		string $SPM_path_RI = `ps_SPM_removeInvalid $path 1`;//remove invalid chars using <replace> method
+		string $SPM_projPossibleNames[];
+		tokenize $path "/" $SPM_projPossibleNames;
+		ps_SPM_titleWin($SPM_path_RI, $SPM_projPossibleNames, $mayaFolder, $path);//window that will allow user to "Choose a Title for this Project"
+	}
+    //This proc uses the user-defined directory that's chosen (in the fileBrowserDialog) and 
+	//saves that value to an optionVar string.
+	//It also, once all that is done, reassigns the old workspace value 
+	//defined by "$startFolder" in "ps_SPM_browseForRetargetProjectDir( string $startFolder, int $whichProj)".
+	global proc ps_SPM_browseForRetargetProjectDirCallback( string $mayaFolder, string $path, string $type, int $whichProj )
+	{
+        string $SPM_projPaths[] = `optionVar -q "ps_SPM_ProjectFoldersOV"`;
+        optionVar -ca "ps_SPM_ProjectFoldersOV";// (-clearArray )empties array for later rebuilding
+        int $count = 0;
+        for($SPM_eachProjPath in $SPM_projPaths)// one-at-a-time check each index in "ps_SPM_assocFoldersOV"
+		{
+			if($count != $whichProj) // if not $whichProj count
+			{
+				optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_eachProjPath;// then replace with currently stored index (in $SPM_projPaths[]) (they are treated as if skipped over (unchanged), essentially)
+			}    
+            else// if we've arrived at $whichProj index...replace one of the projPaths
+			{  
+                optionVar -sva "ps_SPM_ProjectFoldersOV" $path; // assign path that came from the browserDialog2                
+            } 
+			$count++;
+		}
+	}
+	//this proc makes a window for initial assignment of submenu title.
+	//It is run by "ps_SPM_browseForProjectCallback"
+	global proc ps_SPM_titleWin(string $SPM_path_RI, string $SPM_projPossibleNames[],string $mayaFolder, string $path)
+	{		
+		if (`window -exists ps_SPM_askAboutTitle`)
+		{
+			deleteUI ps_SPM_askAboutTitle;
+		}
+		window-title "Pick a title project" ps_SPM_askAboutTitle;
+			columnLayout -columnAttach "both" 5 -rowSpacing 10 -columnWidth 250 ps_SPM_MainColumn;
+				text -label "Pick a folder name OR type a title for this project";
+				for($SPM_eachPosssibleProjName in $SPM_projPossibleNames)
+				{
+					button -label $SPM_eachPosssibleProjName -c ("textField -e -text \""+$SPM_eachPosssibleProjName+"\" ps_SPM_titleTF");
+				}
+				text -label "Title: ";
+				textField -text $SPM_path_RI ps_SPM_titleTF;
+				string $SPM_OKAYbutton = `button`;
+				button -edit  -label "OKAY" -command ("ps_SPM_assignTitle(\""+$mayaFolder+"\",\""+$path+"\")") $SPM_OKAYbutton;
+		showWindow ps_SPM_askAboutTitle;
+		window -e -wh 300 400 ps_SPM_askAboutTitle;
+	}
+	//This proc takes the user-defined folder-title that's chosen (in the textField named "ps_SPM_titleTF") and 
+	//saves that value to an optionVar string.
+	//It is run by "$SPM_OKAYbutton" in "ps_SPM_titleWin"
+	global proc ps_SPM_assignTitle(string $mayaFolder, string $path)
+	{
+		print ( "Project Set: " + $path + "\n" );//print the resultant folder path
+		headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( "Project Set: " + $path + "\n" );
+		optionVar -sva "ps_SPM_ProjectFoldersOV" $path;//assign variable to optionVar string
+		optionVar -sva "ps_SPM_assocFoldersOV" "off";    //default is "off" for assoc folders
+		optionVar -sva "ps_SPM_assocFolderTitleOV" "off";//default is "off" for assoc folders titles as well
+		catchQuiet(`workspace -dir $mayaFolder`);//reassign to old workspace
+		string $SPM_titleVal = `textField -q -text ps_SPM_titleTF`;
+		string $SPM_titleVal_RI = `ps_SPM_removeInvalid $SPM_titleVal 1`;//remove invalid chars using <replace> method
+		optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titleVal_RI;
+		if (`window -exists ps_SPM_askAboutTitle`)
+		{
+			deleteUI ps_SPM_askAboutTitle;//close window and it's done!
+		}
+        //        
+        string $SPM_titles[] = `optionVar -q "ps_SPM_ProjectTitleOV"`;// shift the project to the top (a bit of tidying up (housekeeping))
+        ps_SPM_moveBtmProjToTop ((`size $SPM_titles`) - 1);
+        //
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   ADD & RETARGET ASSOCIATED FOLDERS											                            
+===============================================================================
+===============================================================================
+*/
+	//this proc grabs the path value chosen by fileBrowser Window (in "SPM_browseForAscFolder()") via menuItem -labeled "Add Associated Folder"
+	global proc int ps_SPM_addAscFolCallback(string $mayaFolder, int $whichProj, string $path, string $type)
+	{
+		string $SPM_ascFol[] = `optionVar -q "ps_SPM_assocFoldersOV"`;// optionVar array of folder paths
+		optionVar -ca "ps_SPM_assocFoldersOV";// empties array for later rebuilding
+		int $SPM_repCount = 0;
+		int $SPM_projCount = $whichProj;// grab $whichProj (which, in this case, is the index in "ps_SPM_assocFoldersOV" we would like to edit)
+		string $SPM_thisFolPath = $SPM_ascFol[$SPM_projCount]; //grabs the index. Could be: "<path>", or "<path>,<path>,<path>", or "off".
+		string $SPM_tempString[];// this will be filled with indexes from tokenizing $SPM_thisFolPath
+		tokenize $SPM_thisFolPath "," $SPM_tempString;//break the "ps_SPM_assocFoldersOV" string into an array
+		for($SPM_each in $SPM_ascFol)// one-at-a-time check each index in "ps_SPM_assocFoldersOV"
+		{
+			if($SPM_repCount != $SPM_projCount) // if not $SPM_projCount
+			{
+				optionVar -sva "ps_SPM_assocFoldersOV" $SPM_each;// then replace with currently stored index (in $SPM_ascFolTitle[]) (they are treated as if skipped over, essentially)
+			}
+			else// if we've arrived at $SPM_projCount index...do something
+			{
+				if($SPM_thisFolPath != "off")// if value is: "<path>", or "<path>,<path>,<path>"...
+				{
+					stringArrayInsertAtIndex((size($SPM_tempString)), $SPM_tempString, $path);//add a new item, $path, to the end of the $SPM_tempString array
+					string $SPM_path = (stringArrayToString($SPM_tempString, ","));//convert $SPM_tempString[] back into a string separated by commas
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_path;//assign new string to "ps_SPM_assocFoldersOV"
+				}
+				else // if $SPM_thisFolPath == "off"
+				{
+					optionVar -sva "ps_SPM_assocFoldersOV" $path;//assign a new "<path>" string to "ps_SPM_assocFoldersOV"
+				}
+			}
+			$SPM_repCount++;
+		}
+		catchQuiet(`workspace -dir $mayaFolder`);//reassign to old workspace
+		ps_SPM_addAscFolTitlePromptDialog($whichProj);// path has been added, now we need to add the title for the path
+		return 1;
+	}
+	//this proc grabs the path value chosen by fileBrowser Window (in "SPM_browseForRetargetAscFolderDir()") via menuItem -label ("Point Associated Folder: \""+$SPM_each+"\" To New Directory")
+	global proc int ps_SPM_retargetAscFolCallback(string $mayaFolder, int $whichProj, string $path, string $type, int $whichAssocFol)
+	{
+        string $SPM_ascFol[] = `optionVar -q "ps_SPM_assocFoldersOV"`;
+		optionVar -ca "ps_SPM_assocFoldersOV";// (-clearArray )empties array for later rebuilding
+		int $SPM_repCount = 0;
+		int $SPM_projCount = $whichProj;// grab $whichProj (which, in this case, is the index in "ps_SPM_assocFoldersOV" we would like to edit)
+		string $SPM_thisFolPath = $SPM_ascFol[$SPM_projCount]; //grabs the index. Could be: "<path>", or "<path>,<path>,<path>", or "off".
+		string $SPM_tempString[];// this will be filled with indexes from tokenizing $SPM_thisFolPath
+		tokenize $SPM_thisFolPath "," $SPM_tempString;//break the "ps_SPM_assocFoldersOV" string into an array     
+        int $SPM_tempStringSize = `size $SPM_tempString`;
+	    string $SPM_tempString[];// this will be filled with indexes from tokenizing $SPM_thisFolPath
+		tokenize $SPM_thisFolPath "," $SPM_tempString;//break the "ps_SPM_assocFoldersOV" string into an array
+        string $adjustedPaths[];
+        for($SPM_each in $SPM_ascFol)// one-at-a-time check each index in "ps_SPM_assocFoldersOV"
+		{
+			if($SPM_repCount != $SPM_projCount) // if not $SPM_projCount
+			{
+				optionVar -sva "ps_SPM_assocFoldersOV" $SPM_each;// then replace with currently stored index (in $SPM_ascFolTitle[]) (they are treated as if skipped over, essentially)
+			}    
+            else// if we've arrived at $SPM_projCount index...replace one of the asocPaths
+			{  
+                for($i=0; $i<(size($SPM_tempString));$i++)
+                {
+                    if($i == $whichAssocFol)
+                    {
+                        stringArrayInsertAtIndex((size($adjustedPaths)), $adjustedPaths, $path); // update the user-defined path from the output of the browserDialog
+                    }
+                    else
+                    {
+                        stringArrayInsertAtIndex((size($adjustedPaths)), $adjustedPaths, $SPM_tempString[$i]);// re-input the old/current paths, one at a time
+                    }
+                }
+                string $SPM_path = (stringArrayToString($adjustedPaths, ","));//convert $SPM_tempString[] back into a string separated by commas
+                optionVar -sva "ps_SPM_assocFoldersOV" $SPM_path;                 
+            }
+            $SPM_repCount++;
+        }  
+		catchQuiet(`workspace -dir $mayaFolder`);//reassign to old workspace
+        ps_SPM_renameAscFolTitlWin $SPM_projCount $whichAssocFol;
+		return 1;
+	}
+	//this proc makes a window for the assignment of associated-folder-subSubMenu title
+	//it is run by "ps_SPM_addAscFolCallback()" which is run by menuItem -labeled "Add Associated Folder"
+	global proc ps_SPM_addAscFolTitlePromptDialog(int $whichProj)
+	{			          
+        string $SPM_ascFolTitle_input[] = `optionVar -q "ps_SPM_assocFoldersOV"`;//get the paths for all associated folders
+		string $SPM_thisAsFolTitle_input = $SPM_ascFolTitle_input[$whichProj];// assign a variable for the current project chosen by user
+		string $SPM_buffer1_input[];//buffer
+		tokenize $SPM_thisAsFolTitle_input "," $SPM_buffer1_input;//tokenize the assoc folder paths using ","
+		string $SPM_justAddedAssocFolder_input = $SPM_buffer1_input[(size($SPM_buffer1_input)-1)];//query the last one, i.e. the latest one just created
+		string $SPM_buffer2_input[];//buffer
+		tokenize $SPM_justAddedAssocFolder_input "/" $SPM_buffer2_input;//tokenize latest one using "/"
+		string $SPM_latestAssocFolName =  $SPM_buffer2_input[(size($SPM_buffer2_input)-1)];//get just the folder name itself 
+		string $SPM_latestAssocFolName_RI = `ps_SPM_removeInvalid $SPM_latestAssocFolName 1`;//remove invalid chars using <replace> method             
+        string $result = `promptDialog
+            -title "Choose a Title for this Folder:"
+            -message "Choose a Title for this Folder:\t\t\t\t\t\t\t"
+            -text $SPM_latestAssocFolName_RI
+            -button "OK" -button "Cancel"
+            -defaultButton "OK" -cancelButton "Cancel"
+            -dismissString "Cancel"`;
+        string $title = `promptDialog -query -text`;
+        string $validTitle = `ps_SPM_removeInvalid $title 1`;	// 0=strip 1=replace_
+        if ($result == "OK") 
+        {
+            ps_SPM_assignAscFolTitle($whichProj, $validTitle );
+        }
+        if ($result == "Cancel") 
+        {
+           ps_SPM_assignAscFolTitle($whichProj, $validTitle );
+        }
+	}
+	//this proc replaces an index in "ps_SPM_assocFolderTitleOV" string-array via the "$SPM_OKAYbutton" button in ps_SPM_addAscFolTitlePromptDialog()
+	global proc ps_SPM_assignAscFolTitle(int $whichProj, string $SPM_titleVal) 
+	{
+		
+        if($SPM_titleVal == "" || $SPM_titleVal == ","  )
+        {
+            ps_SPM_addAscFolTitlePromptDialog($whichProj);
+            return;
+        }                
+        string $SPM_ascFolTitle[] = `optionVar -q "ps_SPM_assocFolderTitleOV"`;// optionVar array of folder titles
+		optionVar -ca "ps_SPM_assocFolderTitleOV";// empties array for later rebuilding
+		int $SPM_repCount = 0;
+		int $SPM_projCount = $whichProj;// grab $whichProj (which, in this case, is the index in "ps_SPM_assocFolderTitleOV" we would like to edit)
+		string $SPM_thisAsFolTitle = $SPM_ascFolTitle[$SPM_projCount]; //grabs the index. Could be: "<path>", or "<path>,<path>,<path>", or "off".
+		string $SPM_tempString[];// this will be filled with indexes from tokenizing $SPM_thisAsFolTitle
+		tokenize $SPM_thisAsFolTitle "," $SPM_tempString;//break the "ps_SPM_assocFolderTitleOV" string into an array
+		for($SPM_each in $SPM_ascFolTitle) // one-at-a-time check each index in "ps_SPM_assocFolderTitleOV"
+		{
+			if($SPM_repCount != $SPM_projCount) // if not $SPM_projCount
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_each;// then replace with currently stored index (in $SPM_ascFolTitle[])
+			}
+			else // if we've arrived at $SPM_projCount index...do something
+			{
+				if($SPM_thisAsFolTitle != "off")// if value is: "<path>", or "<path>,<path>,<path>"...
+				{	
+					stringArrayInsertAtIndex((size($SPM_tempString)), $SPM_tempString, $SPM_titleVal);//add a new item, $path, to the end of the $SPM_tempString array 
+					string $SPM_title = (stringArrayToString($SPM_tempString, ","));//convert $SPM_tempString[] back into a string separated by commas
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_title;//assign new string to "ps_SPM_assocFolderTitleOV"
+				}
+				else// if $SPM_thisAsFolTitle == "off"
+				{
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_titleVal;//assign new "<title>" string to "ps_SPM_assocFolderTitleOV"
+				}
+			}
+			$SPM_repCount++;
+		}	
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   RENAME TITLES/PROJECTS									
+===============================================================================
+===============================================================================
+*/
+	//this proc makes a window for renameing submenu's
+	//it is run by menuItem -labeled "Rename \""+$SPM_titles[$SPM_projCount]+"\" submenu"
+	global proc ps_SPM_titleRenameWin(string $SPM_currName, int $SPM_projCount)
+	{	
+		
+		if (`window -exists ps_SPM_renameTitle`)
+		{
+			deleteUI ps_SPM_renameTitle;
+		}
+		window -widthHeight 300 200 -title "Rename Submenu" ps_SPM_renameTitle;
+		columnLayout -columnAttach "both" 5 -rowSpacing 10 -columnWidth 250 ps_SPM_MainColumn;
+		text -label "Rename Submenu:..NO BACKSLASHES";
+		textField -text $SPM_currName ps_SPM_renameTitleTF;
+		string $SPM_OKAYbutton = `button`;
+		button -edit  -label "OKAY" -command ("ps_SPM_renameTitle(\"ps_SPM_ProjectTitleOV\", "+$SPM_projCount+")")  $SPM_OKAYbutton;
+		showWindow ps_SPM_renameTitle;
+	}
+	//This proc takes the user-defined rename-title that's chosen (in the textField named "ps_SPM_renameTitleTF") and 
+	//saves that value to an optionVar string.
+	//It is run by "$SPM_OKAYbutton" in "ps_SPM_renameTitle"
+	global proc ps_SPM_renameTitle(string $SPM_arrayName, int $SPM_num)//this renames submenu's via button in ps_SPM_titleRenameWin()
+	{
+		string $SPM_name = `textField -q -text ps_SPM_renameTitleTF`;
+		string $SPM_lst[] = `optionVar -q $SPM_arrayName`;
+		optionVar -ca $SPM_arrayName;	
+		int $SPM_repCount = 0;
+		for($SPM_each in $SPM_lst)//rebuild array while replacing one of them
+		{
+			if($SPM_repCount != $SPM_num)
+			{
+				optionVar -sva $SPM_arrayName $SPM_each;
+			}
+			else
+			{
+				optionVar -sva $SPM_arrayName $SPM_name;
+			}
+			$SPM_repCount++;
+		}
+		if (`window -exists ps_SPM_renameTitle`)
+		{
+			deleteUI ps_SPM_renameTitle;
+		}
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   RENAME ASSOCIATED FOLDER TITLES									
+===============================================================================
+===============================================================================
+*/
+	//this is called by menuItem ("Rename Associated Folder: \""+$SPM_each+"\"")
+	global proc  ps_SPM_renameAscFolTitlWin(int $SPM_projCount, int $SPM_currFolTitleCount)
+	{
+		string $SPM_ascFolTitle[] = `optionVar -q "ps_SPM_assocFolderTitleOV"`;// optionVar array of associated folder titles
+		string $SPM_currFolTitle[];//this gets filled with associated folder <title>'s
+		tokenize $SPM_ascFolTitle[$SPM_projCount] "," $SPM_currFolTitle;//split up the string into the <title>'s
+		string $SPM_currName = ($SPM_currFolTitle[$SPM_currFolTitleCount]);//this is the default value for the textField when it gets built
+		if (`window -exists ps_SPM_renameAscFolTitleWdw`)
+		{
+			deleteUI ps_SPM_renameAscFolTitleWdw;
+		}
+		window -widthHeight 300 200 -title "Rename Associated Folder" ps_SPM_renameAscFolTitleWdw;
+		columnLayout -columnAttach "both" 5 -rowSpacing 10 -columnWidth 250 ps_SPM_MainColumn;
+		text -label "Rename Associated Folder:..NO BACKSLASHES";
+		textField -text $SPM_currName SPM_renameAscFolTitleTF;
+		string $SPM_OKAYbutton = `button`;
+		button -edit  -label "OKAY" -command ("SPM_renameAscFolTitl("+$SPM_projCount+", "+$SPM_currFolTitleCount+")")  $SPM_OKAYbutton;
+		showWindow ps_SPM_renameAscFolTitleWdw;
+	}
+	//this proc gets called by $SPM_OKAYbutton in ps_SPM_renameAscFolTitleWdw
+	global proc SPM_renameAscFolTitl(int $SPM_projCount, int $SPM_currFolTitleCount)
+	{
+		string $SPM_name = `textField -q -text SPM_renameAscFolTitleTF`;//user types in a new value (hopefully) and we grab it here
+		string $SPM_lst[] = `optionVar -q "ps_SPM_assocFolderTitleOV"`;//get the old values of the array
+		string $SPM_ascProj = $SPM_lst[$SPM_projCount];
+		string $SPM_titlePcs[];//because the string in the string-array is "<title>,<title>,<title>" (comma delimited)
+		tokenize $SPM_ascProj "," $SPM_titlePcs;//break it apart into pieces split at the commas
+		int $SPM_titlePcsCount = 0;
+		string $SPM_buildTitlAry[] = {};
+		for ($SPM_eachTitlPc in $SPM_titlePcs)
+		{
+			if($SPM_titlePcsCount != $SPM_currFolTitleCount)
+			{
+				stringArrayInsertAtIndex((size($SPM_buildTitlAry)), $SPM_buildTitlAry, $SPM_eachTitlPc);//rebuild a new string-array 
+			}
+			else
+			{
+				stringArrayInsertAtIndex((size($SPM_buildTitlAry)), $SPM_buildTitlAry, $SPM_name);//replacing the one index we need changed and only that index
+			}
+			$SPM_titlePcsCount++;
+		}
+		string $SPM_AscFolTitLst = (stringArrayToString($SPM_buildTitlAry, ","));//then turn it back into a comma delimited string again
+		optionVar -ca "ps_SPM_assocFolderTitleOV";	//empty the optionVar string-array
+		int $SPM_repCount = 0;
+		for($SPM_each in $SPM_lst)//rebuild string-array while replacing one of them
+		{
+			if($SPM_repCount != $SPM_projCount)
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_each;//replace with old values of (tab-delimited string ) "<title>,<title>,<title>"
+			}
+			else
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_AscFolTitLst; //insert a new (tab-delimited string ) in the exact index defined by the user
+			}
+			$SPM_repCount++;
+		}
+		if (`window -exists ps_SPM_renameAscFolTitleWdw`)
+		{
+			deleteUI ps_SPM_renameAscFolTitleWdw;
+		}
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   DELETE ALL ASSOCIATED FOLDERS												  		
+===============================================================================
+===============================================================================
+*/
+	//this proc deletes user-defined subSubmenu's/AssociatedFolders via menuItem -labeled "Delete All Associated Folders"
+	global proc ps_SPM_deleteAllAscFols(int $SPM_num)
+	{
+		string $SPM_ascFol[] = `optionVar -q "ps_SPM_assocFoldersOV"`;
+		string $SPM_ascFolTitle[] = `optionVar -q "ps_SPM_assocFolderTitleOV"`;
+		optionVar -ca "ps_SPM_assocFoldersOV";	
+		optionVar -ca "ps_SPM_assocFolderTitleOV";	
+		int $SPM_ascFolCount = 0;
+		for($SPM_each in $SPM_ascFol)//this <for(loop)> rebuilds array "ps_SPM_assocFoldersOV" while replacing one of the indices
+		{
+			if($SPM_ascFolCount != $SPM_num)
+			{
+				optionVar -sva "ps_SPM_assocFoldersOV" $SPM_each;//replace with currently stored index (in $SPM_ascFol[]) (they are treated as if skipped over, essentially)
+			}
+			else
+			{
+				optionVar -sva "ps_SPM_assocFoldersOV" "off";//if we've found the user-defined <path> to delete, we assign "off" (which gets treated as if deleted)
+			}
+			$SPM_ascFolCount++;
+		}
+		int $SPM_ascFolTitleCount = 0;
+		for($SPM_each in $SPM_ascFolTitle)//this <for(loop)> rebuilds array "ps_SPM_assocFolderTitleOV" while replacing one of the indices
+		{
+			if($SPM_ascFolTitleCount != $SPM_num)
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_each;//replace with currently stored index (in $SPM_ascFolTitle[]) (they are treated as if skipped over, essentially)
+			}
+			else
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" "off";//if we've found the user-defined <title> to delete, we assign "off" (which gets treated as if deleted)
+			}
+			$SPM_ascFolTitleCount++;
+		}
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   DELETE CURRENT ASSOCIATED FOLDER												  		
+===============================================================================
+===============================================================================
+*/
+	global proc ps_SPM_delCurAscFol(int $SPM_projCount, int $ttlCount)
+	{
+		string $SPM_ovs[] = {"ps_SPM_assocFolderTitleOV", "ps_SPM_assocFoldersOV"};
+		string $SPM_ascFolTitle[] = `optionVar -q $SPM_ovs[0]`;
+		string $SPM_currFolTitle[];//this gets filled with associated folder <title>'s
+		tokenize $SPM_ascFolTitle[$SPM_projCount] "," $SPM_currFolTitle;//split up the string into the <title>'s
+		string $SPM_ascFol[] = `optionVar -q $SPM_ovs[1]`;
+		string $SPM_currFolPath[];//this gets filled with associated folder <path>'s
+		tokenize $SPM_ascFol[$SPM_projCount] "," $SPM_currFolPath;//split up the string into the <path>'s
+		string $titleBuild[]={};
+		string $folBuild[]={};
+		int $SPM_currFolTitleCount;
+		if ((size($SPM_currFolTitle))==1)
+		{
+			stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, "off");
+			stringArrayInsertAtIndex((size($folBuild)), $folBuild, "off");
+		}
+		else
+		{
+			for ($SPM_eachPc in $SPM_currFolTitle)
+			{
+				if ($SPM_currFolTitleCount==$ttlCount)
+				{
+					//do nothing, we're deleting current associated folder
+				}
+				else
+				{
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_eachPc);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$SPM_currFolTitleCount]);	
+				}
+				$SPM_currFolTitleCount++;
+			}
+		}	
+		string $titleFinal = (stringArrayToString($titleBuild, ","));
+		string $pathFinal = (stringArrayToString($folBuild, ","));
+		optionVar -ca "ps_SPM_assocFoldersOV";	
+		optionVar -ca "ps_SPM_assocFolderTitleOV";
+		int $SPM_ascFolTitleCount = 0;
+		for($SPM_each in $SPM_ascFolTitle)//this <for(loop)> rebuilds array "ps_SPM_assocFolderTitleOV" while replacing one of the indices
+		{
+			if($SPM_ascFolTitleCount != $SPM_projCount)
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_each;//replace with currently stored index (in $SPM_ascFolTitle[]) (they are treated as if skipped over, essentially)
+			}
+			else
+			{
+				optionVar -sva "ps_SPM_assocFolderTitleOV" $titleFinal;//if we've found the user-defined <title> to delete, we assign "off" (which gets treated as if deleted)
+			}
+			$SPM_ascFolTitleCount++;
+		}
+		int $SPM_ascFolCount = 0;
+		for($SPM_each in $SPM_ascFol)//this <for(loop)> rebuilds array "ps_SPM_assocFoldersOV" while replacing one of the indices
+		{
+			if($SPM_ascFolCount != $SPM_projCount)
+			{
+				optionVar -sva "ps_SPM_assocFoldersOV" $SPM_each;//replace with currently stored index (in $SPM_ascFol[]) (they are treated as if skipped over, essentially)
+			}
+			else
+			{
+				optionVar -sva "ps_SPM_assocFoldersOV" $pathFinal;//if we've found the user-defined <path> to delete, we assign "off" (which gets treated as if deleted)
+			}
+			$SPM_ascFolCount++;
+		}
+		savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+===============================================================================
+===============================================================================
+//				   REARRANGE PROJECT SUBMENUS												  		
+===============================================================================
+===============================================================================
+*/
+	//this is called by menuItem -labeled ("Rearrange Projects")
+	//this is also re-called by ps_SPM_rearrangeNow().  
+	//performing any rearranging funciton calls the ps_SPM_rearrangeNow() proc which, in turn, calls  ps_SPM_rearrangeProjectsWdw() proc 
+	//i.e. refreshing the window on every rearrangment
+	global proc ps_SPM_rearrangeProjectsWdw(int $directionUp)
+	{
+		//print "The rearrange window is open\n";
+        string $SPM_titles[] = `optionVar -q "ps_SPM_ProjectTitleOV"`;//we need the project titles for the button -labels
+		if (`window -exists ps_SPM_rearrangeProjectsWdw`) deleteUI ps_SPM_rearrangeProjectsWdw;//refresh the window if it already exists
+		window -title "Rearrange Projects" ps_SPM_rearrangeProjectsWdw;//name the window
+		string $column = `columnLayout -adjustableColumn true`;//create a columnLayout
+			string $cb1 = `checkBox -label "Shift Up"   -align "left"`;//define a checkBox
+			int $ttlCount;     int $wdwWdth;     int $heightBuild;//pre-call-out later-defined variables
+			for ($SPM_eachTtl in $SPM_titles)	//process each title one-at-a-time
+			{
+				$b[$ttlCount] = `button -height 20 -label $SPM_eachTtl //define each button
+												-w (((size($SPM_eachTtl))*2)+150) //each button having a single title from the array and custom width based on character #
+												-c ("ps_SPM_rearrangeNow("+$ttlCount+", \""+$cb1+"\")")`; //command with arguments for the button
+				int $SPM_btnWdth = (`button -q -width $b[$ttlCount]`);//query the width of the button
+				$wdwWdth = $SPM_btnWdth;//transfer it to another variable
+				window -e -w ($wdwWdth+150) ps_SPM_rearrangeProjectsWdw;//if there's only one button, then the window will be this width
+				if ($ttlCount>0)
+				{
+					int $SPM_btnWdth= (`button -q -width $b[$ttlCount-1]`);
+					{
+						$wdwWdth = $SPM_btnWdth;
+						window -e -w ($wdwWdth+150) ps_SPM_rearrangeProjectsWdw;//if there's more than one button, the window will be the widest button width
+					}
+				}
+				int $btnHight = (`button -q -height $b[$ttlCount]`);//check the height of the currently-built button
+				$heightBuild = ($heightBuild+$btnHight);//add it to the height of the rest of the buttons
+				window -e -h ($heightBuild+80) ps_SPM_rearrangeProjectsWdw;//make the window the height of all the buttons together +80 (to account for other UI elements)
+				$ttlCount++;
+			}
+			string $cb2 =  `checkBox -label "Shift Down" -align "left"`;
+			checkBox -e -v $directionUp    -onc ("checkBox -e -v 0 "+$cb2+";")  -ofc  ("checkBox -e -v 1 "+$cb2+";") $cb1;
+			checkBox -e  -v (!$directionUp)-onc ("checkBox -e -v 0 "+$cb1+";") -ofc  ("checkBox -e -v 1 "+$cb1+";") $cb2;
+		showWindow ps_SPM_rearrangeProjectsWdw;
+	}
+	//this is called by global proc ps_SPM_rearrangeProjectsWdw() 
+	//everytime user clicks any button this get called
+	global proc ps_SPM_rearrangeNow(int $ttlCount, string $cb1)
+	{
+			int $echoState = `commandEcho -q -state`;
+			commandEcho -state 0;
+			string $SPM_ovs[] = {"ps_SPM_ProjectTitleOV", "ps_SPM_ProjectFoldersOV", "ps_SPM_assocFolderTitleOV", "ps_SPM_assocFoldersOV"};
+			string $SPM_titles[] =   `optionVar -q $SPM_ovs[0]`;
+			string $SPM_projects[] = `optionVar -q $SPM_ovs[1]`;
+			string $SPM_ascFolTitle[] = `optionVar -q $SPM_ovs[2]`;
+			string $SPM_ascFol[] = `optionVar -q $SPM_ovs[3]`;
+			optionVar -ca "ps_SPM_ProjectTitleOV";
+			optionVar -ca "ps_SPM_ProjectFoldersOV";
+			optionVar -ca "ps_SPM_assocFolderTitleOV";
+			optionVar -ca "ps_SPM_assocFoldersOV";
+			int $cb1Value = `checkBox -q -v $cb1`;
+			/*SHIFT DOWN--------------------------------------------------------------------------*/
+			if ($cb1Value == 0)
+			{
+				if ($ttlCount == ((size($SPM_titles))-1))//if the user chose the last button...
+				{
+					optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$ttlCount];//process the last button first ...
+					optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount];
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount]; 
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount];
+					for($i =0; $i<$ttlCount; $i++ )//then the rest of the indeces from beginning to just before the last index
+					{
+						optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$i];
+						optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$i];
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$i]; 
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$i];
+					}
+				}
+				else// if user chose any other button
+				{
+					for ($i = 0; $i<$ttlCount;$i++)//for each before chose button..
+					{
+						optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$i];
+						optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$i];
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$i]; 
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$i];
+					}
+					//
+					optionVar -sva "ps_SPM_ProjectTitleOV"$SPM_titles[$ttlCount+1];//process the one after the chosen button ...
+					optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount+1];
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount+1]; 
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount+1];
+					//
+					optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$ttlCount];//process the chosen button...
+					optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount];
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount]; 
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount];
+					//
+					//for each after chosen button
+                    for ($i = ($ttlCount+2); $i<((size($SPM_titles)));$i++)
+					{
+						optionVar -sva "ps_SPM_ProjectTitleOV" 
+                                                $SPM_titles[$i];
+						optionVar -sva "ps_SPM_ProjectFoldersOV" 
+                                                $SPM_projects[$i];
+						optionVar -sva "ps_SPM_assocFolderTitleOV" 
+                                                $SPM_ascFolTitle[$i]; 
+						optionVar -sva "ps_SPM_assocFoldersOV" 
+                                                $SPM_ascFol[$i];
+					}
+				}
+				ps_SPM_rearrangeProjectsWdw(0);
+			}
+			/*SHIFT UP--------------------------------------------------------------------------------------*/
+			else
+			{
+				if ($ttlCount == 0)//if the user chose the first button...
+				{
+					for($i =1; $i<(size($SPM_titles)); $i++ )//then the rest of the indeces from beginning to just before the last index
+					{
+						optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$i];
+						optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$i];
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$i]; 
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$i];
+					}
+					optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$ttlCount];//process the first button last ...
+					optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount];
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount]; 
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount];
+				}
+				else// if user chose any other button
+				{
+					for ($i = 0; $i<($ttlCount-1);$i++)//for each before chose button..
+					{
+						optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$i];
+						optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$i];
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$i]; 
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$i];
+					}
+					//
+					optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$ttlCount];//process the chosen button...
+					optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount];
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount]; 
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount];
+					//
+					optionVar -sva "ps_SPM_ProjectTitleOV"$SPM_titles[$ttlCount-1];//process the one before the chosen button ...
+					optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount-1];
+					optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount-1]; 
+					optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount-1];
+					//
+					for ($i = ($ttlCount+1); $i<((size($SPM_titles)));$i++)//for each after chosen button
+					{
+						optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$i];
+						optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$i];
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$i]; 
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$i];
+					}
+				}
+				ps_SPM_rearrangeProjectsWdw(1);
+			}
+			commandEcho -state $echoState;
+			savePrefs -g;//saves the preferences for optionVars
+	}
+	// This is called by global proc ps_SPM_assignTitle().
+	// Every time user creates a new project, this will... 
+    // ...shift the newly-created project from the bottom to the top of the list.
+    global proc ps_SPM_moveBtmProjToTop(int $ttlCount)
+    {
+        int $echoState = `commandEcho -q -state`;
+		commandEcho -state 0;
+		string $SPM_ovs[] = {"ps_SPM_ProjectTitleOV", "ps_SPM_ProjectFoldersOV", "ps_SPM_assocFolderTitleOV", "ps_SPM_assocFoldersOV"};
+		string $SPM_titles[] =   `optionVar -q $SPM_ovs[0]`;
+		string $SPM_projects[] = `optionVar -q $SPM_ovs[1]`;
+		string $SPM_ascFolTitle[] = `optionVar -q $SPM_ovs[2]`;
+		string $SPM_ascFol[] = `optionVar -q $SPM_ovs[3]`;
+		optionVar -ca "ps_SPM_ProjectTitleOV";
+		optionVar -ca "ps_SPM_ProjectFoldersOV";
+		optionVar -ca "ps_SPM_assocFolderTitleOV";
+		optionVar -ca "ps_SPM_assocFoldersOV";
+		/*SHIFT DOWN--------------------------------------------------------------------------*/
+        optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$ttlCount];//process the last button first ...
+        optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$ttlCount];
+        optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$ttlCount]; 
+        optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$ttlCount];
+        for($i =0; $i<$ttlCount; $i++ )//then the rest of the indeces from beginning to just before the last index
+        {
+            optionVar -sva "ps_SPM_ProjectTitleOV" $SPM_titles[$i];
+            optionVar -sva "ps_SPM_ProjectFoldersOV" $SPM_projects[$i];
+            optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_ascFolTitle[$i]; 
+            optionVar -sva "ps_SPM_assocFoldersOV" $SPM_ascFol[$i];
+        }
+		commandEcho -state $echoState;
+		savePrefs -g;//saves the preferences for optionVars
+    }
+/*
+===============================================================================
+===============================================================================
+//				   REARRANGE ASSOCIATED FOLDER SUBMENUS												  		
+===============================================================================
+===============================================================================
+*/
+	//this is called by menuItem ...
+	global proc  ps_SPM_rearrangeAscFolTitlWin(int $SPM_projCount, int $directionUp)
+	{
+		string $SPM_ovs[] = {"ps_SPM_assocFolderTitleOV", "ps_SPM_assocFoldersOV"};
+		string $SPM_ascFolTitle[] = `optionVar -q $SPM_ovs[0]`;// optionVar array of associated folder titles
+		string $SPM_currFolTitle[];//this gets filled with associated folder <title>'s
+		tokenize $SPM_ascFolTitle[$SPM_projCount] "," $SPM_currFolTitle;//split up the string into the <title>'s
+		if (`window -exists ps_SPM_rearrangeAscFolTitlWin`) deleteUI ps_SPM_rearrangeAscFolTitlWin;//refresh the window if it already exists
+		//
+		window -title "Rearrange Associated Folders" ps_SPM_rearrangeAscFolTitlWin;//name the window
+		string $column = `columnLayout -adjustableColumn true`;//create a columnLayout
+			string $cb1 = `checkBox -label "Shift Up"   -align "left"`;//define a checkBox
+			int $ttlCount;     int $wdwWdth;     int $heightBuild;//pre-call-out later-defined variables
+			for ($SPM_eachTtl in $SPM_currFolTitle)	//process each title one-at-a-time
+			{
+				$b[$ttlCount] = `button -height 20 -label $SPM_eachTtl //define each button
+												-w (((size($SPM_eachTtl))*2)+150) //each button having a single title from the array and custom width based on character #
+												-c ("ps_SPM_rearrangeAscNow("+$SPM_projCount+", "+$ttlCount+", \""+$cb1+"\")")`; //command with arguments for the button
+				int $SPM_btnWdth = (`button -q -width $b[$ttlCount]`);//query the width of the button
+				$wdwWdth = $SPM_btnWdth;//transfer it to another variable
+				window -e -w ($wdwWdth+150) ps_SPM_rearrangeAscFolTitlWin;//if there's only one button, then the window will be this width
+				if ($ttlCount>0)
+				{
+					int $SPM_btnWdth= (`button -q -width $b[$ttlCount-1]`);
+					{
+						$wdwWdth = $SPM_btnWdth;
+						window -e -w ($wdwWdth+150) ps_SPM_rearrangeAscFolTitlWin;//if there's more than one button, the window will be the widest button width
+					}
+				}
+				int $btnHight = (`button -q -height $b[$ttlCount]`);//check the height of the currently-built button
+				$heightBuild = ($heightBuild+$btnHight);//add it to the height of the rest of the buttons
+				window -e -h ($heightBuild+80) ps_SPM_rearrangeAscFolTitlWin;//make the window the height of all the buttons together +80 (to account for other UI elements)
+				$ttlCount++;
+			}
+			string $cb2 =  `checkBox -label "Shift Down" -align "left"`;
+			checkBox -e -v $directionUp    -onc ("checkBox -e -v 0 "+$cb2+";")  -ofc  ("checkBox -e -v 1 "+$cb2+";") $cb1;
+			checkBox -e  -v (!$directionUp)-onc ("checkBox -e -v 0 "+$cb1+";") -ofc  ("checkBox -e -v 1 "+$cb1+";") $cb2;
+		showWindow ps_SPM_rearrangeAscFolTitlWin;
+	}
+	global proc ps_SPM_rearrangeAscNow(int $SPM_projCount, int $ttlCount, string $cb1)
+	{
+			int $echoState = `commandEcho -q -state`;
+			commandEcho -state 0;
+			string $SPM_ovs[] = {"ps_SPM_assocFolderTitleOV", "ps_SPM_assocFoldersOV"};
+			string $SPM_ascFolTitle[] = `optionVar -q $SPM_ovs[0]`;
+			string $SPM_currFolTitle[];//this gets filled with associated folder <title>'s
+			tokenize $SPM_ascFolTitle[$SPM_projCount] "," $SPM_currFolTitle;//split up the string into the <title>'s
+			string $SPM_ascFol[] = `optionVar -q $SPM_ovs[1]`;
+			string $SPM_currFolPath[];//this gets filled with associated folder <path>'s
+			tokenize $SPM_ascFol[$SPM_projCount] "," $SPM_currFolPath;//split up the string into the <path>'s
+			int $cb1Value = `checkBox -q -v $cb1`;
+			string $titleBuild[]={};
+			string $folBuild[]={};
+			/*SHIFT DOWN--------------------------------------------------------------------------*/
+			if ($cb1Value == 0)
+			{
+				if ($ttlCount == ((size($SPM_currFolTitle))-1))//if the user chose the last button...
+				{
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$ttlCount]);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$ttlCount]);	
+					for($i =0; $i<$ttlCount; $i++ )//then the rest of the indeces from beginning to just before the last index
+					{	
+						stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$i]);
+						stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$i]);	
+					}
+				}
+				else// if user chose any other button
+				{
+					for ($i = 0; $i<$ttlCount;$i++)//for each before chose button..
+					{
+						stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$i]);
+						stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$i]);		
+					}
+					//	
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$ttlCount+1]);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$ttlCount+1]);
+					//	
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$ttlCount]);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$ttlCount]);
+					//
+					for ($i = ($ttlCount+2); $i<((size( $SPM_ascFolTitle)));$i++)//for each after chosen button
+					{
+						stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$i]);
+						stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$i]);		
+					}
+				}
+				string $titleFinal = (stringArrayToString($titleBuild, ","));
+				string $pathFinal = (stringArrayToString($folBuild, ","));
+				optionVar -ca "ps_SPM_assocFolderTitleOV";
+				optionVar -ca "ps_SPM_assocFoldersOV";
+				int $SPM_repCount = 0;
+				for($SPM_each in $SPM_ascFolTitle)//rebuild string-array while replacing one of them
+				{
+					if($SPM_repCount != $SPM_projCount)
+					{
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_each;//replace with old values of (tab-delimited string ) "<title>,<title>,<title>"
+					}
+					else
+					{
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $titleFinal; //insert a new (tab-delimited string ) in the exact index defined by the user
+					}
+					$SPM_repCount++;
+				}
+				int $SPM_repCount = 0;
+				for($SPM_each in $SPM_ascFol)//rebuild string-array while replacing one of them
+				{
+					if($SPM_repCount != $SPM_projCount)
+					{
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_each;//replace with old values of (tab-delimited string ) "<path>,<path>,<path>"
+					}
+					else
+					{
+						optionVar -sva "ps_SPM_assocFoldersOV" $pathFinal; //insert a new (tab-delimited string ) in the exact index defined by the user
+					}
+					$SPM_repCount++;
+				}
+				ps_SPM_rearrangeAscFolTitlWin($SPM_projCount, 0);
+			}
+			/*SHIFT UP--------------------------------------------------------------------------------------*/
+			else
+			{
+				if ($ttlCount == 0)//if the user chose the first button...
+				{
+					for($i =1; $i<(size( $SPM_currFolTitle)); $i++ )//then the rest of the indeces from beginning to just before the last index
+					{
+						stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$i]);
+						stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$i]);		
+					}
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$ttlCount]);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$ttlCount]);		
+				}
+				else// if user chose any other button
+				{
+					for ($i = 0; $i<($ttlCount-1);$i++)//for each before chose button..
+					{
+						stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$i]);
+						stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$i]);		
+					}
+					//
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$ttlCount]);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$ttlCount]);		
+					//
+					stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$ttlCount-1]);
+					stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$ttlCount-1]);	
+					//
+					for ($i = ($ttlCount+1); $i<((size( $SPM_ascFolTitle)));$i++)//for each after chosen button
+					{
+						stringArrayInsertAtIndex((size($titleBuild)), $titleBuild, $SPM_currFolTitle[$i]);
+						stringArrayInsertAtIndex((size($folBuild)), $folBuild, $SPM_currFolPath[$i]);		
+					}
+				}
+				string $titleFinal = (stringArrayToString($titleBuild, ","));
+				string $pathFinal = (stringArrayToString($folBuild, ","));
+				optionVar -ca "ps_SPM_assocFolderTitleOV";
+				optionVar -ca "ps_SPM_assocFoldersOV";
+				int $SPM_repCount = 0;
+				for($SPM_each in $SPM_ascFolTitle)//rebuild string-array while replacing one of them
+				{
+					if($SPM_repCount != $SPM_projCount)
+					{
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $SPM_each;//replace with old values of (tab-delimited string ) "<title>,<title>,<title>"
+					}
+					else
+					{
+						optionVar -sva "ps_SPM_assocFolderTitleOV" $titleFinal; //insert a new (tab-delimited string ) in the exact index defined by the user
+					}
+					$SPM_repCount++;
+				}
+				int $SPM_repCount = 0;
+				for($SPM_each in $SPM_ascFol)//rebuild string-array while replacing one of them
+				{
+					if($SPM_repCount != $SPM_projCount)
+					{
+						optionVar -sva "ps_SPM_assocFoldersOV" $SPM_each;//replace with old values of (tab-delimited string ) "<path>,<path>,<path>"
+					}
+					else
+					{
+						optionVar -sva "ps_SPM_assocFoldersOV" $pathFinal; //insert a new (tab-delimited string ) in the exact index defined by the user
+					}
+					$SPM_repCount++;
+				}
+				ps_SPM_rearrangeAscFolTitlWin($SPM_projCount,1);
+			}
+			commandEcho -state $echoState;
+			savePrefs -g;//saves the preferences for optionVars
+	}
+/*
+//=============================================================================
+//=============================================================================
+//				   BUILD SET-PROJECT-MENU U.I.
+//                 #   #  ##  ### #  #    #   # ###
+//                 ## ## #  #  #  ## #    #   #  # 	
+//                 # # # ####  #  # ##    #   #  # 
+//                 #   # #  #  #  # ##    #   #  # 					                                                  
+//                 #   # #  # ### #  #     ###  ###  	
+//=============================================================================
+//=============================================================================
+*/
+
+	{
+		menu -e -deleteAllItems ps_SPMMMB_header;
+		setParent -menu "ps_SPMMMB_header";	
+		//
+		//
+		//
+		string $SPM_work = `workspace -q -fullName`;//query current workspace
+		string $SPM_fileName = `file -q -shn -sceneName`;//query short-name of scene-name
+		int $SPM_miCount = 0;//m.i. stands for menuItem... i.e. menuItemCount ...(count the menuItems)
+
+		/*ADD PROJECT MENUITEM-------------------------------------------------------------------------*/
+		menuItem 
+			-label "Add a Project:" // this will add a new user-defined project and a new user-defined submenu
+			-annotation "Creates a new menu item associated with the directory of your choice."
+			-command ("ps_SPM_browseForProject(\""+$SPM_work+"\")")//this opens a fileBrowser Dialog Window to the current workspace 
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		menuItem 
+		    -label ("Rearrange Projects") //this will rename the popup submenu the user is in 
+		    -command ("ps_SPM_rearrangeProjectsWdw(1)")
+		    -annotation "Rearrange Projects"
+		    ("menuEditorMenuItem"+$SPM_miCount);
+		    $SPM_miCount++;
+		menuItem
+			-divider 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+
+		if (`optionVar -exists "ps_SPM_ProjectFoldersOV"` == 1)//check whether or not there are any current user-defined projects existing
+		{
+			//if there are items within "ps_SPM_ProjectFoldersOV", then build a UI for them...
+			string $SPM_projects[] = `optionVar -q "ps_SPM_ProjectFoldersOV"`;//build string-array of project folder <path>'s
+			string $SPM_titles[] =   `optionVar -q "ps_SPM_ProjectTitleOV"`;//build string-array of project folder <title>'s
+			string $SPM_ascFol[] = `optionVar -q "ps_SPM_assocFoldersOV"`;//build string-array of associated folder <path>'s
+			string $SPM_ascFolTitle[] = `optionVar -q "ps_SPM_assocFolderTitleOV"`;//build string-array of associated folder <titles>'s
+			int $SPM_projCount = 0;//counts/indicates which project we're in 
+			string $extensionsArray[] = {"*.mb", "*.ma", "*.obj", "*.stp"};//these are the file extensions currently supported by this menu	
+			for($SPM_eachProj in $SPM_projects)//one-at-a-time, build the project subMenus
+			{	
+				string $SPM_projFiles[] = {};
+				for ($SMP_each in $extensionsArray)//one-at-a-time check for files with extensions in $extensionsArray[]
+				{
+					string $SPM_getProjFiles[] = {};//clear the array each time it checks for a new extention example array index
+					string $SPM_getProjFiles[] = sort(`getFileList -filespec $SMP_each -folder ($SPM_eachProj+"/scenes/")`);//fill string-array with files with extensions ".mb", ".ma", and ".obj" respectively
+					if ((size($SPM_getProjFiles)) != 0)
+					{
+						appendStringArray($SPM_projFiles, $SPM_getProjFiles, (size($SPM_getProjFiles)));//Appends the given number of values from one string-array to the end of another string-array. 
+					}
+				}
+				menuItem
+					-label ("Project: \""+$SPM_titles[$SPM_projCount]+"\"") //this will be a user-defined project name
+					-subMenu 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+					menuItem 
+						-label ("Set Project: "+$SPM_titles[$SPM_projCount] ) //this will set the project to the user-defined project 
+						-command ("setProject \""+$SPM_eachProj+"\";\r\nprint(\"project is now set to: "+$SPM_eachProj+"\");ps_SPM_addRecentProj(\""+$SPM_eachProj+"\");headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 (\"project is now set to: "+$SPM_eachProj+"\")" )
+						-annotation ("Set Project To: "+$SPM_eachProj)
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++; 				
+					menuItem 
+						-label "Explore: \"Scenes\" in Explorer" //this will open a new Explorer Window to the user-defined project's "scene" folder 
+						-command ("ps_SPM_openFolder(\""+$SPM_eachProj+"/scenes\");")
+						-annotation ("Explore: \""+$SPM_eachProj+"/scenes/\" in Explorer")
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++; 				
+				/*ASSOCIATED FOLDERS SUBMENUS-------------------------------------------------------------------------*/
+				string $SPM_currAscFol[];//this gets filled with associated folder <path>'s
+				tokenize $SPM_ascFol[$SPM_projCount] "," $SPM_currAscFol;
+				string $SPM_currFolTitle[];//this gets filled with associated folder <title>'s
+				tokenize $SPM_ascFolTitle[$SPM_projCount] "," $SPM_currFolTitle;
+				int $SPM_currFolTitleCount = 0;
+				for($SPM_each in $SPM_currFolTitle)//one-at-a-time process each associated <path>/<title> pair
+				{	
+					if($SPM_each != "off")//off is treated as if there is no associated folder
+					{
+						string $SPM_subFolFiles[] = {};
+						for ($SMP_each in $extensionsArray)//one-at-a-time check for files with extensions in $extensionsArray[]
+						{
+							string $SPM_getProjFiles[] = {};
+							string $SPM_getProjFiles[] = sort(`getFileList -filespec $SMP_each -folder ($SPM_currAscFol[$SPM_currFolTitleCount]+"/")`);
+							if ((size($SPM_getProjFiles)) != 0)
+							{
+								appendStringArray($SPM_subFolFiles, $SPM_getProjFiles, (size($SPM_getProjFiles)));//Appends the given number of values from one string array to the end of another. 
+							}
+						}
+						menuItem
+							-label ("Associated Folder: \""+$SPM_each+"\"")
+							-subMenu 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;	
+							// This will open a new Explorer Window to the 
+                            // user-defined project's "scene" folder. 
+                            menuItem 
+								-label ("Explore: \""+$SPM_each +
+                                "\" in Explorer") 
+                                
+								-command ("ps_SPM_openFolder(\""+
+                                        $SPM_currAscFol[$SPM_currFolTitleCount]+
+                                                                         "\");")
+								-annotation ("Explore: \""+
+                                        $SPM_currAscFol[$SPM_currFolTitleCount]+
+                                                               "\" in Explorer")
+								("menuEditorMenuItem"+$SPM_miCount);
+								$SPM_miCount++; 
+						menuItem
+							-divider 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						menuItem
+							-divider 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						/*ASSOCIATED FOLDER IMPORTS SUBMENU------------------*/
+						menuItem
+							-label ("Associated Folder Imports") //imports subMenu
+							-subMenu 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+							for($SPM_eachFile in $SPM_subFolFiles)
+							{
+								menuItem
+									-label ("Import: "+$SPM_eachFile) //this will open a .mb file from the "scenes" folder in the user-defined project
+									-command ("file -f -i \""+$SPM_currAscFol[$SPM_currFolTitleCount]+"/"+$SPM_eachFile+"\";"
+												+""
+												+"print(\"Imported file: "+$SPM_currAscFol[$SPM_currFolTitleCount]+"/"+$SPM_eachFile+"\");headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 (\"Imported file: "+$SPM_currAscFol[$SPM_currFolTitleCount]+"/"+$SPM_eachFile+"\")")
+									-annotation ("Import: "+$SPM_currAscFol[$SPM_currFolTitleCount]+"/"+$SPM_eachFile)
+									("menuEditorMenuItem"+$SPM_miCount);
+									$SPM_miCount++;										
+							}
+						setParent -m ..;// back up to the "("Associated Folder: \""+$SPM_each+"\"")" popup submenu
+						/*OPEN ASSOCIATED MAYA FILES-------------------------*/
+						for($SPM_eachFile in $SPM_subFolFiles)
+						{
+							menuItem
+								-label ("Open: "+$SPM_eachFile) //this will open a maya file from the "scenes" folder in the user-defined project
+								-command ("saveChanges(\"file -f -o -iv\\\""+$SPM_currAscFol[$SPM_currFolTitleCount]+"/"+$SPM_eachFile+"\\\";"
+											+"setProject \\\""+$SPM_eachProj+"\\\";"
+											+""
+											+"ps_SPM_checkCurrentTimeUnitFilm;"
+											+"print(\\\"project is now set to: "+$SPM_eachProj+"  --  current opened file: "+$SPM_eachFile+"\\\");"
+											+"headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 (\\\"project is now set to: "+$SPM_eachProj+"  --  current opened file: "+$SPM_eachFile+"\\\");"
+											+"ps_SPM_addRecentFileAndProj(\\\""+$SPM_eachProj+"\\\", \\\""+$SPM_eachFile+"\\\")"
+											+"\");")
+								-annotation ("Open: "+$SPM_currAscFol[$SPM_currFolTitleCount]+"/"+$SPM_eachFile)
+								("menuEditorMenuItem"+$SPM_miCount);
+								$SPM_miCount++;										
+						}
+						menuItem
+							-divider 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						menuItem
+							-divider 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						/*RENAME ASSOCIATED FOLDER-----------------------------------------------------------------------------------------------------*/
+						menuItem
+							-label ("Rename Associated Folder: \""+$SPM_each+"\"")
+							-command ("ps_SPM_renameAscFolTitlWin("+$SPM_projCount+", "+$SPM_currFolTitleCount+")")
+							-annotation ("Rename Associated Folder: \""+$SPM_each+"\"")
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						/*REARRANGE ASSOCIATED FOLDERS-----------------------------------------------------------------------------------------------------*/
+						menuItem
+							-label ("Rearrange These Associated Folders")
+							-command ("ps_SPM_rearrangeAscFolTitlWin("+$SPM_projCount+", 1)")
+							-annotation ("Rearrange These Associated Folders")
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+                        /*Retarget ASSOCIATED FOLDERS-----------------------------------------------------------------------------------------------------*/
+                        menuItem
+                            -label ("Point Associated Folder: \""+$SPM_each+"\" To New Directory")
+                            -command ("SPM_browseForRetargetAscFolderDir(\""+$SPM_eachProj+"\",\""+$SPM_projCount+"\",\""+$SPM_currFolTitleCount+"\")")//this opens a fileBrowser Dialog Window to the current workspace                                                         
+                            -annotation ("Retarget Associated Folder: \""+$SPM_each+"\"")
+                            ("menuEditorMenuItem"+$SPM_miCount);
+                            $SPM_miCount++;
+						menuItem
+							-divider 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						menuItem
+							-divider 1
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						/*DELETE THIS ASSOCIATED FOLDER-----------------------------------------------------------------------------------------------------*/
+						menuItem
+							-label ("Delete Associated Folder: \""+$SPM_each+"\"")
+							-command ("ps_SPM_delCurAscFol("+$SPM_projCount+", "+$SPM_currFolTitleCount+")")
+							-annotation ("Delete Associated Folder: \""+$SPM_each+"\"")
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						setParent -m ..;// back up to the "("Project: \""+$SPM_titles[$SPM_projCount]+"\"")" popup submenu
+					}//close loop: if($SPM_each != "off")
+					$SPM_currFolTitleCount++;
+				}//close loop: for($SPM_each in $SPM_currFolTitle)
+				menuItem
+					-divider 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+				menuItem
+					-divider 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+				/*IMPORTS-------------------------------------------------------------------------*/
+				menuItem
+					-label ($SPM_titles[$SPM_projCount]+" Imports") //imports subMenu
+					-subMenu 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+					for($SPM_eachFile in $SPM_projFiles)
+					{
+						menuItem
+							-label ("Import: "+$SPM_eachFile) //this will open a .mb file from the "scenes" folder in the user-defined project
+							-command ("file -f -i \""+$SPM_eachProj+"/scenes/"+$SPM_eachFile+"\";"
+										+"print(\"Imported file: "+$SPM_eachProj+"/"+$SPM_eachFile+"\");headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 (\"Imported file: "+$SPM_eachProj+"/"+$SPM_eachFile+"\")")
+							-annotation ("Import: "+$SPM_projects[$SPM_projCount]+"/scenes/"+$SPM_eachFile)
+							("menuEditorMenuItem"+$SPM_miCount);
+							$SPM_miCount++;
+						
+					}			
+				setParent -m ..;// back up to the "("Project: \""+$SPM_titles[$SPM_projCount]+"\"")" popup submenu
+				/*OPEN MAYA FILES-------------------------------------------------------------------------*/
+				for($SPM_eachFile in $SPM_projFiles)
+				{
+					menuItem
+						-label ("Open: "+$SPM_eachFile) //this will open a maya file from the "scenes" folder in the user-defined project
+						-command ("saveChanges(\"file -f -o -iv \\\""+$SPM_eachProj+"/scenes/"+$SPM_eachFile+"\\\";"
+									+"setProject \\\""+$SPM_eachProj+"\\\";"
+									+""
+									+"ps_SPM_checkCurrentTimeUnitFilm;"
+									+"print(\\\"project is now set to: "+$SPM_eachProj+"  --  current opened file: "+$SPM_eachFile+"\\\");"
+									+"headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 (\\\"project is now set to: "+$SPM_eachProj+"  --  current opened file: "+$SPM_eachFile+"\\\");"
+									+"ps_SPM_addRecentFileAndProj(\\\""+$SPM_eachProj+"\\\", \\\""+$SPM_eachFile+"\\\")"
+									+"\");")
+						-annotation ("Open: "+$SPM_projects[$SPM_projCount]+"/scenes/"+$SPM_eachFile)
+						("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+				}
+				menuItem
+					-divider 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+				menuItem
+					-divider 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+				/*OTHER FUNCTIONS SUBMENU-----------------------------------------------------------------------------------------------------*/
+				menuItem
+					-label "Other Functions" //this subSubMenu will house functions not directly related to opening files
+					-subMenu 1
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;	
+					/*RENAME PROJECT TITLE-----------------------------------------------------------------------------------------------------*/
+					menuItem 
+						-label ("Rename \""+$SPM_titles[$SPM_projCount]+"\" submenu") //this will rename the popup submenu the user is in 
+						-command ("ps_SPM_titleRenameWin(\""+$SPM_titles[$SPM_projCount]+"\", "+$SPM_projCount+")")
+						-annotation "Rename this submenu"
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					/*RETARGET PROJECT SUMBENUS------------------------------------------------------------------------------------------------*/
+					//menuItem 
+						//-label ("Rearrange Projects") //this will rename the popup submenu the user is in 
+						//-command ("ps_SPM_rearrangeProjectsWdw(1)")
+						//-annotation "Rearrange Projects"
+						//("menuEditorMenuItem"+$SPM_miCount);
+						//$SPM_miCount++;
+					menuItem 
+						-label ("Point Project: \""+$SPM_titles[$SPM_projCount]+"\" To New Directory") 
+						-command ("ps_SPM_browseForRetargetProjectDir(\""+$SPM_eachProj+"\", "+$SPM_projCount+")")
+						-annotation ("Retarget Associated Folder: \""+$SPM_titles[$SPM_projCount]+"\"")
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					menuItem
+						-divider 1
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					menuItem
+						-divider 1
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					/*ADD ASSOCIATED FOLDER-----------------------------------------------------------------------------------------------------*/
+					menuItem 
+						-label "Add Associated Folder" //this will open a browseFile Dialog window
+						-command ("SPM_browseForAscFolder(\""+$SPM_eachProj+"\",\""+$SPM_projCount+"\")")//this opens a fileBrowser Dialog Window to the current workspace 
+						-annotation "Add an associated folder to this submenu"
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					/*DELETE ALL ASSOCIATED FOLDERS-----------------------------------------------------------------------------------------------------*/
+					menuItem 
+						-label "Delete All Associated Folders"
+						-command ("ps_SPM_deleteAllAscFols("+$SPM_projCount
+								+")")//this will reset both "ps_SPM_assocFoldersOV" and "ps_SPM_assocFolderTitleOV" to "off" for this project	(essentially deleting subfolder associations with this project)	
+						-annotation "Add an associated folder to this submenu"
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					menuItem
+						-divider 1
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					menuItem
+						-divider 1
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+					/*DELETE PROJECT SUBMENU-----------------------------------------------------------------------------------------------------*/
+					menuItem 
+						-label ("Delete \""+$SPM_titles[$SPM_projCount]+"\" submenu") //this will delete the popup submenu the user is in 
+						-command ("optionVar -rfa \"ps_SPM_ProjectFoldersOV\" "+$SPM_projCount+";"
+										+"optionVar -rfa \"ps_SPM_ProjectTitleOV\" "+$SPM_projCount
+										+";optionVar -rfa \"ps_SPM_assocFoldersOV\" "+$SPM_projCount
+										+";optionVar -rfa \"ps_SPM_assocFolderTitleOV\" "+$SPM_projCount+";"
+										+""
+										) 
+						-annotation "Remove this submenu"
+						("menuEditorMenuItem"+$SPM_miCount);
+						$SPM_miCount++;
+						setParent -m ..;// back up to the "Other Functions" popup submenu
+					setParent -m ..;// back up to the "("Project: \""+$SPM_titles[$SPM_projCount]+"\"")" popup submenu
+				setParent -m ..;//back up to the menu from which this file is sourced (statusLine.mel)
+				$SPM_projCount++;
+			}// close loop: for($SPM_eachProj in $SPM_projects)
+		}// close ifStatement: if (`optionVar -exists "ps_SPM_ProjectFoldersOV"` == 1)
+		else// do nothing because there is nothing in "ps_SPM_ProjectFoldersOV" string-array
+		{	
+		}
+		/*ADD PROJECT MENUITEM-------------------------------------------------------------------------*/
+		menuItem
+			-divider 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		menuItem 
+			-label "Add a Project:" // this will add a new user-defined project and a new user-defined submenu
+			-annotation "Creates a new menu item associated with the directory of your choice."
+			-command ("ps_SPM_browseForProject(\""+$SPM_work+"\")")//this opens a fileBrowser Dialog Window to the current workspace 
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		/*QUERY--------------------------------------------------------------*/
+		menuItem
+			-divider 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		// This will print the current user-defined project associated with the
+        // current popup submenu the user is in.
+        menuItem
+			-label "Query Current Project" 
+			-command ("string $SPM_work = `workspace -q -fullName`;"+
+                     "\r\nprint (\"Project is set to: \"+$SPM_work);"+ 
+                     "headsUpMessage -time 3 "+
+                     "-verticalOffset -40 -horizontalOffset 0 "+
+                     "(\"Project is set to: "+$SPM_work+"\")" )
+			-annotation "Query Current Project"
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		menuItem
+			-divider 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		menuItem
+			-divider 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+		/*AUTO SET PROJECT---------------------------------------------------*/
+		// get the long path name for the file
+        string $SPM_longFileName = `file -q -sceneName`; 
+		// this will have folder names stored in it
+        string $SPM_folsAbove[]; 
+		// this will load $SPM_folsAbove[] with folder names
+        tokenize $SPM_longFileName "/" $SPM_folsAbove; 
+		string $SPM_buildFolString = "";
+		string $colMatch = `match ":" $SPM_folsAbove[0]`;
+		// if there is a lettered-path i.e. "R:/<path>/<subPath>/" 
+        // or "J:/<path>/<subPath>/" etc...
+        if ($colMatch == ":")  
+		{
+			// do nothing 
+			// maya is happy opening lettered paths i.e. 
+            // C:/path/subPath/subSubPath/...
+		} 
+		else 
+		{
+			// print "non-lettered";
+			// this will add that pesky "/" back at the beginning that 
+            // the path will need, if it's non-lettered i.e. 
+            // //drive/path/subPath/subSubPath/...
+            stringArrayInsertAtIndex(0, $SPM_folsAbove, "/");
+		}
+		// the -1 below is to ensure that the indeces in $SPM_folsAbove[] 
+        // are considered all the way up to the file name (the last index)
+		// also, note that this outer forLoop counts backwards whereas 
+        // the inner for loop counts forwards
+		// giving us the nice string:
+        // "//<drive>/<path>/<subPath>/,//<drive>/<path>/,//<drive>/" 
+		// this loop grabs the full path from $SPM_folsAbove[] 
+        // and creates a string 
+        for($j=((size($SPM_folsAbove))-1);$j > 0; $j--)
+		// an example of the string would be if the full path were: 
+        // "//<drive>/<path>/<subPath>/"
+		// then it would build a string like this: 
+        // "//<drive>/<path>/<subPath>/,//<drive>/<path>/,//<drive>/"
+		// what this is doing is allowing you to choose any folder path 
+        // above the file itself
+		{
+			//count forward through the string-array
+            for ($i=0;$i <((size($SPM_folsAbove))); $i++)
+			{
+				if($j > ($i))
+				{
+					//uses "mod" or "%" for counting through the array
+                    $SPM_buildFolString = ($SPM_buildFolString+
+                                    $SPM_folsAbove[($i%$j)]+"/");
+                                                    
+					// one-at-a-time lessening the folder path by one 
+                    // till there is only the top folder left
+					// then it's done because of the ifStatement: 
+                    // "if($j > ($i))"
+				}
+			}
+			//builds "//<drive>/<path>/<subPath>/,//<drive>/<path>/,//<drive>/"
+            $SPM_buildFolString = ($SPM_buildFolString+",");            
+		}
+		//then it takes that string and makes another array formated 
+        //the way we want
+        string $SPM_autoFolsDirs[] = 
+                                (stringToStringArray($SPM_buildFolString,","));
+		//$SPM_autoFolsDirs[] array example:
+		//<drive>/<path>/<subPath>/
+		//<drive>/<path>/
+		//<drive>/"
+		menuItem
+			// This will use a list of menuItems to setProject to any folder 
+            // above the currently-opened file.
+            -label "Auto Set Project" 
+			-subMenu 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+			int $SPM_autoFolsDirsCount = ((size($SPM_folsAbove))-2);
+			for ($SPM_each in $SPM_autoFolsDirs)
+			{
+				menuItem
+					// this subMenu will be used for quickly setting the
+                    // project for the randomly-opened files i.e. files not 
+                    // opened within their proper workspace 
+                    -label $SPM_folsAbove[$SPM_autoFolsDirsCount] 
+					-command("setProject \""+$SPM_each+"\";print(\"Project is"+
+                                " now set to: "+$SPM_each+"\");"+
+                                "ps_SPM_addRecentProj(\""+$SPM_each+"\");"+
+                                "headsUpMessage -time 3 "+
+                                "-verticalOffset -40 -horizontalOffset 0 "+
+                                "(\"Project is now set to: "+$SPM_each+"\")" )
+					-annotation $SPM_each
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+					$SPM_autoFolsDirsCount--;
+			}
+		//back up to the menu above	
+		setParent -m ..;
+        menuItem -d 1;
+        menuItem
+			// This will use a list of menuItems to open to any folder 
+            // above the currently-opened file.
+            -label "Find current scene in Explorer" 
+			-subMenu 1
+			("menuEditorMenuItem"+$SPM_miCount);
+			$SPM_miCount++;
+			int $SPM_autoFolsDirsCount = ((size($SPM_folsAbove))-2);
+			for ($SPM_each in $SPM_autoFolsDirs)
+			{
+				menuItem
+					// This subMenu will be used for opening the individual
+                    // folders.
+                    -label $SPM_folsAbove[$SPM_autoFolsDirsCount] 
+					-command("print(\"Opened folder:"+
+                            $SPM_each+"\");"+                         
+                            "headsUpMessage -time 3 "+
+                            "-verticalOffset -40 -horizontalOffset 0 "+
+                            "(\"Opened folder: "+$SPM_each+"\");"+                            
+                            "ps_SPM_openFolder(\""+
+                            $SPM_each+"\");")
+					-annotation $SPM_each
+					("menuEditorMenuItem"+$SPM_miCount);
+					$SPM_miCount++;
+					$SPM_autoFolsDirsCount--;
+			}
+		//back up to the menu above	
+		setParent -m ..;
+		string $path = `workspace -q -fn`;
+			menuItem -d 1;
+			menuItem 
+						-label ("Explore: CURRENT PROJECT:  \""+$path+
+                                                    "\"  in Explorer") 
+						-annotation ("Explore: \""+$path+"\" in Explorer")
+						-command ("ps_SPM_openFolder(\""+$path+"\");");
+			for($folder in {"images", "data", "scenes", "sourceimages", 
+                                "particles", "STL", "mentalRay/images"})
+			{
+				if(`filetest -d ($path+"/"+$folder)`)
+					menuItem 
+						-label ("Explore: PROJECT/"+$folder+"\" in Explorer") 
+						-annotation ("Explore: PROJECT/"+$path+"/"+
+                                            $folder+"\" in Explorer")
+						-command ("ps_SPM_openFolder(\""+$path+"/"+
+                                                    $folder+"\");");
+			}
+		savePrefs -g;//saves the preferences for optionVars
+	}		

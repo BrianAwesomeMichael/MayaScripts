@@ -1,0 +1,75 @@
+// Attribute Editor layout for tagMaterial
+
+// ---- assign[]: one row per tag -> material
+global proc AEtagMaterialRowsNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2 AEtagMaterialCol;
+    setParent ..;
+    AEtagMaterialRowsReplace $plug;
+}
+
+// the shading group a groupId-driven plug points at
+proc string AEtagMaterialSG(string $plug)
+{
+    string $gid[] = `listConnections -s 1 -d 0 $plug`;
+    if (!size($gid)) return "";
+    string $sg[] = `listConnections -s 0 -d 1 -type shadingEngine ($gid[0] + ".message")`;
+    return size($sg) ? $sg[0] : "";
+}
+
+global proc AEtagMaterialRowsReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    setParent AEtagMaterialCol;
+    string $kids[] = `columnLayout -q -childArray AEtagMaterialCol`;
+    for ($k in $kids) deleteUI $k;
+    string $shape[] = `listConnections -s 0 -d 1 -sh 1 ($node + ".outMesh")`;
+    string $obj = size($shape) ? $shape[0] : "";
+
+    int $ids[] = `getAttr -multiIndices ($node + ".assign")`;
+    for ($i in $ids) {
+        string $e = $node + ".assign[" + $i + "]";
+        string $sg = AEtagMaterialSG($e + ".groupId");
+        rowLayout -numberOfColumns 4 -columnWidth4 30 150 130 70 -columnAttach4 "both" "both" "both" "both";
+            checkBox -label "" -value `getAttr ($e + ".enable")` -changeCommand ("setAttr " + $e + ".enable #1");
+            textField -text `getAttr ($e + ".tagExpression")`
+                -changeCommand ("setAttr -type \"string\" " + $e + ".tagExpression \"#1\"");
+            text -label ($sg == "" ? "(no material)" : $sg) -align "left";
+            button -label "Selected" -annotation "Give this tag the selected material"
+                -command ("AEtagMaterialSet " + $node + " \"" + $obj + "\" \"" + `getAttr ($e + ".tagExpression")` + "\"");
+        setParent ..;
+    }
+    string $rest = AEtagMaterialSG($node + ".restGroupId");
+    text -label ("  Untagged faces: " + ($rest == "" ? "(their own assignment)" : $rest)) -align "left";
+    rowLayout -numberOfColumns 3 -columnWidth3 30 150 140;
+        text -label "";
+        textField -placeholderText "face tag" AEtagMaterialNewTag;
+        button -label "Add With Selected" -annotation "Assign the selected material to this face tag"
+            -command ("AEtagMaterialSet " + $node + " \"" + $obj + "\" `textField -q -text AEtagMaterialNewTag`");
+    setParent ..;
+}
+
+global proc AEtagMaterialSet(string $node, string $obj, string $tag)
+{
+    string $m[] = `ls -sl -mat`;
+    if (!size($m)) $m = `ls -sl -type shadingEngine`;
+    if (!size($m)) { warning "Select a material first (e.g. in the Hypershade)."; return; }
+    if ($tag == "") { warning "Type a face tag."; return; }
+    python("import tag_mesh_ops as tmo; tmo.assign_material('" + $obj + "', ['" + $tag + "'], '" + $m[0] + "')");
+    AEtagMaterialRowsReplace ($node + ".assign");
+}
+
+global proc AEtagMaterialTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Face Tags -> Materials" -collapse 0;
+        editorTemplate -callCustom "AEtagMaterialRowsNew" "AEtagMaterialRowsReplace" "assign";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "assign";
+    editorTemplate -suppress "restGroupId";
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

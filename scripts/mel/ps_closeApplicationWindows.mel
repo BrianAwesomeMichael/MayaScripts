@@ -1,0 +1,16 @@
+global proc ps_closeApplicationWindows (){
+	string $windowsUI[] = `lsUI -windows`;
+	for ($eachUI  in $windowsUI)
+	{
+		if (($eachUI != "CommandWindow") && ($eachUI != "ConsoleWindow") && ($eachUI != "MayaWindow") && ($eachUI != "ColorEditor")  && ($eachUI != "nexFloatWindow") && ($eachUI != "craMayaFileBrowserUI"))
+		{		
+			catchQuiet(`deleteUI -window $eachUI`);
+		}	
+
+	
+	}
+}
+
+
+// create a job that deletes windows on scene-open-events
+//int $jobNum = `scriptJob -event "SceneOpened" ("evalDeferred \"ps_closeApplicationWindows;\"")  `;

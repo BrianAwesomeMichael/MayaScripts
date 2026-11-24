@@ -1,0 +1,314 @@
+global proc ps_selectByType()
+{
+    if (`window -ex ps_selectByType_window`==true)
+    {
+        deleteUI -window ps_selectByType_window;
+    }
+    
+    
+    // will turn whatIs file-result from .mel to .ui
+    // makes working with Qt a bit more convenient
+    string $ps_resultSelf = `whatIs ps_selectByType.mel`; //query mel file
+    string $ps_resultPieces[] = stringToStringArray($ps_resultSelf, "/");//get path to mel file  
+    string $ps_breakApartFront[] = stringToStringArray($ps_resultPieces[0], " ");
+
+    stringArrayRemoveAtIndex(0, $ps_resultPieces);  
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);  
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);
+    
+    string $ps_match = `match ":" $ps_breakApartFront[0]`  ;
+    if( $ps_match == ":")
+    {
+        // in this case, the format is likely C:/folder/folder/folder/file.mel
+        // therefore, no action is needed
+    }   
+    else
+    {
+        // in this case, the format is likely //drivename/folder/folder/file.mel
+        $ps_breakApartFront[0] =  ("/"+ $ps_breakApartFront[0]);
+    }
+
+    stringArrayInsertAtIndex(0, $ps_resultPieces, $ps_breakApartFront[0]);
+
+    string $corePath = stringArrayToString($ps_resultPieces, "/");
+
+    // snip off ending file to be replaced with ui file
+    string $ps_wasMel_now_UIArray[] = stringToStringArray($corePath, ".");// snip off .mel
+    string  $ps_wasMel_now_UI = ($ps_wasMel_now_UIArray[0] + ".ui"); // add on .ui
+
+    // now load the .ui file
+    $uiName = `loadUI -uiFile $ps_wasMel_now_UI`;
+    showWindow $uiName;    
+    textField -edit -alwaysInvokeEnterCommandOnReturn 1 -enterCommand "ps_executeSelectByType" "nodeType_textField";
+    popupMenu -parent "nodeType_textField" -button 3 nodeTypeFavPopupMenu;   
+    ps_updateNodeTypeFavPopupMenu;
+    window -edit -menuBar true $uiName;
+    menu -label "Tool Box" -tearOff false -parent $uiName;
+        menuItem -label "Reload Window" -c "source ps_selectByType; ps_selectByType;";
+        menuItem -label "Mass Rename GUI" -c "source ps_wp_rename.mel; ps_wp_rename;";
+        menuItem -label "Multi-Outliner Select GUI" -c "python(\"import ps_selectMultiOutliners;reload (ps_selectMultiOutliners);ps_selectMultiOutliners.ps_selectMultiOutliners();\");";  
+        menuItem -label "Name Field List GUI" -c "python(\"import ps_RenameMultiWdw;reload (ps_RenameMultiWdw);ps_RenameMultiWdw.ps_RenameMultiWdw();\");";
+        menuItem -label "Namespace Editor" -c "NamespaceEditor";
+    menu -label "Favorites" -tearOff false -parent $uiName;
+        menuItem -label "Edit Favorites" -c "ps_nodeTypeFavWdw";
+        menuItem -label "Restore Defaults" -c "ps_restoreDefaultsNodeTypeFavWdw";
+}
+global proc ps_executeSelectByType()
+{
+    string $ps_nodeType = `textField -q -text "nodeType_textField"`;
+    select -r `ls -type $ps_nodeType`;
+}
+
+global proc string[] ps_nodeTypeWdwFavsOptionVars()
+{
+    string $value;
+    string $values[];
+    int $arraySize;
+    int $exists = `optionVar -exists "nodeTypeWdwFavs"`;
+    if($exists == 1)
+    {
+        $arraySize = `optionVar -as "nodeTypeWdwFavs"`;
+        if($arraySize==0)
+        {
+            return{"Array Is Empty"};
+        }
+        if($arraySize==1)
+        {
+            $values = `optionVar -q "nodeTypeWdwFavs"`;
+            return $values;
+        }
+        if($arraySize>1)
+        {
+            $values = `optionVar -q "nodeTypeWdwFavs"`;
+            return $values;
+        }
+    }    
+    else
+    {
+        print "nodeTypeWdwFavs array doesn't exist...creating a default version.\n";
+        optionVar -ca "nodeTypeWdwFavs";
+        optionVar -sva "nodeTypeWdwFavs" "animCurve";       
+        optionVar -sva "nodeTypeWdwFavs" "blendShape";      
+        optionVar -sva "nodeTypeWdwFavs" "bmesh";           
+        optionVar -sva "nodeTypeWdwFavs" "camera";          
+        optionVar -sva "nodeTypeWdwFavs" "cluster";         
+        optionVar -sva "nodeTypeWdwFavs" "clusterHandle";   
+        optionVar -sva "nodeTypeWdwFavs" "ikHandle";        
+        optionVar -sva "nodeTypeWdwFavs" "joint";           
+        optionVar -sva "nodeTypeWdwFavs" "light";           
+        optionVar -sva "nodeTypeWdwFavs" "locator";         
+        optionVar -sva "nodeTypeWdwFavs" "mesh";            
+        optionVar -sva "nodeTypeWdwFavs" "nucleus";         
+        optionVar -sva "nodeTypeWdwFavs" "nParticle";       
+        optionVar -sva "nodeTypeWdwFavs" "nurbsCurve";      
+        optionVar -sva "nodeTypeWdwFavs" "nurbsSurface";    
+        optionVar -sva "nodeTypeWdwFavs" "pointEmitter";    
+        optionVar -sva "nodeTypeWdwFavs" "transform";       
+        return {
+        "animCurve",        
+        "blendShape",       
+        "bmesh",            
+        "camera",           
+        "cluster",          
+        "clusterHandle",    
+        "ikHandle",         
+        "joint",            
+        "light",            
+        "locator",          
+        "mesh",             
+        "nucleus",          
+        "nParticle",        
+        "nurbsCurve",       
+        "nurbsSurface",     
+        "pointEmitter",     
+        "transform"                    
+        };
+    }
+}
+
+
+global proc int ps_nodeTypeWdwNumberOfFavsOptionVars()
+{
+    int $arraySize;
+    int $exists = `optionVar -exists "nodeTypeWdwNumberOfFavs"`;
+    if($exists == 1)
+    {
+        $arraySize = `optionVar -as "nodeTypeWdwFavs"`;
+        return $arraySize;
+    }    
+    else
+    {
+        print "nodeTypeWdwNumberOfFavs array doesn't exist...creating a default version.\n";
+        optionVar -ca "nodeTypeWdwNumberOfFavs";
+        optionVar -iva "nodeTypeWdwNumberOfFavs" 17 ;   
+        return 17;
+    }
+}
+
+global proc ps_nodeTypeFavWdw()
+{
+    int $numOfFavs = `ps_nodeTypeWdwNumberOfFavsOptionVars`;
+    string $favs[] = `ps_nodeTypeWdwFavsOptionVars`;
+    ps_closeNodeTypeFavWdw;
+    int $numOfTFs = $numOfFavs;
+    int $windowWidth = 300;
+    string $nodeTypeWdw = `window -menuBar true -title "Node Type Favorites" nodeTypeFavWdw`;
+    menu -label "Window" -tearOff false ;
+        menuItem -label "Restore Defaults" -c "ps_restoreDefaultsNodeTypeFavWdwAndRefresh";
+        menuItem -label "Reload Window" -c "ps_nodeTypeFavWdw";
+    scrollLayout -horizontalScrollBarThickness 16
+                -verticalScrollBarThickness   16;        
+        columnLayout -rowSpacing 2 -columnAlign "center" -columnWidth $windowWidth;
+            intFieldGrp -numberOfFields 1
+                -label "How Many Favorites?" 
+                -value1 $numOfTFs "howManyFavTypes";
+            button -label "Update Fields" -command "ps_updateFavFields";
+            button -label "Save Favorites" -command "ps_updateFavFields;ps_updateNodeTypeFavPopupMenu;ps_closeNodeTypeFavWdw;";
+        setParent ..;
+        columnLayout -columnAttach "both" 5 -rowSpacing 2 -columnWidth $windowWidth "nodeTypeFavsLayout";
+            for($i=1;$i<=$numOfTFs;$i++)
+            {
+                textField ("tf_nodeType"+ $i);
+                textField -edit -text ($favs[$i-1]) ("tf_nodeType"+ $i);
+            }
+            button -label "Save Favorites" -command "ps_updateFavFields;ps_updateNodeTypeFavPopupMenu;ps_closeNodeTypeFavWdw;";
+    showWindow $nodeTypeWdw;
+}
+
+
+global proc ps_updateFavFields()
+{
+    int $numOfTFs = `intFieldGrp -q -value1  "howManyFavTypes"`;
+    int $i;
+    string $value;
+    string $answer;
+    string $favFields[] = `columnLayout -q -childArray "nodeTypeFavsLayout"`;   
+    int $sizeOfFavFields = (size($favFields) - 1);
+    optionVar -ca "nodeTypeWdwFavs";     
+    if($numOfTFs < $sizeOfFavFields)
+    {
+        $answer = `confirmDialog -title "You Will Be Deleting Favorites!" -message "Are you sure?\t\t\t\t"
+            -button "Yes" -button "No" -defaultButton "Yes"
+            -cancelButton "No" -dismissString "No"`;
+        if($answer == "Yes")
+        {
+            for($i=0;$i<$numOfTFs;$i++)
+            {
+                if($i < $sizeOfFavFields)
+                {
+                    $value = `textField -q -text $favFields[$i]`;
+                    optionVar -sva "nodeTypeWdwFavs" $value;   
+                }
+                else
+                {
+                    optionVar -sva "nodeTypeWdwFavs" "";  
+                }
+            }
+            ps_nodeTypeFavWdw;
+            ps_updateNodeTypeFavPopupMenu;
+        }
+    }
+    else
+    {
+        for($i=0;$i<$numOfTFs;$i++)
+        {
+            if($i < $sizeOfFavFields)
+            {
+                $value = `textField -q -text $favFields[$i]`;
+                optionVar -sva "nodeTypeWdwFavs" $value;   
+            }
+            else
+            {
+                optionVar -sva "nodeTypeWdwFavs" "";  
+            }
+        }        
+        ps_nodeTypeFavWdw;
+        ps_updateNodeTypeFavPopupMenu;
+    }
+}
+
+
+global proc ps_restoreDefaultsNodeTypeFavWdw()
+{
+    string $answer = `confirmDialog -title "You Want To Restore Defaults!" -message "Are you sure?\t\t\t\t"
+        -button "Yes" -button "No" -defaultButton "Yes"
+        -cancelButton "No" -dismissString "No"`;
+    if($answer == "Yes")
+    {
+        if (`window -ex nodeTypeFavWdw`==true)
+        {
+            deleteUI -window nodeTypeFavWdw;
+            optionVar -remove "nodeTypeWdwFavs";
+            optionVar -remove "nodeTypeWdwNumberOfFavs";
+            ps_nodeTypeFavWdw;
+        }
+        else
+        {
+            optionVar -remove "nodeTypeWdwFavs";
+            optionVar -remove "nodeTypeWdwNumberOfFavs";
+        }
+
+    }
+
+}
+
+global proc ps_restoreDefaultsNodeTypeFavWdwAndRefresh()
+{
+    string $answer = `confirmDialog -title "You Want To Restore Defaults!" -message "Are you sure?\t\t\t\t"
+        -button "Yes" -button "No" -defaultButton "Yes"
+        -cancelButton "No" -dismissString "No"`;
+    if($answer == "Yes")
+    {
+        optionVar -remove "nodeTypeWdwFavs";
+        optionVar -remove "nodeTypeWdwNumberOfFavs";
+        ps_nodeTypeFavWdw;
+    }
+
+}
+
+
+global proc ps_updateNodeTypeFavPopupMenu()
+{
+    string $favs[];
+    popupMenu -edit -deleteAllItems nodeTypeFavPopupMenu;   
+    $favs = `ps_nodeTypeWdwFavsOptionVars`;
+    for($each in $favs)
+    {
+        menuItem -label $each -parent nodeTypeFavPopupMenu -c ("textField -edit -text "+$each+" \"nodeType_textField\" ") ;
+    }
+
+}
+
+
+global proc ps_closeNodeTypeFavWdw()
+{
+    if (`window -ex nodeTypeFavWdw`==true)
+    {
+        deleteUI -window nodeTypeFavWdw;
+    }
+}
+
+/*
+
+optionVar -ca "nodeTypeWdwFavs";
+optionVar -sva "nodeTypeWdwFavs" "bingleB";
+optionVar -sva "nodeTypeWdwFavs" "bingleB";
+optionVar -sva "nodeTypeWdwFavs" "bingleB";
+optionVar -sva "nodeTypeWdwFavs" "bingleB";
+optionVar -sva "nodeTypeWdwFavs" "bingleB";
+//
+optionVar -exists "nodeTypeWdwFavs";
+// Result: 1 //
+optionVar -q "nodeTypeWdwFavs";
+// Result: buffalo.maya //
+optionVar -list;
+optionVar -sv "nodeTypeWdwFavs" "";
+optionVar -remove "nodeTypeWdwFavs";
+optionVar -remove "nodeTypeWdwNumberOfFavs";
+optionVar -exists "nodeTypeWdwFavs";
+// Result: 0 //
+
+
+
+*/

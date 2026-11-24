@@ -1,0 +1,30 @@
+//key only channels that have keys
+global proc setSmartKeyframe( )
+{
+    string $selection[] = `ls -sl` ;
+    
+    int $found = 0 ;
+    
+    for ( $i in $selection )
+    {
+        string $attr[] = `listAttr -v -k $i` ;
+        
+        for ( $j in $attr )
+        {
+            string $resulty[] = `findKeyframe -curve -at $j $i` ;
+            
+            if ( size($resulty) > 0 ) // we have a curve
+            {
+                setKeyframe ($i + "." + $j ) ; 
+                $found = 1 ;           
+            }  
+        }
+    }
+    
+    if ( $found == 0 )//no keyframe, lets blow this shit up.
+    {
+        setKeyframe -breakdown 0 -hierarchy none -controlPoints 0 -shape 0 $selection;
+    }
+}
+
+//setSmartAllKeyframes();

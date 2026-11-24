@@ -1,0 +1,1 @@
+global proc ps_isolateSelectRemoveSelectedObject(){	string $usedPanel = `getPanel -wf`;	isolateSelect -removeSelected $usedPanel;}

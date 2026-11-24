@@ -1,0 +1,18 @@
+global proc ps_talkToUser(string $messageToUser)
+{
+    int $inViewMessExists = `optionVar -exists "inViewMessageEnable"`;
+    int $inViewMessState;
+    if($inViewMessExists)
+    {
+        $inViewMessState = `optionVar -q "inViewMessageEnable"`;
+        catchQuiet(`optionVar -iv inViewMessageEnable true`);
+    }
+    print ( $messageToUser );
+    catchQuiet(`inViewMessage -smg ( $messageToUser ) -pos "topCenter" -bkc 0x00000000 -fade`);
+    headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( $messageToUser );
+
+    if($inViewMessExists)
+    {
+        catchQuiet(`optionVar -iv inViewMessageEnable $inViewMessState`);
+    }
+}

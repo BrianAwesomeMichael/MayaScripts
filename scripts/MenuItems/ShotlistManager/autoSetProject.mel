@@ -1,0 +1,138 @@
+// opens a dialog box for use
+global proc openSceneAndSetProject ( )
+{
+	string $workspaceDir = `workspace -q -fn` ;
+	string $myStartingDirectory = $workspaceDir  ;
+	
+	if ( `filetest -d ($workspaceDir+"/scenes")`)
+	{
+		$myStartingDirectory = ($workspaceDir+"/scenes") ;
+	}
+	
+	//Find your Maya File
+	string $multipleFilters = "Maya Files (*.ma *.mb);;Maya ASCII (*.ma);;Maya Binary (*.mb);;All Files (*.*)";
+	string $result[] = `fileDialog2 -fileFilter $multipleFilters
+		-selectFileFilter "Maya Binary"
+		-dir $myStartingDirectory
+		-fm 1
+		-cap "Open and Set Project"
+		-okc "Open"`;
+
+	if ($result[0] != "" )
+	{
+		print "\n" ;
+		print $result[0] ;
+		autoSetProjectProc ($result[0] );
+		refresh -f;
+		//OpenScene ;
+		file -f -o $result[0];
+		//optionVar -sv "BM_AutoSetOpenDialog" `getFileDirectoryPath( $result[0] )` ;
+	}
+}
+
+global proc string getFileDirectoryPath ( string $path )
+{
+  string $dir = match( "^.*/", $path );
+
+  int $sz = size( $dir );
+  if ( ( $sz > 1 ) && ( substring( $dir, $sz, $sz ) == "/" ) ) {
+    $dir = substring( $dir, 1, ($sz - 1) );
+  }
+  return $dir;
+
+}
+
+global proc autoSetProject ( )
+{
+	string $file = `file -q -sceneName` ;
+	autoSetProjectProc ( $file ) ;
+}
+
+global proc autoSetProjectProc ( string $file )
+{
+	// Find your project
+	int $found = 0 ;
+	string $projectFile = "" ;
+	
+	if ( $file != "" )
+	{
+		//grab file type so we can add it to recent files.
+		string $fileType = fileExtension($file) ;
+		
+		if ( `tolower $fileType` == "mb")
+		{
+			$fileType = "mayaBinary" ;
+		}
+		else if ( `tolower $fileType` == "ma")
+		{
+			$fileType = "mayaAscii" ;
+		}
+		else
+		{
+			$fileType = "" ;
+		}
+		
+		// grab variables to sort through
+		string $checkFile ;
+		string $checkFolder ;
+		string $tmpLocation [] ;
+		tokenize $file "/" $tmpLocation ;
+		
+		//test if this is on the network, using path mapping not drives.
+		string $network = `substring $file 1 2` ;
+		if( $network == "//" )
+		{
+			$tmpLocation[0] = "//" + $tmpLocation[0] ;
+		}
+		
+		// First we will try and find our workspace.mel file
+		for ( $i = size($tmpLocation); $i > 0 ; $i -- )
+		{
+			//so we grabbed our length, and now we put it back together
+			$checkFile = "" ;
+			for ( $j = 0 ; $j < $i ; $j++ )
+			{
+				$checkFile += $tmpLocation[$j] + "/" ;	
+			}
+			
+			if ( `filetest -d ( $checkFile+"scenes")` == 1 )
+			{
+				/// found it, but will keep looking for the workspace.mel, just incasers
+				$checkFolder = $checkFile ;
+				$found = 2 ;
+			}
+			
+			
+			if ( `filetest -e ( $checkFile+"workspace.mel")` == 1 )
+			{
+				$i = 0;
+				$found = 1 ;
+			}
+		}
+		
+		print `substring $checkFile 1 (size($checkFile)-1)`;
+		print "\n";
+		print `substring $checkFolder 1 (size($checkFolder)-1)`;
+
+		//source "setProject.mel";
+		if ( $found == 1 )
+		{
+			// project found, lets set it
+			setProject (`substring $checkFile 1 (size($checkFile)-1)`);
+			print ("\nProject Set: "+$checkFile );
+		}
+		else if ( $found ==2 ) // no workspace.mel file... but the file was in a scenes folder. so we will go off that.
+		{
+			setProject (`substring $checkFolder 1 (size($checkFolder)-1)`);
+			print ("\nProject Set: "+$checkFolder );
+		}
+		
+		
+		if ( $found == 0 )
+		{
+			// project not found, warn user in script editor
+			warning "Project could not be found" ;
+		}
+	}
+}
+

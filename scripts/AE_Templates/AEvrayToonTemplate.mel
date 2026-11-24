@@ -1,0 +1,35 @@
+global proc AEVRayToonTemplate(string $nodeName) {
+
+	editorTemplate -beginLayout "Basic parameters" -collapse false;
+		editorTemplate -beginNoOptimize;
+			editorTemplate -label "On" -addControl "enabled";
+			editorTemplate -addControl "lineColor";
+			editorTemplate -addControl "widthType";	
+			vrayEditorTemplateFloatTextureConnection("lineWidth", "Line Width");
+			vrayEditorTemplateFloatTextureConnection("opacity", "Opacity Map");
+			editorTemplate -addControl "compensateCameraExposure";
+			editorTemplate -addControl "hideInnerEdges";
+			editorTemplate -addControl "normalThreshold";
+			editorTemplate -addControl "overlapThreshold";
+			editorTemplate -label "Do Reflection/Refraction" -addControl "doSecondaryRays";
+			editorTemplate -addControl "traceBias";
+			vrayEditorTemplateTextureNoColor("distortion", "Distortion Map");
+			vrayEditorTemplateObjectSet("excludeList", "Affected Objects", "toonSet");
+			editorTemplate -label "As Inclusive Set" -addControl "excludeType";
+			editorTemplate -endNoOptimize;
+		editorTemplate -endLayout "Basic parameters";
+		
+		//editorTemplate -suppress "nodeState";
+		//editorTemplate -suppress "caching";
+		suppressAttributesForVRayObjects();
+		
+	editorTemplate -endScrollLayout;
+}
+
+global proc vrayShowVRayToonSettings() {
+	//BM_Update -- Changed so that Vray Node is created as a utility.
+	//string $newVRayToonNode = `createNode VRayToon -name "VRayToon1"`;
+	string $newVRayToonNode = `shadingNode -asUtility VRayToon -name "VRayToon1"`;
+	//BM_End
+	select -replace $newVRayToonNode;
+}

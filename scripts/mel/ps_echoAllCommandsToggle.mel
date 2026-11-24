@@ -1,0 +1,15 @@
+/*
+Toggle "Echo All Commands" between on and off.
+*/
+global proc ps_echoAllCommandsToggle (){
+	string $echoState = `commandEcho -q -state`;//query the current "Echo All Commands" state (on or off)
+	if ($echoState == 0){//if off
+		commandEcho -state 1;//turn "Echo All Commands" on
+		print("Echo All Commands, On\n");//print response message
+		headsUpMessage -verticalOffset 100 -time 2.0 "Echo All Commands, On";//display headsUpMessage of the same
+	}else{//if on
+		commandEcho -state 0;//turn off
+		print("Echo All Commands, Off\n");//print response message
+		headsUpMessage -verticalOffset 100 -time 2.0 "Echo All Commands, Off";//display headsUpMessage of the same
+	}
+}

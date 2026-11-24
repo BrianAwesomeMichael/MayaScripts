@@ -1,0 +1,22 @@
+global proc selectGroupContents(int $recursive)
+{
+	string $sel[] = `ls -sl`;
+	select -cl;
+
+	for ($i=0; $i<size($sel); $i++ )
+	{
+		string $group_name = $sel[$i];
+		string $group_contents[] = `listRelatives -c -f -type "transform" $group_name`;
+
+		if (`objectType $sel[$i]` != "transform")
+			warning ($group_name + " is not a group.\n");
+				
+		if ($recursive) 
+		{
+			$group_contents = `listRelatives -fullPath -ad -type "transform" $group_name`;
+		}
+
+		select -add $group_contents;
+	}
+	print ("// Selected " + size(`ls -sl`) + " objects.\n");
+}

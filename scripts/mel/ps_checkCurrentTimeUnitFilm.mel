@@ -1,0 +1,118 @@
+global proc ps_checkCurrentTimeUnitFilm()
+{
+	string $currUnit = `currentUnit -q -t`;
+	if($currUnit != "film") //ntsc
+	{
+		iconTextButton -e -image1 "ps_FPS_active.png" ps_FPSButton;
+	}
+    else
+    {
+        iconTextButton -e -image1 "ps_FPS_inactive.png" ps_FPSButton;
+    }
+    ps_talkToUser ("Current Time Unit = " + `ps_convertTimeUnitToFPS $currUnit` +"\n");
+
+}
+
+global proc ps_checkCurrentTimeUnitFilmQuiet()
+{
+	string $currUnit = `currentUnit -q -t`;
+	if($currUnit != "film") 
+	{
+		iconTextButton -e -image1 "ps_FPS_active.png" ps_FPSButton;
+        ps_talkToUser ("Current Time Unit = " + `ps_convertTimeUnitToFPS $currUnit` +"\n");
+	}
+    else
+    {
+        iconTextButton -e -image1 "ps_FPS_inactive.png" ps_FPSButton;
+    }
+}
+
+
+global proc ps_checkCurrentTimeUnitFilmVerbose()
+{
+    string $currUnit = `currentUnit -q -t`;
+    string $currFPS = `ps_convertTimeUnitToFPS $currUnit`;
+    string $text;
+    string $result = `confirmDialog
+                    -title ("Time Unit = " + $currFPS + "          ")
+                    -message ("Your current time unit is " + $currFPS + "            ")
+                    -button "OK" -button "Settings" -button "Set to 24 FPS"
+                    -defaultButton "OK" -cancelButton "Settings"
+                    -dismissString "OK"`;
+
+    if ($result == "Settings") 
+    {
+        ps_goToTimeUnitSettings;
+    }
+    if ($result == "Set to 24 FPS")
+    {
+        ps_setTo30FPS;
+    }
+	if($currUnit != "ntsc") 
+	{
+        iconTextButton -e -image1 "ps_FPS_active.png" ps_FPSButton;
+	}
+    else
+    {
+        iconTextButton -e -image1 "ps_FPS_inactive.png" ps_FPSButton;
+    }
+    $currUnit = `currentUnit -q -t`;
+    ps_talkToUser ("Current Time Unit = " + `ps_convertTimeUnitToFPS $currUnit` +"\n");
+    ps_checkCurrentTimeUnitFilmQuiet;
+}
+
+global proc ps_goToTimeUnitSettings()
+{
+    catchQuiet(`PreferencesWindow`);
+    catchQuiet(`preferencesWnd "Settings"`);
+}
+
+global proc ps_setTo30FPS()
+{
+    currentUnit -updateAnimation 0 -time film;
+    iconTextButton -e -image1 "ps_FPS_inactive.png" ps_FPSButton;
+    string $currUnit = `currentUnit -q -t`;
+    ps_talkToUser ("Current Time Unit = " + `ps_convertTimeUnitToFPS $currUnit` +"\n");
+}
+
+global proc string ps_convertTimeUnitToFPS(string $currUnit)
+{
+    string $FPS;
+    switch( $currUnit ) 
+    {
+		case "game" :
+			$FPS = "15 fps";
+			break;
+		case "film" :
+			$FPS = "24 fps";
+			break;
+		case "pal" :
+			$FPS = "25 fps";
+			break;
+		case "ntsc" :
+			$FPS = "30 fps";
+			break;
+		case "show" :
+			$FPS = "48 fps";
+			break;
+		case "palf" :
+			$FPS = "50 fps";
+			break;
+		case "ntscf" :
+			$FPS = "60 fps";
+			break;
+		case "millisec" :
+			$FPS = "milliseconds";
+			break;
+		case "sec" :
+			$FPS = "seconds";
+			break;
+		case "min" :
+			$FPS = "minutes";
+			break;
+		default:
+			$FPS = "NOT 30 fps";
+			break;
+    }
+    return $FPS;
+}

@@ -1,0 +1,108 @@
+//Brians new update.. BWHAAHAHAHAHAHAHA!!
+//our main guy.
+global proc BuildJoints (  )
+{
+	string $numberOfJoints ;
+	string $result = `promptDialog
+						-title "Build Joints"
+						-message "Number Of Joints:"
+						-button "X" -button "Y" -button "Z" -button "Cancel"
+						-defaultButton "X" -cancelButton "Cancel"
+						-dismissString "Cancel" ` ;
+	
+	
+	if ( $result == "X")
+	{
+		$numberOfJoints = `promptDialog -query -text`;
+		createMeSomeJointActionFromBB( $numberOfJoints , 0 );
+	}
+	else if ( $result == "Y")
+	{
+		$numberOfJoints = `promptDialog -query -text`;
+		createMeSomeJointActionFromBB( $numberOfJoints , 1 );
+	}
+	else if ( $result == "Z")
+	{
+		$numberOfJoints = `promptDialog -query -text`;
+		createMeSomeJointActionFromBB( $numberOfJoints , 2 );
+	}
+	else
+	{
+		warning "If you didnt want to do that, dont waste my time then!" ;
+	}
+}
+
+//our guy that manages what the boss man above says to do!
+global proc createMeSomeJointActionFromBB ( float $amount , int $direction )
+{
+	string $mylastSelection[] = `ls -sl` ; // i think people want their selection back.
+	
+    float $boundingArea[];
+    if ( catch( $boundingArea = `exactWorldBoundingBox` ) ) //grab our information mateys!
+    {
+        //inform user of our error, but something that they can understand.
+        error "You must select at least one object if you want to use a bounding box.... idiot." ;
+    }
+    else
+    {
+        select -cl ;// clears the bastard out so that it doesnt error.
+    }
+    
+	float $startPos[] ;
+	$startPos[0] = $boundingArea[0] + ( ($boundingArea[3] - $boundingArea[0]) / 2 ) ;
+	$startPos[1] = $boundingArea[1] + ( ($boundingArea[4] - $boundingArea[1]) / 2 ) ;
+	$startPos[2] = $boundingArea[2] + ( ($boundingArea[5] - $boundingArea[2]) / 2 ) ;
+	
+    if ( $direction == 1 )
+    {
+		createMeSomeJointAction ( $boundingArea[1] , $boundingArea[4] , $amount , $direction , $startPos  ) ;
+	}
+	else if ( $direction == 2 )
+    {
+		createMeSomeJointAction ( $boundingArea[2] , $boundingArea[5] , $amount , $direction , $startPos    ) ;
+	}
+	else 
+    {
+	    createMeSomeJointAction ( $boundingArea[0] , $boundingArea[3] , $amount , $direction , $startPos    ) ;
+	}
+	
+	select -r $mylastSelection ; //dont be mean give it back to them!
+}
+
+//this guy is the one who really does all the work... but nobody will credit him... :( 
+global proc createMeSomeJointAction ( float $start , float $stop , float $amount , int $direction , float $startPos[] )
+{
+	float $totalLength ;
+	float $step ;
+	
+    //do some precautions
+    if ( $start > $stop )
+    {
+        //$totalLength = abs ( $stop - $start ) ; // / total
+		//$step  = $totalLength / $amount * -1 ; // how far to go. in reverse
+    }
+	else
+	{
+		$totalLength = abs ( $start - $stop ) ; // / total
+		$step  = $totalLength / $amount ; // how far to go.
+	}
+    
+      
+    float $x = 0.0 ;
+	//a little hack.. its not making it exactly to the end, it needs a little more room, but not enough for an extra one.
+    for ($x = $start ; $x <= ($stop + $step/10) ; $x += $step )
+    {  
+        if ( $direction == 1 )
+        {
+    		joint -p $startPos[0] $x $startPos[2] ;
+    	}
+    	else if ( $direction == 2 )
+        {
+    		joint -p $startPos[0] $startPos[1] $x ;
+    	}
+    	else 
+        {
+    		joint -p $x $startPos[1] $startPos[2] ;
+    	}
+    }
+}

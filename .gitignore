@@ -1,0 +1,32 @@
+# ---------------------------------------------------------------
+# External programs / third-party installs (not ours, not tracked)
+# ---------------------------------------------------------------
+/Modules/
+/plugins/
+/bifrost/
+
+# ---------------------------------------------------------------
+# Large binary data (scenes, HDRIs, published assets)
+# ---------------------------------------------------------------
+/AssetManager/
+/assets/
+/sourceImages/
+/ContentBrowser/
+/scripts/scenes/
+*.mb
+*.hdr
+*.exr
+
+# ---------------------------------------------------------------
+# Generated / temp files
+# ---------------------------------------------------------------
+__pycache__/
+*.pyc
+*.log
+*.bak
+*.bak-*
+*.swatches
+.DS_Store
+Thumbs.db
+desktop.ini
+scripts/MenuItems/OpenMayaErrorLog.txt

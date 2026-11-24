@@ -1,0 +1,162 @@
+global proc convertToAE ( )
+{
+	string $selection[] = `ls -sl` ;
+
+	if ( size($selection) != 0 )
+	{
+	    string $locators[] ;
+	    string $locatorPoint[] ;
+	    string $locatorOrient[];
+	    string $cameras[] ;
+	    string $finalCams[];
+	    string $finalPoints[];
+	    string $finalOrients[];
+	    
+	    //get types
+	    for ( $i = 0; $i < size($selection) ; $i++)
+	    {
+	        string $type[] = `listRelatives -type "camera" $selection[$i]`;
+	       
+	        if ( size($type) != 0 )
+	        {
+	            $cameras[size($cameras)] = $selection[$i];
+	        }
+	        else
+	        {
+	        	//see if our object is a transform
+	        	if ( `nodeType $selection[$i]` == "transform" )
+	        	{
+        			//lets add a new locator to each, that will be deleted.
+		        	string $tmp = `createNode "locator"` ;
+		        	
+		        	//get the parent
+		        	string $tParent[] = `listRelatives -parent $tmp`;
+		        	$tParent[0]= `rename $tParent[0] ("null_"+$selection[$i])` ; // make it a valid null object.
+		        	$locators[size($locators)] = $tParent[0]; // add to our list.
+		        	
+		        	select -r $selection[$i] $tParent[0] ;
+			        doCreatePointConstraintArgList 1 { "0","0","0","0","0","0","0","1","","1" };
+			        string $tmpPoint[] = `pointConstraint -offset 0 0 0 -weight 1` ;
+			        
+			        doCreateOrientConstraintArgList 1 { "0","0","0","0","0","0","0","1","","1" };
+			        string $tmpOrient[] = `orientConstraint -offset 0 0 0 -weight 1 `;
+			        
+			        $locatorPoint[size($locatorPoint)] = $tmpPoint[0];
+			        $locatorOrient[size($locatorOrient)] = $tmpOrient[0] ;
+			        
+			        //nulls are usually HUGE! lets smallen them a bit.
+			        scale -a .1 .1 .1 $tParent[0]; 
+	             }
+	        }
+	    }
+	    
+	    for ( $i = 0; $i < size($cameras) ; $i++)
+	    {
+	        string $AEcamera[] = `camera -centerOfInterest 5 
+	        							-focalLength 35 
+	        							-lensSqueezeRatio 1 
+	        							-cameraScale 1 
+	        							-horizontalFilmAperture 1.4173 
+	        							-horizontalFilmOffset 0 
+	        							-verticalFilmAperture 0.9449 
+	        							-verticalFilmOffset 0 
+	        							-filmFit Fill 
+	        							-overscan 1 
+	        							-motionBlur 0 
+	        							-shutterAngle 144 
+	        							-nearClipPlane 0.1 
+	        							-farClipPlane 10000 
+	        							-orthographic 0 
+	        							-orthographicWidth 30 
+	        							-panZoomEnabled 0 
+	        							-horizontalPan 0 
+	        							-verticalPan 0 
+	        							-zoom 1`;
+	        
+	        string $shp[] = `listRelatives -shapes $cameras[$i]`;
+	        
+	        //Connect the camera attrbutes
+	        connectAttr -f ($shp[0]+".hfa") ($AEcamera[1]+".hfa");
+	        connectAttr -f ($shp[0]+".vfa") ($AEcamera[1]+".vfa");
+	        connectAttr -f ($shp[0]+".focalLength") ($AEcamera[1]+".focalLength");
+	        connectAttr -f ($shp[0]+".lensSqueezeRatio") ($AEcamera[1]+".lensSqueezeRatio");
+	        connectAttr -f ($shp[0]+".fs") ($AEcamera[1]+".fs");
+	        connectAttr -f ($shp[0]+".fd") ($AEcamera[1]+".fd");
+	        connectAttr -f ($shp[0]+".sa") ($AEcamera[1]+".sa");
+	        connectAttr -f ($shp[0]+".coi") ($AEcamera[1]+".coi");
+	        
+	        select -r $cameras[$i] $AEcamera[0] ;
+	        //constrain to object
+	        doCreatePointConstraintArgList 1 { "0","0","0","0","0","0","0","1","","1" };
+	        string $myPoint[] = `pointConstraint -offset 0 0 0 -weight 1` ;
+	        
+	        doCreateOrientConstraintArgList 1 { "0","0","0","0","0","0","0","1","","1" };
+	        string $myOrient[] = `orientConstraint -offset 0 0 0 -weight 1 `;
+	        
+	        //add them to our list
+	        $finalCams[size($finalCams)] = $AEcamera[0] ;
+	        $finalPoints[size($finalPoints)] = $myPoint[0] ;
+	        $finalOrients[size($finalOrients)] = $myOrient[0] ;
+	    }
+	    
+	    if ( size($finalCams) != 0 )//need a camera to export
+	    {
+		    //start doing our magic
+		    string $start = `playbackOptions -q -min` ;
+	        string $end = `playbackOptions -q -max` ;
+	        
+	        // add locators
+	        string $bakeObj[] = {} ;
+	         for ( $j = 0; $j < size($locators) ; $j++)
+	        {
+	            $bakeObj[size($bakeObj)] = $locators[$j] ;
+	        }
+	        
+	        //add cameras
+	        for ( $j = 0; $j < size($finalCams) ; $j++)
+	        {
+	            $bakeObj[size($bakeObj)] = $finalCams[$j] ;
+	        }
+	        
+	        select -r $bakeObj ;
+	        
+	        //hide so we can bake FASTER, FASTER THAN EVER!!!
+	        string $panel = `paneLayout -q -pane1 viewPanes`;
+			isolateSelect -s 1  $panel;
+			
+	        bakeResults -simulation true 
+	        			-t ($start+":"+$end) 
+	        			-sampleBy 1 
+	        			-disableImplicitControl true 
+	        			-preserveOutsideKeys true 
+	        			-sparseAnimCurveBake false 
+	        			-removeBakedAttributeFromLayer false 
+	        			-bakeOnOverrideLayer false 
+	        			-controlPoints false 
+	        			-shape true 
+	        			$bakeObj;
+	        			
+	        //Delete our constraints
+	        delete $finalPoints;
+	        delete $finalOrients ;
+	        delete $locatorPoint ;
+	        delete $locatorOrient ;
+	        
+		    string $selectedFile = `fileDialog  -m 1 -dm "*.ma"`;
+		    file -force -typ "mayaAscii" -pr -es $selectedFile ;
+		    
+		    //remove our AE Objects
+		   // delete $bakeObj;
+		    
+		    isolateSelect -s 0  $panel; //reshow all 
+		}
+		else
+		{
+			error "Please select at least 1 camera!!" ;
+		}
+	}
+	else
+	{
+	    error "Please Select Something, at least a camera." ;
+	}
+}

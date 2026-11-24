@@ -1,0 +1,347 @@
+global proc ps_proximityDistanceDriverBuildExpr(string $objs[], string $attributesToControl[])
+{
+    // 1st group: 
+    // select objects to control 
+    // requirements for these are:
+    //      they're transforms
+    //      their positions relative to a single object will drive a behavior
+    //
+    // 2nd group: 
+    // -add select objects to be controled 
+    // requirements for these are:
+    //     these can't be the same objects as the 1st group
+    //     everything must have unique names!!!
+    //     these have to be the exact same number of ojbects as the 1st group
+
+    // todo list:
+    // [X] create a GUI for this
+    // [X] allow for multiple attributes to be affected
+    // [X] each attached attribute should have its own "amplify" attr e.g. "tx_amplify" or "ry_amplify"
+    // [X] add a default offset for the driven objs (it's auto-filled with the current attr's value) 
+    //      [X] (each individual driven object could have a different default so, this will have to be accounted for)
+    // [X] hide "driver" objects
+    // [X] create menu for refreshing window
+    // [X] effect falloff "remap" "start" and "end"
+    // [X] enable an "invert falloff" attribute
+    // [X] add randomness effects for each attribute
+    // [ ] create a default state offset for each drivenAttribute
+    string $sel[] = $objs;
+    string $volSphShape = `createNode "renderSphere"`;
+    string $volSphTransform[] = `listRelatives -p $volSphShape`;
+    $volSph = `rename $volSphTransform[0] "proximityMeasure#"`;
+    string $volSphShapes[] = `listRelatives -c $volSph`;
+    $volSphShape = $volSphShapes[0];
+    string $dimShape;
+    select -cl;
+    string $dimensionsGrp = `group -em -n "dimemsionsGrp#"`;
+    int $i;
+    for($i=0; $i< ((size($sel))/2); $i++ )    
+    {  
+        $dimShape = `createNode "distanceDimShape"`;
+        hide $dimShape;
+        string $decompMatrixSP = `createNode "decomposeMatrix"`;
+        connectAttr -force ($sel[$i] + ".worldMatrix[0]") ($decompMatrixSP + ".inputMatrix");
+        connectAttr -f ($decompMatrixSP + ".outputTranslate") ($dimShape + ".startPoint");
+        string $decompMatrixEP = `createNode "decomposeMatrix"`;
+        connectAttr -force ($volSph + ".worldMatrix[0]") ($decompMatrixEP + ".inputMatrix");
+        connectAttr -f ($decompMatrixEP + ".outputTranslate") ($dimShape + ".endPoint");
+        string $dimParentObjs[] = `listRelatives -p $dimShape`;
+        //hide $sel[$i];
+        parent $dimParentObjs[0] $dimensionsGrp;
+    }
+    $i = 0;
+    for($i=0; $i<(size($attributesToControl)); $i++)
+    {
+        addAttr -ln ("offset_" + $attributesToControl[$i]) -keyable true -at double -dv 0 $volSph;
+    }
+    for($i=0; $i<(size($attributesToControl)); $i++)
+    {
+        addAttr -ln ("amplify_" + $attributesToControl[$i]) -keyable true -at double -dv 0 $volSph;
+    }
+    for($i=0; $i<(size($attributesToControl)); $i++)
+    {
+        addAttr -ln ("randomize_" + $attributesToControl[$i]) -keyable true -at double -dv 0 $volSph;
+    }
+    addAttr -ln "radius" -keyable true -at double  -min .0000001 -dv 1 $volSph;
+    addAttr -ln "centerFill"  -keyable true -at double -dv 0 $volSph;
+    addAttr -ln "falloffEdgeOffset"  -keyable true -at double -dv 0 $volSph;
+    addAttr -ln "falloffState" -at "enum" -keyable true -en "normal:invert:" $volSph;
+    addAttr -ln "invertPower"  -at double -min -1 -max 1 -dv -1 $volSph;
+    addAttr -ln "invertOffset"  -at double  -min 0 -max 1 -dv 1 $volSph;
+    setAttr ($volSph+".falloffState") 0;
+    setAttr ($volSph+".invertPower") -1;
+    setAttr ($volSph+".invertOffset") 1;
+    setDrivenKeyframe -currentDriver ($volSph +".falloffState") ($volSph+".invertPower");
+    setDrivenKeyframe -currentDriver ($volSph+".falloffState") ($volSph+".invertOffset");
+    setAttr ($volSph+".falloffState") 1;
+    setAttr ($volSph+".invertPower") 1;
+    setAttr ($volSph+".invertOffset") 0;
+    setDrivenKeyframe -currentDriver ($volSph +".falloffState") ($volSph+".invertPower");
+    setDrivenKeyframe -currentDriver ($volSph+".falloffState") ($volSph+".invertOffset");
+    setAttr ($volSph+".falloffState") 0;
+    connectAttr -f ($volSph + ".radius") ($volSphShape + ".radius");
+    setAttr -lock true -keyable false -channelBox false ($volSph+".sx");
+    setAttr -lock true -keyable false -channelBox false ($volSph+".sy");
+    setAttr -lock true -keyable false -channelBox false ($volSph+".sz");
+    setAttr -lock true -keyable false -channelBox false ($volSph+".rx");
+    setAttr -lock true -keyable false -channelBox false ($volSph+".ry");
+    setAttr -lock true -keyable false -channelBox false ($volSph+".rz");
+    select -cl;
+    string $dimensions[] = `listRelatives -c $dimensionsGrp`;
+    string $amplifyExpressionStr = "";
+    $i = 0;
+    for($i = ((size($sel))/2); $i<(size($sel)); $i++)
+    {
+
+        // build the strings for "amplify" 
+        $amplifyExpressionStr = "";
+        for($j=0; $j<(size($attributesToControl)); $j++)
+        {
+            // get the attribute to define a default value from which to offset
+            float $defaultVal = `getAttr ($sel[$i]+"."+$attributesToControl[$j])`;
+            $amplifyExpressionStr += ($sel[$i]+"."+$attributesToControl[$j]+
+                                        " = ("+$defaultVal+" + "+ $volSph+".offset_"+$attributesToControl[$j] +") + "+
+                                        "("+ rand(-1.0,1.0) +" * $falloffResult * "+ $volSph+".randomize_"+$attributesToControl[$j]+") + "+
+                                        "($falloffResult * "+ $volSph+".amplify_"+$attributesToControl[$j]+");\n");
+        }
+        expression -s ("float $start = 0 - "+ ($volSph+".centerFill") +";\n"+
+                        "float $end = ("+$volSph+".radius + "+ ($volSph+".falloffEdgeOffset") +");\n\n"+
+
+                        "float $amount = "+($dimensions[$i-((size($sel))/2)])+".distance / $end;\n\n"+
+
+                        "if($amount > 1.0) $amount = 1.0;\n"+
+                        "if($amount < 0.0) $amount = 0.0;\n\n\n"+
+
+                        "$amount = ($amount * $amount ) * (3.0 - (2.0  * $amount));\n\n"+
+
+                        "float $falloffResult = (($start + (($end - $start) * $amount))/$end ) ;\n"+                        
+
+                        "if($falloffResult > 1.0) $falloffResult = 1.0;\n"+
+                        "if($falloffResult < 0.0) $falloffResult = 0.0;\n\n\n"+
+
+                        "$falloffResult = ($falloffResult * "+  ($volSph+".invertPower")+" + "+($volSph+".invertOffset")+");\n\n"+ 
+
+
+                        $amplifyExpressionStr )  
+        -o $sel[$i] 
+        -ae 1 
+        -uc all ;
+        select -cl;
+    }
+    select -r $volSph;
+}
+
+
+//    + "+ ($volSph+".centerFill") +"
+
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//remove objects from driven textScroll list
+global proc ps_remDrivenObject()
+{
+    string $rem[] = `ls -sl`;
+
+    for ($eachR in $rem)
+    {
+        textScrollList -e -ri $eachR ps_listDriven;//removes selected from list
+        select -cl;
+    }
+
+    string $currentObjects[] = `textScrollList -q -ai ps_listDriven`;
+    select -r $currentObjects;
+    ps_addAttrs;//update attr list
+
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//remove objects from driven textScroll list
+global proc ps_remDriversObjects()
+{
+    string $rem[] = `ls -sl`;
+
+    for ($eachR in $rem)
+    {
+        textScrollList -e -ri $eachR ps_listDrivers;//removes selected from list
+        select -cl;
+    }
+
+    string $currentObjects[] = `textScrollList -q -ai ps_listDrivers`;
+    select -r $currentObjects;
+    //ps_addAttrs;//update attr list
+
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//selects objects from textScroll list
+global proc ps_selDrivenObj ()
+{
+    string $selInList[] = `textScrollList -q -si ps_listDriven`;
+    select $selInList;
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//selects objects from textScroll list
+global proc ps_selDriversObj ()
+{
+    string $selInList[] = `textScrollList -q -si ps_listDrivers`;
+    select $selInList;
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//add objects to driven textScroll list
+global proc ps_addDrivenObject()
+{
+
+    string $add[] = `ls -sl`;
+    string $oldObjects[] = `textScrollList -q -ai ps_listDriven`;
+    select -r $oldObjects $add;
+    string $newObjects[] = `ls -sl`;
+
+    textScrollList -e -ra ps_listDriven;//removes all from list
+
+        for ($eachA in $newObjects)
+        {
+        textScrollList -e -append $eachA ps_listDriven;//adds new selection back to list
+        }
+
+        ps_addAttrs;
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//add objects to driven textScroll list
+global proc ps_addDriversObjects()
+{
+
+    string $add[] = `ls -type "transform" -sl`;
+    string $oldObjects[] = `textScrollList -q -ai ps_listDrivers`;
+    select -r $oldObjects $add;
+    string $newObjects[] = `ls -type "transform" -sl`;
+
+    textScrollList -e -ra ps_listDrivers;//removes all from list
+
+        for ($eachA in $newObjects)
+        {
+        textScrollList -e -append $eachA ps_listDrivers;//adds new selection back to list
+        }
+
+        //ps_addAttrs;
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//add all attributes that can be keyed to textScroll list
+global proc ps_addAttrs()
+{
+    string $sel[] = `ls -type "transform" -sl`;
+    textScrollList -e -ra ps_listAttrs;//clear scroll field
+    string $list[] = `listAttr -k -lf`;//get keyable attrs from selected objects
+    string $shorterList[] = stringArrayRemoveDuplicates($list);//remove duplicate attrs from list
+    for ($l in $shorterList)
+    {
+        textScrollList -e -append $l ps_listAttrs;//adds new selection back to list
+    }
+    select -r $sel;//reselect original selection
+
+};
+
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
+//add only user determined attrs to be driven to textScroll list and store orginal values at same time
+global proc ps_userAttr()
+{
+    textScrollList -e -ra ps_selAttrs;
+    string $userAttr[] = `textScrollList -q -si ps_listAttrs`;//get selected attrs
+    for ($userA in $userAttr)
+    textScrollList -e -append $userA ps_selAttrs;//build final list of attrs to be driven
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//check user added objects into the textScrollList
+global proc ps_queryInputs()
+{
+    float $numDrivers = `textScrollList -q -ni ps_listDrivers`;
+    float $numDriven = `textScrollList -q -ni ps_listDriven`;
+    if( $numDrivers == $numDriven )
+    {
+        string $driversObjs[] = `textScrollList -q -ai ps_listDrivers`;
+        string $drivenObjs[] = `textScrollList -q -ai ps_listDriven`;        
+        string $objs[] = `stringArrayCatenate $driversObjs $drivenObjs`;
+        string $attrDriven[]; 
+        float $selAttr = `textScrollList -q -ni ps_selAttrs`;
+        int $emptyObj = (size ($driversObjs));
+            if ($emptyObj == 0)
+            {
+                ps_talkToUser "NO DRIVEN ITEMS ADDED!!";
+            }
+            else if ($selAttr == 0)
+            {
+                ps_talkToUser "NO ATTRIBUTES SELECTED TO DRIVE!!";
+            }
+            else
+            {
+                //{buildDriver;}
+                $attrDriven = `textScrollList -q -ai ps_selAttrs`;//get attr list"
+                //print "worked out\n";
+                ps_proximityDistanceDriverBuildExpr $objs $attrDriven;
+            }
+    }
+    else 
+    {
+        ps_talkToUser "# OF DRIVERS SHOULD BE EQUAL TO # OF DRIVEN";
+    }
+};
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//create ui
+global proc ps_proximityDistanceDriverGUI()
+{
+    cycleCheck -e off;
+    if (`window -exists proximity_gui` == true)
+	        deleteUI proximity_gui;
+
+    window
+        -title "Proximity Falloff Driver GUI"
+        -rtf true
+        -menuBar true
+        -sizeable true
+        proximity_gui;
+        menu -label "Refresh Window" -tearOff false;
+            menuItem -label "Refresh Window" -c "source ps_proximityDistanceDriver;ps_proximityDistanceDriverGUI;";
+        columnLayout -adj 1;
+                    text -align "left" -l "Add Driver Transforms Here: (Same # as Driven)";
+                    textScrollList -h 200 -w 200 -allowMultiSelection true -selectCommand ps_selDriversObj ps_listDrivers;//build list of objects to drive
+        setParent..;
+        rowColumnLayout -numberOfColumns 2 -columnWidth 1 80 -columnWidth 2 80;
+                    button -label "Add Drivers" -c ps_addDriversObjects;
+                    button -label "Remove" -c ps_remDriversObjects;
+        setParent..;
+        columnLayout -adj 1;
+                    text -align "left" -l "Add Driven Nodes Here: (Same # as Drivers)";
+                    textScrollList -h 200 -w 200 -allowMultiSelection true -selectCommand ps_selDrivenObj ps_listDriven;//build list of objects to drive
+        setParent..;
+        rowColumnLayout -numberOfColumns 2 -columnWidth 1 80 -columnWidth 2 80;
+                    button -label "Add Driven" -c ps_addDrivenObject;
+                    button -label "Remove" -c ps_remDrivenObject;
+        setParent..;
+        columnLayout -adj 1;
+                    separator -style "in" -h 15;
+                    text -align "left" -l "Select Attrs to Drive Here:";
+                    textScrollList -h 200 -w 200 -allowMultiSelection true -selectCommand ps_userAttr ps_listAttrs;//build list of all keyable attr
+                    textScrollList -vis 0 -h 200 -w 160 ps_selAttrs;//actual attr that user wants driven (hidden ui)
+
+        setParent..;
+
+        columnLayout -adj 1;
+
+                    button -label "Create" -c ps_queryInputs;//run script button
+
+        showWindow proximity_gui;
+};

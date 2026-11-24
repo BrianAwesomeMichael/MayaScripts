@@ -1,0 +1,81 @@
+global proc CreateJointsWithTransform()
+{
+    ///Create joint transforms
+    string $objects[] = `ls -sl`;
+
+    for ($i = 0; $i <size($objects); $i++)
+    {
+        //Clear selection so joints dont build on top of each other
+        select -cl;
+        string $joint = `joint -n ($objects[$i] + "_Joint#")` ;
+
+        parentConstraint -w 1 $objects[$i] $joint ;
+        scaleConstraint -w 1 $objects[$i] $joint ;
+    }
+}
+
+
+global proc CreateJointsWithZeroTransformAtBegining ( string $posOffsetX , string $posOffsetZ  )
+{
+    ///Create joint transforms
+    string $objects[] = `ls -sl`;
+
+    int $posOffsetX = -20 ;
+    int $posOffsetZ = 10;
+
+    int $rowSize = 10 ;
+    int $row = 0 ;
+
+    string $jointsToGroup[] ;
+
+    for ($i = 0; $i <size($objects); $i++)
+    {
+        if ( ($i % $rowSize) == 0 )
+        {
+            $row ++ ;
+        }
+        
+        //Clear selection so joints dont build on top of each other
+        select -cl;
+        string $joint = `joint -n ($objects[$i] + "_Joint#")` ;
+
+        string $parentConst[] = `parentConstraint -w 1 $objects[$i] $joint` ;
+        string $scaleConst[] = `scaleConstraint -w 1 $objects[$i] $joint` ;
+        
+        $jointsToGroup[size($jointsToGroup)] = $joint;
+        
+        currentTime -edit 1 -u true ;
+        
+        setKeyframe -t 1 -at translateX $objects[$i];
+        setKeyframe -t 1 -at translateY $objects[$i];
+        setKeyframe -t 1 -at translateZ $objects[$i];
+        
+        setKeyframe -t 1 -at rotateX $objects[$i];
+        setKeyframe -t 1 -at rotateY $objects[$i];
+        setKeyframe -t 1 -at rotateZ $objects[$i];
+        
+        setKeyframe -t 1 -at scaleX $objects[$i];
+        setKeyframe -t 1 -at scaleY $objects[$i];
+        setKeyframe -t 1 -at scaleZ $objects[$i];
+        
+        currentTime -edit 0 -u true ;
+        
+        move -a ( $row * $posOffsetX ) 0 ( ($i % $rowSize) * $posOffsetZ ) $objects[$i];
+        rotate -a -eu 0 0 0 $objects[$i];
+        scale -a 1 1 1 $objects[$i];
+        
+        setKeyframe -t 0 -at translateX $objects[$i];
+        setKeyframe -t 0 -at translateY $objects[$i];
+        setKeyframe -t 0 -at translateZ $objects[$i];
+        
+        setKeyframe -t 0 -at rotateX $objects[$i];
+        setKeyframe -t 0 -at rotateY $objects[$i];
+        setKeyframe -t 0 -at rotateZ $objects[$i];
+        
+        setKeyframe -t 0 -at scaleX $objects[$i];
+        setKeyframe -t 0 -at scaleY $objects[$i];
+        setKeyframe -t 0 -at scaleZ $objects[$i];
+    }
+
+    group -name "TransformedJoints" $jointsToGroup ;
+}

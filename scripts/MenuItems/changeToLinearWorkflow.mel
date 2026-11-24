@@ -1,0 +1,232 @@
+proc string[] getType ( string $type )
+{
+	string $colorConn[];
+	
+	switch ( $type )
+    {
+        case "lambert":
+        case "phong":
+        case "phongE":
+        case "blinn":
+        	$colorConn[0] = ".color" ;
+        	$colorConn[1] = ".incandescence" ;
+            break;
+            
+        case "surfaceShader":
+        	$colorConn[0] = ".outColor" ;
+        	break ;
+        
+        
+        case "mi_car_paint_phen":
+        case "mi_car_paint_phen_x":
+        case "mi_car_paint_phen_x_passes":
+        	$colorConn[0] = ".base_color" ;
+        	$colorConn[1] = ".edge_color" ;
+        	$colorConn[2] = ".lit_color" ;
+        	$colorConn[3] = ".flake_color" ;
+        	$colorConn[4] = ".dirt_color" ;
+        	break ;
+        
+        case "mia_material":
+        case "mia_material_x":
+        case "mia_material_x_passes":
+        	$colorConn[0] = ".diffuse" ;
+        	$colorConn[1] = ".additional_color" ;
+        	break ;
+        	
+        case "mib_illum_lambert":
+        case "mib_illum_phong":
+        	$colorConn[0] = ".diffuse" ;
+        	break ;
+        
+        case "misss_fast_simple_maya":
+        	$colorConn[4] = ".overall_color" ;
+        case "misss_fast_shader":
+        case "misss_fast_shader2":
+        case "misss_fast_shader_x":
+        case "misss_fast_shader2_x":
+        case "misss_fast_shader_x_passes":
+        case "misss_fast_shader2_x_passes": //misss_fast_simple_maya
+        	$colorConn[0] = ".diffuse_color" ;
+        	$colorConn[1] = ".front_sss_color" ;
+        	$colorConn[2] = ".back_sss_color" ;
+        	$colorConn[3] = ".overall_color" ;
+        	break;
+        	
+        case "misss_fast_skin_maya": //misss_fast_simple_maya
+        	$colorConn[0] = ".diffuse_color" ;
+        	$colorConn[1] = ".front_sss_color" ;
+        	$colorConn[2] = ".back_sss_color" ;
+        	$colorConn[3] = ".mid_sss_color" ;
+        	$colorConn[4] = ".primary_spec_color" ;
+        	$colorConn[5] = ".secondary_spec_color" ;
+        	$colorConn[6] = ".overall_color" ;
+        	break;
+        	
+        default:
+        	//clear ($colorConn); // dont mess with it.
+            break ;
+        
+    }
+    return $colorConn;
+}
+
+proc string grabMaterial ( string $obj )
+{
+	string $sS[], $mySG[], $shape[];
+	$sS[0] = "" ;
+	$shape =`listRelatives -children -shapes $obj`;
+	if ( size($shape)>=1)
+	{
+		$mySG = `listConnections -type "shadingEngine" $shape[0]`;
+		if ( size($mySG)>=1)
+		{
+			$sS = `listConnections ($mySG[0] + ".surfaceShader")` ;
+		}
+	}
+	return $sS[0] ;
+}
+
+
+global proc changeToLinearWorkflow ( int $tLW)
+{
+
+	switch ( $tLW )
+	{
+		case 0:	
+			break;
+			
+		case 1 :
+		default:
+			$tLW = 3 ;//we only want to use sRGB
+			break;
+	}
+	
+	string $objects[] = `ls -sl`;
+	string $files[] ;
+	string $newObjects[];
+	
+	//turn off screen composit for sun sky
+	for ( $i in $objects )
+	{
+	    if(`objExists ($i+".screen_composit")` )
+	    {
+	       setAttr ($i+".screen_composit") 0 ; 
+	   }   
+	}
+	
+	//check if selected objects are valid
+	for ($i in $objects )
+	{
+		string $type = `nodeType $i`;
+		string $types[] = getType ($type ) ;
+		
+		if ( $type =="file" || $type =="gammaCorrect")
+		{
+			$files[size($files)] = $i ;
+		}
+		else if ( !size($types) )
+		{
+			// not a material so lets try grabing the objects material.
+			$newObjects[size($newObjects)]=grabMaterial($i);
+		}
+		else
+		{
+			// add to our materials
+			$newObjects[size($newObjects)]=$i;
+		}
+		
+	}
+	
+	for ( $i in $newObjects )
+	{
+		if ( $i != "" )
+		{
+		    string $type = `nodeType $i`;
+		    string $colorConn[] = getType ($type ) ;
+		    
+		    for ( $j in $colorConn )
+		    {
+		    	if ($j != "" )
+		    	{
+			    	string $connections[] = `listConnections -s on ($i+$j)`;
+			    	if ( $connections[0] == "" && $tLW != 0 )
+			    	{
+			    		//add Gamma Correct
+			    		print ("\nadding Gamma to " + $i+$j);
+			    		float $color[] = `getAttr ($i+$j)`;
+			    		string $gamma = `shadingNode -asUtility gammaCorrect`;
+			    		connectAttr -f ($gamma+".outValue") ($i+$j) ;
+			    		setAttr ($gamma+".value") -type "double3" 
+			    						$color[0] $color[1] $color[2];
+			    		setAttr ($gamma+".gammaX") 0.45;
+						setAttr ($gamma+".gammaY") 0.45;
+						setAttr ($gamma+".gammaZ") 0.45;
+			    	}
+			    	else
+			    	{
+			    		//change to RGB space
+			    		if ( `nodeType $connections[0]`=="file")
+			    		{
+			    			if ( $tLW == 0 )
+			    			{
+			    				print ("\n Removing sRGB on "+$connections[0]);
+			    				setAttr ($connections[0] + ".colorProfile") 0;
+			    			}
+			    			else
+			    			{
+			    				print ("\n Adding sRGB on "+$connections[0]);
+			    				setAttr ($connections[0] + ".colorProfile") 3;
+			    			}
+			    			
+			    		}
+			    		else if ( `nodeType $connections[0]`=="gammaCorrect" && $tLW == 0 )
+			    		{
+			    			//remove gamma correct ;
+			    			print ("\nRemoving gamma correct on " + $connections[0]);
+			    			float $tColor[] = `getAttr ($connections[0]+".value" )` ;
+			    			delete $connections[0] ;
+			    			setAttr ($i+$j) -type "double3" 
+			    							$tColor[0] $tColor[1] $tColor[2] ; 
+			    		}
+			    	}
+		    	}
+			}
+	    }
+	}
+	
+	for ( $i in $files)
+	{
+		if ( `objExists $i` )//check to see if removed already
+		{
+			if ( `nodeType $i`=="gammaCorrect" && $tLW == 0)
+			{
+				print ("\nRemoving gamma correct on " + $i);
+				string $connections[] = `listConnections -p on ($i+".outValue")`;
+				float $tColor[] = `getAttr ($i+".value" )` ;
+				delete $i ;
+				for ( $k in $connections )
+				{
+					setAttr ($k) -type "double3" 
+									$tColor[0] $tColor[1] $tColor[2] ; 
+				}
+			}
+			else if (`nodeType $i`=="file" )
+			{
+				if ( $tLW == 0 )
+				{
+					print ("\n Removing sRGB on "+$i);
+					setAttr ($i + ".colorProfile") 0;
+				}
+				else
+				{
+					print ("\n Adding sRGB on "+$i);
+					setAttr ($i + ".colorProfile") 3;
+				}
+				
+			}
+		}
+	}
+}
+
+

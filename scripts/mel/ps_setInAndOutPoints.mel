@@ -1,0 +1,20 @@
+global proc ps_setInAndOutPointsBasedOnKeyframeSelection()
+{
+	float $selectedKeys[] = `keyframe -query -selected`;
+	float $sortedKeys[] = `sort $selectedKeys`;
+	float $firstKey = $sortedKeys[0];
+	int $size = `size($sortedKeys)`; 
+	float $lastKey = $sortedKeys[$size -1];
+	playbackOptions -min $firstKey;
+	playbackOptions -max $lastKey;
+}
+global proc ps_setInPoint()
+{
+	int $currTime = `currentTime -query`;
+	playbackOptions -min $currTime;
+}
+global proc ps_setOutPoint()
+{
+	int $currTime = `currentTime -query`;
+	playbackOptions -max $currTime;
+}

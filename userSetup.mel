@@ -1,0 +1,186 @@
+
+global proc ForceOptionVars()
+{
+	print ("Look ma! I'm updating option vars!");
+	optionVar
+	-iv "autoSaveDestination" 1
+	-sv "autoSaveFolder" "scenes/Autosaves";
+
+	optionVar
+	-iv "autoSaveInterval" 20
+	-iv "autoSaveLimitBackups" 1
+	-iv "autoSaveMaxBackups" 10;
+
+	optionVar
+	-iv "refAnimCurvesEditable" 1
+	-iv "refLockEditable" 1;
+
+	animDisplay -edit -refAnimCurvesEditable true;
+
+	optionVar
+	-iv "useSaveScenePanelConfig" 1
+	-iv "useScenePanelConfig" 1;
+
+	
+	optionVar -iv "FileDialogStyle" 1;
+	optionVar
+	-iv "canSuppressFileOpenErrorDialog" 0;
+
+	optionVar 
+	-sv "preferredRenderer" "redshift" ;
+
+	optionVar 
+	-iv "undoIsEnabled" 1
+	-iv "undoIsInfinite" 1;
+
+	undoInfo -infinity on; 
+	undoInfo -state on;
+}
+
+global proc initScriptJob ( ) 
+{
+	/// this is more advanced things i want that will allow us to run whatever when maya is done starting
+	//Run this so our scene is how we want it to be if its a new scene
+	if ( size ( `ls -transforms "Scene"`) == 0 )
+	{
+		source brianUtilities.mel ; createMeditechFileNew ;
+		//setupVrayMeditechDefaults ( );
+	}
+	
+	//sticking this in here, just so that it gets called.
+
+//set users hotkey to this button.
+
+	if (`hotkeySet -q -cu` == "Maya_Default" )
+	{
+		if ( `hotkeySet -q -exists "MeditechForcedHotkeys"` != 1 )
+		{
+			hotkeySet -source (`hotkeySet -q -cu`) "MeditechForcedHotkeys";
+		}
+		
+		hotkeySet -e -current  "MeditechForcedHotkeys";
+	}
+
+	//Sets their overridden Open File
+	if ( `runTimeCommand -q -exists "OpenAndSet"` != 1 )
+	{
+		string$OpenAndSetRunCommand = "runTimeCommand -annotation \"Opens and Sets the project\" -category \"Custom Scripts\" -hotkeyCtx \"\" -commandLanguage \"mel\" -command (\"source autoSetProject.mel; openSceneAndSetProject( );\") OpenAndSet;" ;
+		eval($OpenAndSetRunCommand);
+	}
+
+	string $OpenAndSetNameCommand = "nameCommand -ann \"OpenAndSetProjectNameCommand\" -command (\"OpenAndSet\") OpenAndSetProjectNameCommand"; 
+	eval($OpenAndSetNameCommand);
+	hotkey -keyShortcut "o" -ctl -name ("OpenAndSetProjectNameCommand");
+
+	//Override the New command
+	if ( `runTimeCommand -q -exists "newMeditechSceneCMD"` != 1 )
+	{
+		string $NewFileCommandCmd = "runTimeCommand -annotation \"Sets Meditech File New Up Correctly.\" -category \"Custom Scripts\" -hotkeyCtx \"\" -commandLanguage \"mel\" -command (\"NewScene ; source brianUtilities.mel; createMeditechFileNew;\")	newMeditechSceneCMD;" ; 
+		eval($NewFileCommandCmd);		
+	}
+
+	string $NewFileNameCommandCmd = "nameCommand -ann \"New Meditech Scene Command\" -command (\"newMeditechSceneCMD\") NewMeditechSceneCommand"; 
+	eval($NewFileNameCommandCmd);
+	hotkey -keyShortcut "n" -ctl -name ("NewMeditechSceneCommand") ;
+
+	///Over ride the keyframe command.
+	if ( `runTimeCommand -q -exists "SmartKeyFrame"` != 1 )
+	{
+		string $setSmartKeyframeRun = "runTimeCommand -annotation \"Smartly Keys the keyed frames.\" -category \"Custom Scripts\" -hotkeyCtx \"\" -commandLanguage \"mel\" -command (\"source setSmartKeyFrame.mel; setSmartKeyframe( );\") SmartKeyFrame;";
+		eval($setSmartKeyframeRun);
+		
+	}
+
+	string $setSmartKeyframe = "nameCommand -ann \"Set Smart Key Frame\" -command (\"SmartKeyFrame\") SmartKeyFrameCMD"; 
+	eval($setSmartKeyframe);
+	hotkey -keyShortcut "s" -name ("SmartKeyFrameCMD") ;
+
+	savePrefs -hotkeys;
+
+	string $melFile = `whatIs initScriptJob`;
+	string $buffer[];
+	string $checkString = "/" ;
+	int $num = `tokenize $melFile $checkString $buffer`;
+
+	if ($num == 1)
+	{
+		$checkString = "\\" ;
+		$num = `tokenize $melFile $checkString $buffer`;
+	}
+
+	stringArrayRemoveAtIndex( $num -1 , $buffer );
+	$buffer[0] = `substring $buffer[0] 25 ( size($buffer[0]) )`;
+	string $filePath ;
+	if ($checkString=="/")
+	{
+		$filePath = stringArrayToString($buffer,$checkString);
+	}
+	else
+	{
+		$filePath = stringArrayToString($buffer,($checkString+$checkString));
+	}
+	
+
+	evalDeferred( "source \"" + $filePath +"/scripts/MenuItems/makeScriptsMenu.mel\"; BuildScriptsMenu" );
+	
+	// All this just so i can tell people I am ready for awesome powers!
+	mel_process_idle_events();
+}
+
+global proc mel_process_idle_events()
+{
+    // '$list' contains all the current events/commands in the idle queue
+    string $list[] = `evalDeferred -list`;
+    // The timer is here for safety
+    // you could use a counter or the mel command 'progressWindow'
+    timer -startTimer;
+    while( (size($list) > 0) )
+    {
+        // Idle events might spawn more idle events so we need to
+        // loop until the list is empty
+        python("maya.utils.processIdleEvents()");
+        $list = `evalDeferred -list`;
+        // Stop processing idle events after 15 seconds
+        if( `timer -lap` > 15)
+            break;
+    }
+	evalDeferred("print \"I am ready to make AWESOME!!!\"");
+    timer -endTimer;
+}
+
+
+if ( !`about -batch` )
+{
+	//some people might not want some options in this environment file.
+	string $computer = `getenv "COMPUTERNAME"`; // Gets computer name.
+	
+	//For when we need to do version crap
+	string $ver = `about -version`;
+	int $verNum = `substring $ver 1 4` ;
+	
+	currentUnit -time ntsc;
+	
+	evalDeferred ( "initScriptJob" ) ;
+	evalDeferred ( "ForceOptionVars" ) ;
+	evalDeferred ("bonusToolsMenu");
+	//ForceOptionVars();
+	//kinda a cheat until i figure where this goes.
+	python("import renderSetupWidget");
+	
+	//evalDeferred ( "source brianUtilities.mel ; setupVrayDefaults ;" ) ;
+	if( startsWith( `whatIs DeadlineMayaClient`, "Mel procedure found in" ) ){ DeadlineMayaClient(); }else{ warning( "DeadlineMayaClient either has errors or has not been installed." ); }
+	
+	python("import selectionFilterToggle");
+	python("import rsCollectionContextMenu");
+}
+else
+{
+	//Renderfarm specifics
+	evalDeferred ( "ForceOptionVars" ) ;
+}
+
+
+
+
+
+	

@@ -1,0 +1,8 @@
+// deformerLocatorLegacy = deformerLocator registered under its old (pre Nov 2026) node ID so old .mb scenes load.
+// It has the same attributes, so it just reuses the deformerLocator Attribute Editor layout.
+// Remove along with the Legacy node types (see CFiles/pluginMain.cpp).
+global proc AEdeformerLocatorLegacyTemplate(string $nodeName)
+{
+	if (`exists AEdeformerLocatorTemplate`)
+		AEdeformerLocatorTemplate($nodeName);
+}

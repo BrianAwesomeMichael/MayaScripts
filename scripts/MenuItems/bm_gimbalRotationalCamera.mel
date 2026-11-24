@@ -1,0 +1,269 @@
+
+global proc createABrianCam ( string $name )
+{
+    string $cammy[] = `camera 
+							-centerOfInterest 5 
+							-focalLength 35 
+							-lensSqueezeRatio 1 
+							-cameraScale 1 
+							-horizontalFilmAperture 1.4173 
+							-horizontalFilmOffset 0 
+							-verticalFilmAperture 0.9449 
+							-verticalFilmOffset 0 
+							-filmFit Fill -overscan 1 
+							-motionBlur 0 -shutterAngle 144 
+							-nearClipPlane 0.1 -farClipPlane 10000 
+							-orthographic 0 -orthographicWidth 30 
+							-panZoomEnabled 0 -horizontalPan 0 
+							-verticalPan 0 -zoom 1`;
+
+	$cammy[0] = `rename $cammy[0] ( $name )` ; //+ "#"
+	cameraMakeNode 3 "";
+
+	string $cameraBase = $cammy[0] + "_group";
+	string $cameraName = $cammy[0] ;
+	string $cameraAim = $cammy[0]+"_aim" ;
+	string $cameraUp = $cammy[0]+"_up" ;
+	string $cameraShape[] = `listRelatives -s -path $cameraName` ;
+	
+	string $motionCurve = `curve -d 3 -p 0 0 0 -p 0 1 0 -p 0 2 0 -p 0 3 0 -p 0 4 0 -p 0 5 0 -p 0 6 0 -p 0 7 0  -k 0 -k 0 -k 0 -k 1 -k 2 -k 3 -k 4 -k 5 -k 5 -k 5 -name ( $cammy[0] + "_MotionCurve" )` ;
+	setAttr ($cameraAim + ".tz") 0 ;
+	
+	select -r $cameraName $cameraAim $cameraUp ;
+
+	string $cameraAnimation = `group -name ($cameraName+"_Animation")` ;
+	xform -os -piv 0 0 0 ;
+
+	select -r $cameraName $cameraUp ;
+	string $cameraGroup = `group -name ( $cameraName +"_CameraNodes")` ;
+	xform -os -piv 0 0 0 ;
+	
+	select -r $cameraName ;
+	string $cameraNoiseGroup = `group -name ( $cameraName +"_Noise")` ;
+	xform -os -piv 0 0 0 ;
+	
+	select -r $cameraAim ;
+	string $cameraAimGroup = `group -name ( $cameraName +"_AddedNoise")` ;
+	xform -os -piv 0 0 0 ;
+	
+	select -r $cameraBase $motionCurve ;
+	string $cameraRoot = `group -name ( $cameraName + "_CameraSystem")` ;
+	xform -os -piv 0 0 0 ;	
+	setAttr ($cameraGroup + ".tz") 5 ;
+
+	//Attach Depth of field locator
+	string $distance = `createNode distanceDimShape -n ($cameraName+"_DistanceCalc")`;
+	string $worldMatrix = `createNode "decomposeMatrix"` ;
+	string $worldMatrix2 = `createNode "decomposeMatrix"` ;
+	string $focusPoint[] = `spaceLocator -n ($cameraName+"_FocusPoint")`;
+
+	connectAttr -f ($cameraName+ ".worldMatrix[0]" ) ($worldMatrix + ".inputMatrix" ) ; 
+	connectAttr -f ($focusPoint[0]+ ".worldMatrix[0]" ) ($worldMatrix2 + ".inputMatrix" ) ; 
+	connectAttr -f ($worldMatrix + ".outputTranslate" ) ($distance + ".startPoint" ) ; 
+	connectAttr -f ($worldMatrix2 + ".outputTranslate" ) ($distance + ".endPoint" ) ; 
+	connectAttr -f ($distance + ".distance" ) ($cameraShape[0] + ".focusDistance" ) ; 
+
+	
+	string $distanceNode[] = `listRelatives -p  $distance` ;
+	parent $distanceNode[0] $cameraRoot ;
+	parent $focusPoint[0] $cameraAnimation ;
+
+	//create motion path
+	select -r $cameraBase $motionCurve ;
+	string $path = `pathAnimation -fractionMode true 
+                              -follow true 
+                              -followAxis y 
+                              -upAxis x 
+                              -worldUpType "vector" 
+                              -worldUpVector 0 1 0 
+                              -inverseUp true 
+                              -inverseFront false 
+                              -bank false  `;
+	
+	//////Set attributes
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".tx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".ty" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".tz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".v" ) ;
+	
+	setAttr -lock true ( $cameraName + ".tx" ) ;
+	setAttr -lock true ( $cameraName + ".ty" ) ;
+	setAttr -lock true ( $cameraName + ".tz" ) ;
+	setAttr -lock true ( $cameraName + ".rx" ) ;
+	setAttr -lock true ( $cameraName + ".ry" ) ;
+	setAttr -lock true ( $cameraName + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".v" ) ;
+	
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".rx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".v" ) ;
+	
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".tx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".ty" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".tz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".rx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".sz" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".v" ) ;
+	
+	setAttr -lock true ( $cameraAim + ".tx" ) ;
+	setAttr -lock true ( $cameraAim + ".ty" ) ;
+	setAttr -lock true ( $cameraAim + ".tz" ) ;
+	setAttr -lock true ( $cameraAim + ".rx" ) ;
+	setAttr -lock true ( $cameraAim + ".ry" ) ;
+	setAttr -lock true ( $cameraAim + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".v" ) ;
+
+	setAttr -lock true ( $cameraUp + ".tx" ) ;
+	setAttr -lock true ( $cameraUp + ".ty" ) ;
+	setAttr -lock true ( $cameraUp + ".tz" ) ;
+	setAttr -lock true ( $cameraUp + ".rx" ) ;
+	setAttr -lock true ( $cameraUp + ".ry" ) ;
+	setAttr -lock true ( $cameraUp + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".v" ) ;
+
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".v" ) ;
+
+	//dolly
+	addAttr -ln "Dolly"  -at double  -min 0 -dv 5  $cameraAnimation ;
+	setAttr -e -keyable true ( $cameraAnimation +".Dolly" ) ;
+	connectAttr -f ( $cameraAnimation + ".Dolly" ) ( $cameraGroup + ".tz" ) ;
+
+	//FocalLength
+	addAttr -ln "FocalLength"  -at double  -min 0 -dv 3500 ( $cameraAnimation );
+	setAttr -e -keyable true ( $cameraAnimation + ".FocalLength" ) ;
+	string $connection = `createNode multiplyDivide`;
+	setAttr ( $connection + ".input2X" ) 100;
+	setAttr ( $connection + ".operation" ) 2;
+	connectAttr -f ( $cameraAnimation + ".FocalLength" )  ( $connection + ".input1X" ) ;
+	connectAttr -f ( $connection + ".outputX" )  ( $cameraShape[0] + ".focalLength" ) ;
+
+	//DutchAngle
+	addAttr -ln "DutchAngle"  -at double -dv 0  $cameraAnimation ;
+	setAttr -e -keyable true ( $cameraAnimation +".DutchAngle" ) ;
+	connectAttr -f ( $cameraAnimation + ".DutchAngle" ) ( $cameraGroup + ".rz" ) ;
+	
+	//Motion Path pace
+	addAttr -ln "AlongCurve"  -at double -dv 0  $cameraAnimation ;
+	setAttr -e -keyable true ( $cameraAnimation +".AlongCurve" ) ;
+	$connection = `createNode multiplyDivide`;
+	setAttr ( $connection + ".input2X" ) 100;
+	setAttr ( $connection + ".operation" ) 2;
+	connectAttr -f ( $cameraAnimation + ".AlongCurve" )  ( $connection + ".input1X" ) ;
+	connectAttr -f ( $connection + ".outputX" )  ( $path + ".uValue" ) ;
+	
+	//Delete the motion path connection to rotation.
+	disconnectAttr ( $path + ".rx" ) ( $cameraBase + ".rx" ) ;
+	disconnectAttr ( $path + ".ry" ) ( $cameraBase + ".ry" ) ;
+	disconnectAttr ( $path + ".rz" ) ( $cameraBase + ".rz" ) ;
+	
+	//Camera Target Shake
+	addAttr -ln "CameraTargetShakeAmount"  -at double  -min 0 -dv 0 $cameraAnimation;
+	setAttr -e-keyable true ( $cameraAnimation +".CameraTargetShakeAmount" ) ;
+	addAttr -ln "ShakeTargetDuration"  -at double  -dv 0.1 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeTargetDuration" ) ;
+	//addAttr -ln "ShakeMultiplier"  -at double  -dv 0 $cameraAnimation ;
+	//setAttr -e-keyable true ( $cameraAnimation +".ShakeMultiplier" ) ;
+	addAttr -ln "ShakeTargetSeed"  -at double  -dv 100 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeTargetSeed" ) ;
+
+	//Setup the expression
+	//grab variables
+	string $myExpression = ( "float $mult = " + $cameraAnimation + ".CameraTargetShakeAmount ; \n" ) ;
+	$myExpression += ( "float $amp = 1 ; \n" ) ;
+	$myExpression += ( "float $freq = " + $cameraAnimation + ".ShakeTargetDuration ; \n" ) ;
+	$myExpression += ( "float $dolly = " + $cameraAnimation + ".Dolly ; \n" ) ;
+	$myExpression += ( "float $seed = " + $cameraAnimation + ".ShakeTargetSeed ; \n\n" ) ; //double return for better readability
+	//do the noise
+	//$myExpression += ( "vector $noise = <<(time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed)>>;\n" ) ;
+	//$myExpression += ( "vector $cameraShake = (dnoise($noise) * $amp * .05) * $mult; \n\n" ) ;
+	//assign to the transform
+	$myExpression += ( "translateX = sin(time*$freq+$seed)*($dolly/200)*$mult*noise(time*$freq+$seed);\n" ) ;
+	$myExpression += ( "translateY = cos(time*$freq*1.3+$seed)*($dolly/200)*$mult*noise(time*$freq*1.3+$seed);\n" ) ;
+	$myExpression += ( "translateZ = sin(time*$freq*1.1+$seed)*($dolly/200)*$mult*noise(time*$freq*1.1+$seed);\n" ) ;
+	
+	expression -s $myExpression
+			   -o $cameraAimGroup 
+			   -ae 1 
+			   -uc all ;
+
+	//Camera Shake camera
+	addAttr -ln "CameraShakeAmount"  -at double  -min 0 -dv 0 $cameraAnimation;
+	setAttr -e-keyable true ( $cameraAnimation +".CameraShakeAmount" ) ;
+	addAttr -ln "ShakeDuration"  -at double  -dv 0.1 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeDuration" ) ;
+	//addAttr -ln "ShakeMultiplier"  -at double  -dv 0 $cameraAnimation ;
+	//setAttr -e-keyable true ( $cameraAnimation +".ShakeMultiplier" ) ;
+	addAttr -ln "ShakeSeed"  -at double  -dv 100 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeSeed" ) ;
+
+	//Setup the expression
+	//grab variables
+	$myExpression = ( "float $mult = " + $cameraAnimation + ".CameraShakeAmount ; \n" ) ;
+	$myExpression += ( "float $amp = 1 ; \n" ) ;
+	$myExpression += ( "float $freq = " + $cameraAnimation + ".ShakeDuration ; \n" ) ;
+	$myExpression += ( "float $dolly = " + $cameraAnimation + ".Dolly ; \n" ) ;
+	$myExpression += ( "float $seed = " + $cameraAnimation + ".ShakeSeed ; \n\n" ) ; //double return for better readability
+	//do the noise
+	//$myExpression += ( "vector $noise = <<(time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed)>>;\n" ) ;
+	//$myExpression += ( "vector $cameraShake = (dnoise($noise) * $amp * .05) * $mult; \n\n" ) ;
+	//assign to the transform
+	$myExpression += ( "translateX = sin(time*$freq+$seed)*($dolly/200)*$mult*noise(time*$freq+$seed);\n" ) ;
+	$myExpression += ( "translateY = cos(time*$freq*1.3+$seed)*($dolly/200)*$mult*noise(time*$freq*1.3+$seed);\n" ) ;
+	$myExpression += ( "translateZ = sin(time*$freq*1.1+$seed)*($dolly/200)*$mult*noise(time*$freq*1.1+$seed);\n" ) ;
+	
+	expression -s $myExpression
+			   -o $cameraNoiseGroup 
+			   -ae 1 
+			   -uc all ;
+	//had to lock up the expression here ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".tx" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".ty" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".tz" ) ;
+	
+	source BM_CreateFullDagPath.mel; 
+	string $fullPath = `BM_CreateFullDagPath("Scene|Cameras")`;
+	
+	parent $cameraRoot $fullPath  ;
+
+	select $cameraAnimation ;
+}
+
+global proc bm_gimbalRotationalCamera ( )
+{
+	string $result = `promptDialog 
+			-title "Create a Gimbal Rotational camera"
+			-message "Enter Name Of your New Camera"
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $cameraText = `promptDialog -query -text`;
+		createABrianCam( $cameraText );
+	}
+}

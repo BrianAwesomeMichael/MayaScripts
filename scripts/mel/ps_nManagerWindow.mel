@@ -1,0 +1,381 @@
+//Rule to remember when making UI windows:
+//Try and make your UI elements/controls first and then, later, edit them based on their "control names" stored in a variable.  (check out line 1D & 1J)
+//0A//
+source AEcacheFileTemplate.mel;//without sourcing this, "AEcacheFileBrowser" won't work.
+global proc ps_nmw_savePathFromDefault(string $cacheFile, string $defaultCachePath, string $savedMgrPathTextfield , string $nmw_pathTsfrButton)
+{
+	if (`attributeExists "customCachePath" $cacheFile` == 0)
+	{
+		addAttr -ln "customCachePath"  -dt "string"  $cacheFile;
+	}
+	setAttr ($cacheFile + ".customCachePath") -type "string" $defaultCachePath;
+	textField -edit -text $defaultCachePath $savedMgrPathTextfield;
+	button -edit -label "<OK>"-c "" $nmw_pathTsfrButton;
+}
+//0B//
+global proc ps_nmw_fixPath(string $cacheFile, string $customCachePath, string $nmw_defPathTextField , string $nmw_pathTsfrButton, string $savedMgrPathTextfield)
+{
+	setAttr -type "string" ($cacheFile + ".cachePath") $customCachePath;
+	textField -edit -text $customCachePath $nmw_defPathTextField;
+	textField -edit -text $customCachePath $savedMgrPathTextfield;
+	button -edit -label "<OK>"-c "" $nmw_pathTsfrButton;
+	string $mc_fileName = `getAttr ($cacheFile + ".cacheName")`;
+	// next (2) lines test if .mc file exists.      filetest -r : returns true if file exists and is readable
+	string $tmpDir = ($customCachePath +  "/" + $mc_fileName + ".mc");
+	int $result = `filetest -r $tmpDir`;
+	//source ps_nManagerWindow;
+	//ps_nManagerWindow;
+	if ($result != 1)
+	{
+		print ("Unable to find .mc file called: " + $mc_fileName + ".mc PLEASE TRY AGAIN\n");
+	} else {
+		print("//Found .mc file called: " + $mc_fileName + "\n"); 
+	}
+}
+//0C//
+//0D//
+//0E// "ps_nmw_assignCacheFileCB" is used instead of "AEassignCacheFileCB".  We needed more control edits to happen once the folder location was chosen.  see line (1F)
+global proc int ps_nmw_assignCacheFileCB( string $fileAttribute, string $filename, string $fileType)
+{
+	// Next (5) lines: the original "AEassignCacheFileCB" code without alterations
+	setAttr $fileAttribute -type "string" $filename;
+	// Next (1) line will force an update to display the effects of the new cachefile.
+	currentTime `currentTime -q`;
+	string $currentDir = `workspace -q -dir`;
+	retainWorkingDirectory ($currentDir);
+	// next (4) lines get the "Cache Name" of the .mc file
+	string $mc_buffer[];
+	tokenize($fileAttribute, ".", $mc_buffer);
+	string $nmw_nodeName = $mc_buffer[0];
+	string $mc_fileName = `getAttr ($nmw_nodeName + ".cacheName")`;
+	// next (2) lines test if .mc file exists.      filetest -r : returns true if file exists and is readable
+	string $tmpDir = ($filename +  "/" + $mc_fileName + ".mc");
+	int $result = `filetest -r $tmpDir`;
+	source ps_nManagerWindow;
+	ps_nManagerWindow;
+	if ($result != 1)
+	{
+		print ("Unable to find .mc file called: " + $mc_fileName + ".mc PLEASE TRY AGAIN\n");
+	} else {
+		print("//Found .mc file called: " + $mc_fileName + "\n"); 
+	}
+	return true;
+}
+//0F//
+global proc ps_globalSavePathProc(string $nmw_child1RowColumnLayout)
+{
+	string $cacheFiles[] = `ls -type cacheFile`;
+	string $eachSavedMgrTextField; 
+	string $eachTsfrButton; 
+	string $eachDefaultPathTextFieldValue;
+	int $j;
+	string $nmw_allInChild1RowColumnLayout[] = `layout -query -childArray $nmw_child1RowColumnLayout`;
+	for ($i = 2; $i < `size($nmw_allInChild1RowColumnLayout)`; $i = ($i + 2))
+	{
+		
+		string $itemsInEachRow[] = `layout -query -childArray $nmw_allInChild1RowColumnLayout[$i]`;
+		string $nmw_allInSavedAndTsfrRowLayout[] = `layout -query -childArray $itemsInEachRow[2]`;
+		string $nmw_allInFieldAndFolderBtnRowLayout[] = `layout -query -childArray $itemsInEachRow[3]`;
+		string $eachSavedMgrTextField = $nmw_allInSavedAndTsfrRowLayout[0];
+		string $eachTsfrButton = $nmw_allInSavedAndTsfrRowLayout[2] ;
+		string $eachDefaultPathTextFieldValue = `getAttr ($cacheFiles[$j] + ".cachePath")`; 
+		if (`attributeExists "customCachePath" $cacheFiles[$j]` == 0)
+		{
+			addAttr -ln "customCachePath"  -dt "string"  $cacheFiles[$j];
+		} 
+		setAttr ($cacheFiles[$j] + ".customCachePath") -type "string" $eachDefaultPathTextFieldValue;
+		textField -edit -text $eachDefaultPathTextFieldValue $eachSavedMgrTextField;
+		button -edit -label "<OK>"-c "" $eachTsfrButton;
+		print("Path Saved:" + $eachDefaultPathTextFieldValue +  " --> " + $cacheFiles[$j] + "\n");
+		$j++;
+	}
+}
+//0M//
+global proc int ps_nmw_globalAssignCacheFileCB( string $fileAttribute, string $filename, string $fileType)
+{
+	string $cacheFiles[] = `ls -type cacheFile`;
+	for($cacheFile in $cacheFiles)
+	{
+		setAttr -type "string" ($cacheFile + ".cachePath") $filename;
+	}
+	// Next (5) lines: the original "AEassignCacheFileCB" code without alterations
+	setAttr $fileAttribute -type "string" $filename;
+	// Next (1) line will force an update to display the effects of the new cachefile.
+	currentTime `currentTime -q`;
+	string $currentDir = `workspace -q -dir`;
+	retainWorkingDirectory ($currentDir);
+	// next (4) lines get the "Cache Name" of the .mc file
+	string $mc_buffer[];
+	tokenize($fileAttribute, ".", $mc_buffer);
+	string $nmw_nodeName = $mc_buffer[0];
+	for ($cacheFile in $cacheFiles)
+	{
+		string $mc_fileName = `getAttr ($cacheFile + ".cacheName")`;
+		// next (2) lines test if .mc file exists.      filetest -r : returns true if file exists and is readable
+		string $tmpDir = ($filename +  "/" + $mc_fileName + ".mc");
+		int $result = `filetest -r $tmpDir`;
+		if ($result != 1)
+		{
+			print ("//Unable to find .mc file called: " + $mc_fileName + ".mc PLEASE TRY AGAIN\n");
+		}  else {
+			print("//Found .mc file called: " + $mc_fileName + ".mc\n"); 
+		}
+	}		
+	source ps_nManagerWindow;
+	ps_nManagerWindow;
+	return true;	
+}
+//0N// 
+// This proc opens the folder that the cache file is residing in...
+global proc ps_nmw_loadFolderPopupMenu(string $folderNameInTextField, string $savedMgrPathTextfieldPopupMenu)
+{
+	popupMenu -e -dai $savedMgrPathTextfieldPopupMenu;
+	setParent -m $savedMgrPathTextfieldPopupMenu;
+	//string $nmw_current_path = `dirname $folderNameInTextField`;
+		menuItem -label "Open Folder..."	-command ("openFolder(\"" + $folderNameInTextField + "\");");
+}
+//0O//
+global proc ps_nmw_loadSelectIndividualShapesPopUp(string $nmw_selectedShapes, string $nmw_selectIndividualShapesPopUp)
+{
+	popupMenu -e -dai $nmw_selectIndividualShapesPopUp;
+	setParent -m $nmw_selectIndividualShapesPopUp;
+	string $nmw_assocShapesArray[] = (stringToStringArray($nmw_selectedShapes, "   ")); 
+	string $assocShape;  
+	for ($assocShape in $nmw_assocShapesArray)
+	{
+		menuItem -label $assocShape -command ("select -r "+$assocShape);
+	}
+}
+//0P//
+//0Q//
+global proc ps_nManagerWindow()
+{
+	string $cacheFiles[] = `ls -type cacheFile`;
+	string $nmw_nuclei[] = `ls -type nucleus`;
+//1A// "nManager" window mel begins here (1A-1Z)|||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
+	if (`window -exists ps_cacheMgrWdw`)
+	{
+		deleteUI ps_cacheMgrWdw;
+		print "She do exist";
+	}
+	window -menuBar true -title "nManager" ps_cacheMgrWdw;
+	menu -label "Cache";
+	    string $nmw_globalChooseDirMenuItem = `menuItem -label "Global Choose Directory"`;
+	    string $nmw_globalSavePathMenuItem = `menuItem -label "Global Save Path"`;
+	menu -label "Refresh";
+		menuItem -label "Refresh Window" -c "source ps_nManagerWindow.mel; ps_nManagerWindow;";
+	string $nmw_FirstFormLayout = `formLayout -nd 100`;
+		//string $nmw_cacheRefreshButton = `button -label "Refresh Window" -enable 1 -height 50 -command "source ps_nManagerWindow.mel; ps_nManagerWindow;"`;
+		string $nmw_secondFormLayout = `formLayout -nd 100 `;// -nd means: number of divisions
+			string $nmw_tabs = `tabLayout -innerMarginWidth 5 -innerMarginHeight 5`;
+				string $nmw_cacheFormLayoutTab = `formLayout -nd 100 `;
+					string $nmw_cacheScrollLayout = `scrollLayout -horizontalScrollBarThickness 0 -height 500`;
+						string $nmw_child1RowColumnLayout = `columnLayout -rowSpacing 5`;
+							int $cnumb = 6;
+							int $cwid1 = 10;
+							int $cwid2 = 130;
+							int $cwid3 = 320;
+							int $cwid4 = 450;
+							int $cwid5 = 120;
+							int $cwid6 = 100;
+							string $nmw_cacheTitlesRowLayout = `rowLayout -numberOfColumns  $cnumb ("-cw"+$cnumb) $cwid1 $cwid2 $cwid3 $cwid4 $cwid5 $cwid6`;
+								text -label ""	-align "left";
+								text -label "Maya Cache File Node"		-align "left";
+								text -label "Saved Manager Path"		-align "left";
+								text -label "Maya Cache (.mc) file Path"-align "left";
+								text -label "Associated Outputs"		-align "left";
+								text -label ""	-align "left";
+							setParent ..;//for $nmw_cacheTitlesRowLayout
+//1C// for loop populates the scrollField with the controls... (1C-1M)
+							for ($cacheFile in $cacheFiles)
+							{
+								string $nmw_cacheNamesAndMeshesRowLayout = `rowLayout  -numberOfColumns $cnumb ("-cw"+$cnumb) $cwid1 $cwid2 $cwid3 $cwid4 $cwid5 $cwid6`;
+									text -label ""	-align "left";
+									text -label $cacheFile -align "left";
+									text -label ""	-align "left";
+									string $nmw_thisLabel = `getAttr($cacheFile+".cacheName")`;
+									text -label $nmw_thisLabel	-align "left";
+									string $nmw_cacheMeshesText = `text -label "" -align "left"`;
+									text -label ""	-align "left";
+								setParent..;
+								string $selectFileNode = ("select -r " + $cacheFile);
+								string $defaultCachePath = `getAttr ($cacheFile + ".cachePath")`;
+								string $customCachePath;
+								string $nmw_cacheRowLayout = `rowLayout  -numberOfColumns $cnumb ("-cw"+$cnumb) $cwid1 $cwid2 $cwid3 $cwid4 $cwid5 $cwid6`;
+									text -label ""	-align "left";
+									button -label "SELECT:" -command $selectFileNode;
+									string $nmw_SavedAndTsfrRowLayout = `rowLayout -numberOfColumns 3 -cw3 250 5 50`;
+/*1D*/									string $savedMgrPathTextfield = `textField -width 250 -text "Found .mc file. PRESS \"<--Save\""`;	
+											string $savedMgrPathTextfieldPopupMenu =  `popupMenu`;
+										text -label ""		-align "left";
+/*1E*/									string $nmw_pathTsfrButton =  `button -label " <-Save" -align "right" `;								
+									setParent ..; //for: $nmw_SavedAndTsfrRowLayout
+									string $nmw_fieldAndFolderBtnRowLayout = `rowLayout -numberOfColumns 2 -cw2 400 32`;
+										string $nmw_defPathTextField =  `textField -width 400 -text $defaultCachePath`;
+										connectControl $nmw_defPathTextField ($cacheFile + ".cachePath");
+//1F// next (1) line "ps_nmw_assignCacheFileCB" is used instead of "AEassignCacheFileCB".  We needed more control edits to happen once the folder location was chosen.  see line (0E) 
+										string $folderButtonCommand = ("AEcacheFileBrowser \"ps_nmw_assignCacheFileCB " + $cacheFile + ".cachePath\"" + $cacheFile);
+										string $nmw_browseIconTextButton =  `iconTextButton -height 26 -image1 "navButtonBrowse.xpm" -command $folderButtonCommand`;
+									setParent ..; // for: $nmw_fieldAndFolderBtnRowLayout
+//1G// Next (3) lines assign individual names to the "select Mesh" buttons.  Starting with cachefileNode names, we search downstream conns "destination" .inRange & .ouputMesh		
+									string $assocMeshes[] = `listConnections -shapes 1 -destination 1 -source 0 ($cacheFile + ".inRange")`;
+									button -label "SELECT:" -command ("select -r " +  $assocMeshes[0]);
+									int $nmw_cacheStart = `getAttr($cacheFile+".sourceStart")`;
+									int $nmw_cacheEnd = `getAttr($cacheFile+".sourceEnd")`;
+									//string $nmw_frameRangeSet = ("setMinPlayback "+$nmw_cacheStart+"; setMaxPlayback "+$nmw_cacheEnd);
+									button -label ("Frame Range: ("+$nmw_cacheStart+"-"+$nmw_cacheEnd+")") -align "left" -command ("playbackOptions -min "+$nmw_cacheStart+"; playbackOptions -max "+$nmw_cacheEnd);
+								setParent ..;// for: $nmw_cacheRowLayout
+//1H// reassigning UI control values and labels (1H-1M)								
+//1I//next (6) line: edit for line (1E).  This gives the button "$nmw_pathTsfrButton" a command that passes 4 variables (including itself) into proc located here: (lines 0A-0B) 
+								text -edit -label ("\"" + $assocMeshes[0] + "\"") $nmw_cacheMeshesText;
+								button -edit -command ("ps_nmw_savePathFromDefault " + $cacheFile + " \"" 
+																		+ $defaultCachePath + "\" " 
+																		+ $savedMgrPathTextfield 
+																		+ " " + $nmw_pathTsfrButton) 
+								/*the button's name --> */ $nmw_pathTsfrButton ;
+								string $mc_fileName = `getAttr ($cacheFile + ".cacheName")`;// next (3) lines test if .mc file exists.
+								string $defaultTmpDir = ($defaultCachePath +  "/" + $mc_fileName + ".mc");//check against the default dir
+								int $defaultResult = `filetest -r $defaultTmpDir`;
+
+								if (`attributeExists "customCachePath" $cacheFile`)
+								{	
+
+									string $customCachePath = `getAttr ($cacheFile + ".customCachePath")`;
+									popupMenu -edit -pmc ("ps_nmw_loadFolderPopupMenu(\"" 
+																		+ $customCachePath 
+																		+ "\", \"" 
+																		+ $savedMgrPathTextfieldPopupMenu 
+																		+ "\")") 
+													$savedMgrPathTextfieldPopupMenu;
+									string $tmpDir = ($customCachePath +  "/" + $mc_fileName + ".mc");//check against the saved manager dir
+									int $result = `filetest -r $tmpDir`;
+									textField -edit -text $customCachePath /*the textField's name --> */$savedMgrPathTextfield;
+									if (($defaultCachePath == $customCachePath) && ($defaultResult == 1) && ($result == 1))
+									{
+										button -edit -label "<OK>"-command "" $nmw_pathTsfrButton;
+									}
+									if(($defaultCachePath == $customCachePath) && ($defaultResult == 0) && ($result == 0))
+									{
+										button -edit -label ""-command "" $nmw_pathTsfrButton;
+										textField -edit -text "Can't Find .mc File. CLICK FOLDER BUTTON---->" /*the textField's name --> */$savedMgrPathTextfield;
+									}
+									if (($defaultCachePath != $customCachePath) && ($result == 1) && ($defaultResult == 0))
+									{
+										button -edit -label "Fix->"-command ("ps_nmw_fixPath " 
+															+ $cacheFile 
+															+ " \"" 
+															+ $customCachePath 
+															+ "\" " 
+															+ $nmw_defPathTextField 
+															+ " " 
+															+ $nmw_pathTsfrButton 
+															+ " " 
+															+ $savedMgrPathTextfield) 
+												$nmw_pathTsfrButton;
+										textField -edit -text "CLICK \"Fix->\" TO RECONNECT" /*the textField's name --> */$savedMgrPathTextfield;
+									}
+								} else {
+									if($defaultResult == 0)
+									{
+										button -edit -label ""-command "" $nmw_pathTsfrButton;
+										textField -edit -text "Can't Find .mc File. CLICK FOLDER BUTTON---->" /*the textField's name --> */$savedMgrPathTextfield;
+									}
+								}	
+							}	
+							//next (2) line: edit menu item and run proc at (0M-0N)
+							string $nmw_globalChooseDirCommand = ("AEcacheFileBrowser \"ps_nmw_globalAssignCacheFileCB " + $cacheFiles[0] + ".cachePath\"" + $cacheFiles[0]);
+							menuItem -edit -command $nmw_globalChooseDirCommand $nmw_globalChooseDirMenuItem;
+							//next (1) line: edit menu item and run proc at (0F-0M)
+							menuItem -edit -command ("ps_globalSavePathProc(" + "\"" + $nmw_child1RowColumnLayout + "\"" + ")") $nmw_globalSavePathMenuItem;
+//1M// for loop populates the scrollField with the controls... (1C-1M)
+							setParent ..; // for: $nmw_cacheTitlesRowLayout
+						setParent ..; // for:  $nmw_child1RowColumnLayout
+					setParent ..; // for: $nmw_cacheScrollLayout
+					//string $nmw_child2 = `rowColumnLayout -numberOfColumns 1`;
+						string $nmw_child2 = `scrollLayout -horizontalScrollBarThickness 0 -height 500`;
+							string $nmw_child2RowColumnLayout = `columnLayout -rowSpacing 5`;
+									int $nmwColNum = 4;
+									int $nmwCsize1 = 10;
+									int $nmwCsize2 = 80;
+									int $nmwCsize3 = 300;
+									int $nmwCsize4 = 300;
+								string $nmw_nucleusTitlesRowLayout = `rowLayout -numberOfColumns $nmwColNum -cw4 $nmwCsize1 $nmwCsize2 $nmwCsize3 $nmwCsize4`;
+									text -label ""	-align "left";
+									text -label "Maya Nucleus" -align "left";
+									text -label ""	-align "left";
+									text -label "Associated Outputs" -align "left";
+								setParent ..;//for $nmw_nucleusTitlesRowLayout
+									for ($nmw_nucleus in $nmw_nuclei)
+									{
+										string $nmw_nucleusNamesAndMeshesRowLayout = `rowLayout  -numberOfColumns $nmwColNum -cw4 $nmwCsize1 $nmwCsize2 $nmwCsize3 $nmwCsize4`;
+
+											text -label ""	-align "left";
+											text -label "" -align "left";
+											text -label ("\"" + $nmw_nucleus + "\"") -align "left";
+											text -label "Select Shapes:";
+												string $nmw_selectIndividualShapesPopUp =  `popupMenu`;
+										setParent..;// for: $nmw_nucleusNamesAndMeshesRowLayout 
+										string $nmw_nucleusTitlesRowLayout = `rowLayout -numberOfColumns $nmwColNum -cw4 $nmwCsize1 $nmwCsize2 $nmwCsize3 $nmwCsize4`;	
+											text -label ""	-align "left";
+											string $nmw_nucCheckBox = `checkBox -label "Enable" -align "left"`;
+											connectControl $nmw_nucCheckBox ($nmw_nucleus + ".enable");
+											string $selectNucleusNode = ("select -r " + $nmw_nucleus);
+											button -label "SELECT:" -command $selectNucleusNode;
+											int $nmw_nucleusOutputObjects[] =  `getAttr -mi ($nmw_nucleus + ".outputObjects")`;
+											string $assocShapes[];
+											string $nucleusRows = `rowLayout`;
+												string $nmw_selectAllShapesButton = `button -align "left"`;
+												if (`size($nmw_nucleusOutputObjects)` != 0)
+												{
+													string $assocShapes[] = `listConnections -shapes 1 -destination 1 -source 0 ($nmw_nucleus + ".outputObjects" )`;
+													string $nmw_selectedShapes = (stringArrayToString($assocShapes, "   ")); 
+													string  $selectAssocNucShapes = ("select -r "+$nmw_selectedShapes+";print(\""+"//////Selected:"+$nmw_selectedShapes+"////////\")");
+													button -edit -label "SELECT All SHAPES:" -align "left" -command $selectAssocNucShapes $nmw_selectAllShapesButton;
+													if(`size($nmw_selectedShapes)` == 0)
+													{
+														button -edit -label "no connections" -command "print(\"//////no connections////////\")" $nmw_selectAllShapesButton;	
+													}
+													popupMenu -edit -pmc ("ps_nmw_loadSelectIndividualShapesPopUp(\"" 
+																							+ $nmw_selectedShapes
+																							+ "\", \"" 
+																							+ $nmw_selectIndividualShapesPopUp 
+																							+ "\")") 
+																		$nmw_selectIndividualShapesPopUp;
+												} else {
+													button -edit -label "no connections" -command "print(\"//////no connections////////\")" $nmw_selectAllShapesButton;
+												}
+											setParent..;// for: $nucleusRows
+									setParent ..; // for: $nmw_nucleusTitlesRowLayout
+									}
+						setParent ..; // for: $nmw_child2RowColumnLayout
+					setParent ..; // for: $nmw_child2
+				setParent ..; //for: $nmw_cacheFormLayoutTab
+			setParent ..; // for: $nmw_tabs			
+		setParent ..; // for: $nmw_secondFormLayout
+	setParent ..;	// for: $nmw_FirstFormLayout
+	formLayout -edit	/*-attachForm $nmw_cacheRefreshButton "bottom"	0
+					-attachForm $nmw_cacheRefreshButton "right"	0 	 
+					-attachForm $nmw_cacheRefreshButton "left"	0 */
+					-attachForm $nmw_secondFormLayout	"top"	15
+					-attachForm $nmw_secondFormLayout	"right"	0 
+					-attachForm $nmw_secondFormLayout	"left"	0 
+					-attachForm $nmw_secondFormLayout	"bottom"	0 
+			$nmw_FirstFormLayout;
+	formLayout -edit	-attachForm $nmw_tabs "top" 0 
+					-attachForm $nmw_tabs "left" 0 
+					-attachForm $nmw_tabs "bottom" 50 
+					-attachForm $nmw_tabs "right" 0 
+			$nmw_secondFormLayout;
+	tabLayout -edit	-tabLabel	$nmw_cacheFormLayoutTab "Cache" 
+					-tabLabel $nmw_child2		"Nucleus" 
+			$nmw_tabs;
+	formLayout -edit	-attachForm $nmw_cacheScrollLayout "top" 0 
+					-attachForm $nmw_cacheScrollLayout "left" 0 
+					-attachForm $nmw_cacheScrollLayout "bottom" 0 
+					-attachForm $nmw_cacheScrollLayout "right" 0 
+			$nmw_cacheFormLayoutTab;
+	showWindow ps_cacheMgrWdw;	
+	window -edit -widthHeight 1250 560 ps_cacheMgrWdw;
+}
+
+//1Z// "nManager" window mel ends here (1A-1Z)|||||||||||||||||||||||||||||||||||||||||||||||||||||||||||

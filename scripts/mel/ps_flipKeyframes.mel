@@ -1,0 +1,34 @@
+global proc ps_flipKeyframes()
+{	//mel for reversing animation
+	snapKey -timeMultiple 1 ; 
+	int $origTime = `currentTime -q`;
+	source ps_snapTimelineMarkerToSelectedKeyframe; 
+	ps_snapTimelineMarkerToSelectedKeyframe;
+	int $tVal = `currentTime -q`;
+	scaleKey -iub false 
+	-timeScale -1 
+	-timePivot $tVal 
+	-floatScale -1 
+	-floatPivot $tVal;
+	source ps_snapSelectedKeyframesToTimelineMarker; 
+	ps_snapSelectedKeyframesToTimelineMarker; 
+	currentTime $origTime;
+}
+
+
+//old version of code
+/*	float $frames[] = 	`keyframe -q -tc`;
+	int $num_frames = 	`size $frames`;
+	float $start = 		$frames[0];
+	float $end= 		$frames[0];
+	for($i=1;$i<$num_frames;$i++)
+	{
+		if($start > $frames[$i]) 	$start = $frames[$i];
+		if($end < $frames[$i]) 		$end = $frames[$i];
+	}
+	scaleKey -newStartTime $end -newEndTime $start;
+*/
+
+
+
+

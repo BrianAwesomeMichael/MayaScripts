@@ -1,0 +1,21 @@
+global proc ps_nudgeKeyframes(int $directionNum)
+{
+	float $selectedKeys[] = `keyframe -query -selected`;//get the selected keys' values into an array
+	float $sortedKeys[] = `sort $selectedKeys`;//sort them by time
+	float $firstKey = $sortedKeys[0];//the first keyframe gets loaded into a float variable
+	int $currentFrameTime = ($firstKey + $directionNum);//that value is then slightly altered (for sliding frames back and forth)
+	float $offset = $currentFrameTime - $firstKey;//$offset will then nudge the keyframes back or fourth 
+	string $selCurves[] = `keyframe -query -name -sl`;//get the selected keys's names into an array
+	float $keyTimes[];//define an array for later filling up
+	for( $curve in $selCurves ) //process every curve in $selCurves
+	{
+		clear $keyTimes;//"clear" Frees the memory being used by an array after it is no longer needed.
+		//After an array is cleared, its size will be zero. 
+		$keyTimes = `keyframe -sl -q -tc $curve`;//query the selected times of the keyframes
+		for($time in $keyTimes )
+		{
+			keyframe -e -iub true -r -o over -tc $offset -t $time $curve;//reassign time values for all (slide them back or forth)
+		}
+	}
+	snapKey -timeMultiple 1 ; //nudging the keys tends to make them slide off their original frames.  this will put them right again.
+}

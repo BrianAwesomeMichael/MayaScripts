@@ -1,0 +1,40 @@
+/*this was designed for Maya 2012
+*/
+// ps_ stands for Patrick Schwalbe, me.
+// email:  apatrickschwalbe@gmail.com
+// SPM stands for Set.Project.Menu.    // SPMMMB stands for Set.Project.Menu.Main.Menu.Bar.
+// The purpose of this Menu is to allow access to all current working projects, and the scenes within them.  
+// The user can open any scene in any defined project folder.  
+// This melScript has only been tested on PC's.
+// features:
+//	[X] defining where the projects are
+//	[X] removing/adding projects
+//	[X] defined-directories are checked evertime the Menu is run
+//	[X] ability to open project folders in windows explorer
+//	[X] ".ma", ".mb", and ".obj" compatable
+//	[X] can add more folders to a project other than just "scenes" folder (project-associcated folder)
+//	[X] the <file -f -o> does not auto-force open.  It makes it so there are checkpoints before opening so as to ensure no loss of work in scene files.
+//	[X] functionality that "auto" setProject's the currently opened scene file.(a Matt Thelin request)
+//	[X] when you cancel out of opening a file, you don't set the project to the attempted new project  
+//	[x] import functionality
+//	[X] functionality to remove specific associcated-folders
+//	[X] functionality to rename specific associcated-folders	
+//	[X] functionality for rearanging projects' order
+//	[X] functionality for rearanging associated folders' order
+//	[X] when there are too many items to view properly, it will add another sub menu (i.e. every 40 items get their own submenu)
+//		[X] by the time 2012 came around, this was auto implemented 
+//	[ ] keeps all sessions of maya pointing to the same information (userPrefs.mel) instead of each session referencing to their individual cached-session information
+//	[X] functionality for ensuring maya-friendly naming using removeInvalid.mel file for use when people enter in names for <titles>
+//	[X] functionality for redirecting projects
+//	[X] functionality for redirecting associated folders
+
+
+	global string $gMainWindow;
+	string $window = $gMainWindow;
+	if ( `window -q -menuBar $window` )
+	{
+		setParent $window;
+		if (`menu -ex ps_SPMMMB_header`) deleteUI ps_SPMMMB_header;
+		menu -label "Projects Manager" -postMenuCommand ("source ps_menuSetProjectMainMenuBar") -allowOptionBoxes true -mn "c" -tearOff true ps_SPMMMB_header;
+		setParent -menu ..;
+	}

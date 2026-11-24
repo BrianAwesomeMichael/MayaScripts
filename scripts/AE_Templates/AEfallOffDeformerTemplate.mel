@@ -1,0 +1,191 @@
+// AEfallOffDeformerTemplate.mel
+
+// ---------------------------------------------------------------- helpers
+
+// The deformerLocator shape driving this deformer (connected to inputShape), or "".
+global proc string AEfallOffDeformer_findLocator(string $node)
+{
+	string $src[] = `listConnections -s 1 -d 0 -sh 1 ($node + ".inputShape")`;
+	if (size($src) && `objExists ($src[0] + ".falloffMesh")`)
+		return $src[0];
+	return "";
+}
+
+// Name of the geometry feeding the falloff (follows locator.falloffMesh if routed through it).
+global proc string AEfallOffDeformer_describeSource(string $node)
+{
+	string $plug = $node + ".inputMeshFalloff";
+	for ($i = 0; $i < 4; $i++)
+	{
+		string $src[] = `listConnections -s 1 -d 0 -p 1 -sh 1 $plug`;
+		if (!size($src)) return "(none)";
+		$plug = $src[0];
+		string $n = plugNode($plug);
+		if (!`objectType -isAType deformerLocator $n`) return $n;   // isAType also matches deformerLocatorLegacy
+		$plug = $n + ".falloffMesh";
+	}
+	return "(none)";
+}
+
+global proc AEfallOffDeformer_setSource(string $attr)
+{
+	string $node = plugNode($attr);
+	string $sel[] = `ls -sl -l`;
+	if (!size($sel))
+	{
+		warning "Select a mesh, curve, NURBS surface or lattice to use as the falloff source.";
+		return;
+	}
+
+	string $shape = $sel[0];
+	if (`nodeType $shape` == "transform")
+	{
+		string $shapes[] = `listRelatives -s -ni -f $shape`;
+		if (!size($shapes))
+		{
+			warning ("No shape found under " + $shape);
+			return;
+		}
+		$shape = $shapes[0];
+	}
+
+	string $type = `nodeType $shape`;
+	string $out = "";
+	int $isMesh = 0;
+	if ($type == "mesh")                                   { $out = $shape + ".worldMesh[0]"; $isMesh = 1; }
+	else if ($type == "nurbsCurve" || $type == "nurbsSurface") $out = $shape + ".worldSpace[0]";
+	else if ($type == "lattice")                           $out = $shape + ".worldLattice";
+	else
+	{
+		warning ("Unsupported falloff source type: " + $type);
+		return;
+	}
+
+	string $loc = AEfallOffDeformer_findLocator($node);
+	if ($loc != "")
+	{
+		// Route through the locator so it can display the falloff.
+		connectAttr -f $out ($loc + ".falloffMesh");
+		if (!`isConnected ($loc + ".falloffMesh") ($node + ".inputMeshFalloff")`)
+			connectAttr -f ($loc + ".falloffMesh") ($node + ".inputMeshFalloff");
+		if (!`isConnected ($loc + ".meshSpace") ($node + ".inputMeshFallOffSpace")`)
+			connectAttr -f ($loc + ".meshSpace") ($node + ".inputMeshFallOffSpace");
+		setAttr ($loc + ".meshSpace") 1;
+		if (`getAttr ($loc + ".typeDisplay")` < 2)
+			setAttr ($loc + ".typeDisplay") ($isMesh ? 3 : 2);
+	}
+	else
+	{
+		connectAttr -f $out ($node + ".inputMeshFalloff");
+		if (`getAttr -settable ($node + ".inputMeshFallOffSpace")`)
+			setAttr ($node + ".inputMeshFallOffSpace") 1;
+		if (`getAttr -settable ($node + ".inputShape")` && `getAttr ($node + ".inputShape")` < 2)
+			setAttr ($node + ".inputShape") ($isMesh ? 3 : 2);
+	}
+
+	AEfallOffDeformer_sourceReplace $attr;
+}
+
+global proc AEfallOffDeformer_clearSource(string $attr)
+{
+	string $node = plugNode($attr);
+	string $loc = AEfallOffDeformer_findLocator($node);
+	string $target = ($loc != "") ? ($loc + ".falloffMesh") : ($node + ".inputMeshFalloff");
+	string $src[] = `listConnections -s 1 -d 0 -p 1 $target`;
+	if (size($src))
+		disconnectAttr $src[0] $target;
+	AEfallOffDeformer_sourceReplace $attr;
+}
+
+global proc AEfallOffDeformer_selectLocator(string $attr)
+{
+	string $loc = AEfallOffDeformer_findLocator(plugNode($attr));
+	if ($loc == "")
+	{
+		warning "No deformerLocator is connected to this deformer.";
+		return;
+	}
+	string $parents[] = `listRelatives -p -f $loc`;
+	select -r (size($parents) ? $parents[0] : $loc);
+}
+
+// ---------------------------------------------------------------- custom control
+
+global proc AEfallOffDeformer_sourceNew(string $attr)
+{
+	setUITemplate -pst attributeEditorTemplate;
+	columnLayout -adj 1 AEfallOffSourceColumn;
+		rowLayout -nc 2 -cw2 145 200 -adj 2;
+			text -l "Falloff Source";
+			textField -ed 0 AEfallOffSourceField;
+		setParent ..;
+		rowLayout -nc 4 -cw4 145 190 70 100;
+			text -l "";
+			button -l "Use Selected As Falloff Source" AEfallOffSourceSetButton;
+			button -l "Clear" AEfallOffSourceClearButton;
+			button -l "Select Locator" AEfallOffSourceLocButton;
+		setParent ..;
+	setParent ..;
+	setUITemplate -ppt;
+
+	AEfallOffDeformer_sourceReplace $attr;
+}
+
+global proc AEfallOffDeformer_sourceReplace(string $attr)
+{
+	string $node = plugNode($attr);
+	textField -e -tx (AEfallOffDeformer_describeSource($node)) AEfallOffSourceField;
+	button -e -c ("AEfallOffDeformer_setSource \"" + $attr + "\"") AEfallOffSourceSetButton;
+	button -e -c ("AEfallOffDeformer_clearSource \"" + $attr + "\"") AEfallOffSourceClearButton;
+	button -e -c ("AEfallOffDeformer_selectLocator \"" + $attr + "\"") AEfallOffSourceLocButton;
+}
+
+// ---------------------------------------------------------------- template
+
+global proc AEfallOffDeformerTemplate( string $nodeName )
+{
+	editorTemplate -beginScrollLayout;
+
+	editorTemplate -beginLayout "Falloff" -collapse 0;
+		editorTemplate -addControl "envelope";
+		editorTemplate -addControl "inputShape";
+		editorTemplate -addControl "innerRadius";
+		editorTemplate -addControl "outterRadius";
+		editorTemplate -addControl "shapeHeight";
+		AEaddRampControl( $nodeName + ".fallOffRamp" );
+	editorTemplate -endLayout;
+
+	editorTemplate -beginLayout "Mesh / Point Falloff" -collapse 0;
+		editorTemplate -callCustom "AEfallOffDeformer_sourceNew" "AEfallOffDeformer_sourceReplace" "inputMeshFalloff";
+		editorTemplate -addControl "inputMeshFallOffSpace";
+		editorTemplate -addControl "solidMeshFalloff";
+	editorTemplate -endLayout;
+
+	editorTemplate -beginLayout "Target" -collapse 0;
+		editorTemplate -addControl "InputTypeEnum";
+		editorTemplate -addControl "inputTweakSpace";
+		editorTemplate -addControl "geometryTweakSpace";
+	editorTemplate -endLayout;
+
+	editorTemplate -beginLayout "Vertex Colors" -collapse 1;
+		editorTemplate -addControl "enableColors";
+		editorTemplate -addControl "colorMode";
+		AEaddRampControl( $nodeName + ".VertexColorRamp" );
+	editorTemplate -endLayout;
+
+	editorTemplate -beginLayout "Performance" -collapse 1;
+		editorTemplate -addControl "enableMultiThread";
+		editorTemplate -addControl "threadsToUse";
+	editorTemplate -endLayout;
+
+	editorTemplate -suppress "inputTweak";
+	editorTemplate -suppress "inputObjects";
+	editorTemplate -suppress "inputMeshFalloff";
+	editorTemplate -suppress "WorldFalloffPosition";
+	editorTemplate -suppress "customWorldMatrix";
+	editorTemplate -suppress "fallOffRamp";
+	editorTemplate -suppress "VertexColorRamp";
+
+	editorTemplate -addExtraControls;
+	editorTemplate -endScrollLayout;
+}

@@ -1,0 +1,526 @@
+proc headsUpFeedback(string $messageToUser)
+{
+    int $inViewMessExists = `optionVar -exists "inViewMessageEnable"`;
+    int $inViewMessState;
+    if($inViewMessExists)
+    {
+        $inViewMessState = `optionVar -q "inViewMessageEnable"`;
+        catchQuiet(`optionVar -iv inViewMessageEnable true`);
+    }
+    print ( $messageToUser );
+    catchQuiet(`inViewMessage -smg ( $messageToUser ) -pos "topCenter" -bkc 0x00000000 -fade`);
+    headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( $messageToUser );
+
+    if($inViewMessExists)
+    {
+        catchQuiet(`optionVar -iv inViewMessageEnable $inViewMessState`);
+    }
+}
+
+global proc createSimpleCurve( )
+{
+    scriptEditorInfo -e -sw true;
+    string $myCurve = `curve -d 3 -p -10 0 0 -p -5 0 0 -p 5 0 0 -p 10 0 0 -k 0 -k 0 -k 0 -k 1 -k 1 -k 1`;
+    rebuildCurve -ch 1 -rpo 1 -rt 0 -end 1 -kr 0 -kcp 0 -kep 1 -kt 0 -s 25 -d 3 -tol 1 $myCurve ;
+    scriptEditorInfo -e -sw false;
+    select $myCurve;
+}
+
+global proc CreateWireRig ( )
+{
+	string $result = `promptDialog 
+			-title "Create a Wire Rig"
+			-message "Enter Name Of your New Wire Rig"
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $WireName = `promptDialog -query -text`;
+		
+		BuildWireRig( $WireName );
+	}
+}
+
+global proc BuildWireRig( string $RigName )
+{
+    float $numJoint = 400 ;
+    
+    //Grab our selection
+    string $mySelection[] = `ls -sl`;
+    select -cl ;
+    
+    if (size($mySelection)==0)
+    {
+        headsUpFeedback("Please select at least one object.");
+        return;
+    }
+   
+    //Get Bounding Box Info
+    float $boundingArea[];
+    if (catch( $boundingArea = `exactWorldBoundingBox $mySelection`))
+    {
+         headsUpFeedback("Please select a transform DAG object.");      
+         return; 
+    }
+    
+    //See which side is the longest
+    float $boundingStart = $boundingArea[0] ;
+    int $direction = 0;
+    
+    float $sizeX = $boundingArea[3] - $boundingArea[0]; //(`abs $boundingArea[0]`) + (`abs $boundingArea[3]`) ;
+    float $sizeY = $boundingArea[4] - $boundingArea[1] ;//(`abs $boundingArea[1]`) + (`abs $boundingArea[4]`) ;
+    float $sizeZ = $boundingArea[5] - $boundingArea[2] ;//(`abs $boundingArea[2]`) + (`abs $boundingArea[5]`) ;
+    float $width = $sizeX;
+    
+    float $centerX = $boundingArea[3] -(($boundingArea[3] - $boundingArea[0])/2) ;
+    float $centerY = $boundingArea[4] -(($boundingArea[4] - $boundingArea[1])/2) ;
+    float $centerZ = $boundingArea[5] -(($boundingArea[5] - $boundingArea[2])/2) ;
+    
+    //See whos the biggest Player.
+    if ($sizeY > $sizeX)
+    {
+        $boundingStart = $boundingArea[1] ;
+        $direction = 1;
+        $width = $sizeY;
+    }
+    if ($sizeZ > $sizeX && $sizeZ > $sizeY )
+    {
+        $boundingStart = $boundingArea[2] ;
+        $direction = 2;
+        $width = $sizeZ;
+    }
+    
+    if ($sizeX == 0 && $direction == 0 || $sizeY == 0 && $direction == 1 || $sizeZ == 0 && $direction == 2 )
+    {
+        headsUpFeedback("Make sure your bounding object is greater than 0 in width.");      
+         return; 
+    }
+    
+    //get our width, and start pos
+    float $moveDist = $width / $numJoint;
+    float $curPos = $boundingStart;
+    
+    string $startJoint, $endJoint;
+    for ( $i = 0; $i <= $numJoint; $i ++)
+    {
+        //figure out the positions
+        float $posX = $centerX;
+        float $posY = $centerY;
+        float $posZ = $centerZ;
+        
+        if ( $direction == 0)
+        {
+            $posX = $curPos + ($i * $moveDist) ;
+        }
+        else if ( $direction == 1)
+        {
+            $posY = $curPos + ($i * $moveDist) ;
+        }
+        else if ( $direction == 2)
+        {
+            $posZ = $curPos + ($i * $moveDist) ;
+        }
+        
+        //CreateJoints
+        string $myJoint = `joint -p $posX $posY $posZ -name ("SplineIK_" + $RigName + "#" )` ;
+        if ( $i == 0 )
+        {
+             $startJoint = $myJoint ;           
+        }
+        if ($i == $numJoint)
+        {
+            $endJoint = $myJoint;
+        }
+    }
+    
+    string $shapes[] = `listRelatives -typ "nurbsCurve" $mySelection`;
+    
+    //use the curve if available.
+    string $ik[];
+    string $tempGeo[];
+    int $curve = 0;
+    if ( size($shapes) != 0 )
+    {
+        print "Creating IK with Your Curve";
+        $ik = `ikHandle -sol ikSplineSolver -sj $startJoint -ee $endJoint -ccv false -c $shapes[0] -name ( $RigName +"ik#")`;
+        
+        if ( $direction == 0 )
+        {
+            $tempGeo = `polyCube -w ($centerX+$width) -h 10 -d 10 -sw $numJoint -sh 2 -sd 2 -n ( $RigName +"_hiddenCube#")` ;
+            move -a $centerX $centerY $centerZ $tempGeo;
+        }
+        else if ( $direction == 1 )
+        {
+            $tempGeo = `polyCube -w 10 -h ($centerY+$width) -d 10 -sw 2 -sh $numJoint -sd 2 -n ( $RigName +"_hiddenCube#")` ;
+            move -a $centerX $centerY $centerZ $tempGeo;
+        }
+        else if ( $direction == 2 )
+        {
+            $tempGeo = `polyCube -w 10 -h 10 -d ($centerZ + $width) -sw 2 -sh 2 -sd $numJoint -n ( $RigName +"_hiddenCube#")` ;
+            move -a $centerX $centerY $centerZ $tempGeo;
+        }
+        $curve = 1 ;
+    }
+    else
+    {
+        $ik = `ikHandle -sol ikSplineSolver -sj $startJoint -ee $endJoint -ccv true -name ( $RigName +"ik#")`;
+        $tempGeo = $mySelection ;
+    }
+    
+    int $lX = 2,$lY = 2 ,$lZ = 2 ;
+    if ( $direction == 0 )
+    {
+        $lX = $numJoint;
+    }
+    else if ( $direction == 1 )
+    {
+        $lY = $numJoint;
+    }
+    else if ( $direction == 2 )
+    {
+        $lZ = $numJoint;
+    }
+    
+    if ($sizeX == 0)
+    {
+        $sizeX = 10 ;
+    }
+    else if ($direction != 0 )
+    {
+        $sizeX = 1 ;
+    }
+    if ($sizeY == 0)
+    {
+        $sizeY = 10 ;
+    }
+    else if ($direction != 1 )
+    {
+        $sizeY = 1 ;
+    }
+    if ($sizeZ == 0)
+    {
+        $sizeZ = 10 ;
+    }
+    else if ($direction != 2 )
+    {
+        $sizeZ = 1 ;
+    }
+    
+    string $myLattice[] = `lattice  -divisions $lX $lY $lZ -objectCentered true  -ldv 4 4 4 -n ( $RigName +"l#" ) $tempGeo`;
+    string $latticeGroup = `group -em -name ( "AddObjectsToMe#" )` ;
+    string $NoTouchGroup = `group -em -name ( $RigName +"_NoTouchies#" )` ;
+    setAttr ($NoTouchGroup + ".visibility") 0;
+
+    skinCluster -bm 0 -mi 4 -sm 1 $startJoint $myLattice[1] ;
+        
+    //Clean up objects
+    parent $myLattice $latticeGroup;
+    string $Group = `group -em -name ( $RigName )` ;
+    string $hiddenGroup = `group -em -name ( "DontTouchThese#" )` ;
+    string $geoGroup = `group -em -name($RigName+"_geo#")`;
+
+    //Hide un-neededObjects
+    setAttr ($latticeGroup + ".visibility") 0;
+    setAttr ($hiddenGroup + ".visibility") 0;
+    
+    //Make Objects Stand Out
+    setAttr ($hiddenGroup+ ".useOutlinerColor") true;
+    
+    if ($curve == 1)
+    {
+        setAttr ($tempGeo[0] + ".visibility") 0;
+        parent $tempGeo[0] $geoGroup;
+        parent $startJoint $ik[0] $hiddenGroup;
+        parent $geoGroup $NoTouchGroup $latticeGroup $hiddenGroup $mySelection $Group;
+
+        select $mySelection[0] $hiddenGroup ;
+        //doCreateScaleConstraintArgList 1 { "1","1","1","1","0","0","0","1","","1" };
+        scaleConstraint -mo -weight 1 ;
+    }
+    else
+    {
+        parent $startJoint $ik[0]  $hiddenGroup;
+        parent $geoGroup $NoTouchGroup $latticeGroup $hiddenGroup $ik[2] $Group;
+    }
+
+    int $v = `about -version` ;
+    if ($v > 2022)
+    {
+        select $myLattice ;
+        AttributeEditor ;
+    }
+    else
+    {
+        DeformerSetEditor;
+    }
+}
+
+global proc CreateCurveWarpRig ( )
+{
+	string $result = `promptDialog 
+			-title "Create a Wire Rig"
+			-message "Enter Name Of your New Wire Rig"
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $WireName = `promptDialog -query -text`;
+		
+		BuildCurveWarpRig( $WireName );
+	}
+}
+
+global proc BuildCurveWarpRig( string $RigName )
+{
+    if ( `pluginInfo -q -l "curveWarp"` == 0 )
+    {
+        loadPlugin -qt "curveWarp";
+        if ( `pluginInfo -q -l "curveWarp"` == 0 )
+        {
+            error "You must have curveWarp plugin enabled. Try enabling it." ;
+            return;
+        }
+    }
+
+    int $numJoints = 400 ;
+    string $mySelection[] = `ls -sl`; 
+    makeIdentity -apply true -t 1 -r 1 -s 1 -n 0 -pn 1;
+    select -cl ;
+        
+    if (size($mySelection)==0)
+    {
+        headsUpFeedback("Please select at least one object.");
+        //return;
+    }
+    
+    //Get Bounding Box Info
+    float $boundingArea[];
+    if (catch( $boundingArea = `exactWorldBoundingBox $mySelection`))
+    {
+         headsUpFeedback("Please select a transform DAG object.");      
+         return; 
+    }
+    
+    //See which side is the longest
+    float $boundingStart = $boundingArea[0] ;
+    int $direction = 0;
+    
+    float $sizeX = $boundingArea[3] - $boundingArea[0]; //(`abs $boundingArea[0]`) + (`abs $boundingArea[3]`) ;
+    float $sizeY = $boundingArea[4] - $boundingArea[1] ;//(`abs $boundingArea[1]`) + (`abs $boundingArea[4]`) ;
+    float $sizeZ = $boundingArea[5] - $boundingArea[2] ;//(`abs $boundingArea[2]`) + (`abs $boundingArea[5]`) ;
+    float $width = $sizeX;
+    
+    float $centerX = $boundingArea[3] -(($boundingArea[3] - $boundingArea[0])/2) ;
+    float $centerY = $boundingArea[4] -(($boundingArea[4] - $boundingArea[1])/2) ;
+    float $centerZ = $boundingArea[5] -(($boundingArea[5] - $boundingArea[2])/2) ;
+    
+    //See whos the biggest Player.
+    if ($sizeY > $sizeX)
+    {
+        $boundingStart = $boundingArea[1] ;
+        $direction = 1;
+        $width = $sizeY;
+    }
+    if ($sizeZ > $sizeX && $sizeZ > $sizeY )
+    {
+        $boundingStart = $boundingArea[2] ;
+        $direction = 2;
+        $width = $sizeZ;
+    }
+    
+    if ($sizeX == 0 && $direction == 0 || $sizeY == 0 && $direction == 1 || $sizeZ == 0 && $direction == 2 )
+    {
+        headsUpFeedback("Make sure your bounding object is greater than 0 in width.");      
+         return; 
+    }
+    
+    string $shapes[] = `listRelatives -typ "nurbsCurve" $mySelection`;
+        
+        
+    //use the curve if available.
+    string $tempGeo[];
+    string $aimCurve[];
+    if ( size($shapes) != 0 )
+    {
+        if ( $direction == 0 )
+        {
+            $tempGeo = `polyCube -w ($centerX+$width) -h 10 -d 10 -sw $numJoints -sh 2 -sd 2 -n ( $RigName +"_wrapCube#")` ;
+            $aimCurve = `duplicate -rr -n ( $RigName +"_AimCurve#") $mySelection[0]` ;
+            move -a $centerX $centerY $centerZ $tempGeo;
+            move -r 0 10 0 $aimCurve[0];
+        }
+        else if ( $direction == 1 )
+        {
+            $tempGeo = `polyCube -w 10 -h ($centerY+$width) -d 10 -sw 2 -sh $numJoints -sd 2 -n ( $RigName +"_wrapCube#")` ;
+            $aimCurve = `duplicate -rr -n ( $RigName +"_AimCurve#") $mySelection[0]` ;
+            move -a $centerX $centerY $centerZ $tempGeo;
+            move -r 10 0 0 $aimCurve[0];
+        }
+        else if ( $direction == 2 )
+        {
+            $tempGeo = `polyCube -w 10 -h 10 -d ($centerZ + $width) -sw 2 -sh 2 -sd $numJoints -n ( $RigName +"_wrapCube#")` ;
+            $aimCurve = `duplicate -rr -n ( $RigName +"_AimCurve#") $mySelection[0]` ;
+            move -a $centerX $centerY $centerZ $tempGeo;
+            move -r 0 10 0 $aimCurve[0];
+        }
+    }
+    else
+    {
+        return ;
+    }
+    
+    string $AimShape[] = `listRelatives -typ "nurbsCurve" $aimCurve`;
+    string $ffdGeo[] = `duplicate -rr -n ( $RigName +"_FFDGeo#") $tempGeo[0]` ;
+    
+    int $lX = 2,$lY = 2 ,$lZ = 2 ;
+    if ( $direction == 0 )
+    {
+        $lX = $numJoints;
+    }
+    else if ( $direction == 1 )
+    {
+        $lY = $numJoints;
+    }
+    else if ( $direction == 2 )
+    {
+        $lZ = $numJoints;
+    }
+    
+    if ($sizeX == 0)
+    {
+        $sizeX = 10 ;
+    }
+    else if ($direction != 0 )
+    {
+        $sizeX = 1 ;
+    }
+    if ($sizeY == 0)
+    {
+        $sizeY = 10 ;
+    }
+    else if ($direction != 1 )
+    {
+        $sizeY = 1 ;
+    }
+    if ($sizeZ == 0)
+    {
+        $sizeZ = 10 ;
+    }
+    else if ($direction != 2 )
+    {
+        $sizeZ = 1 ;
+    }
+
+    string $DeformersGroup = `group -em -name ( $RigName +"_Deformers#" )` ;
+    parent $tempGeo[0] $DeformersGroup ; //this way the wrap base gets put into this group.
+    
+    string $myLattice[] = `lattice  -divisions $lX $lY $lZ -objectCentered true  -ldv 4 4 4 -n ( $RigName +"l#" ) $ffdGeo`;
+    string $latticeGroup = `group -em -name ( "AddObjectsToMe#" )` ;
+    string $NoTouchGroup = `group -em -name ( $RigName +"_NoTouchies#" )` ;
+    setAttr ($NoTouchGroup + ".visibility") 0;
+
+    select  $myLattice[1] $tempGeo[0] ;
+    print $myLattice ;
+    CreateWrap;
+    
+    string $wrap;
+    string $wrapDeformer[] = `listHistory $myLattice[1] `; //"wrap"
+
+    for ( $i=0; $i < size($wrapDeformer); $i++)
+    {
+        if (`nodeType $wrapDeformer[$i]` == "wrap" )
+        {
+            $wrap = $wrapDeformer[$i] ;
+            setAttr ($wrapDeformer[$i]  + ".weightThreshold") 0;
+        }
+    }
+
+    string $curveWarp[] = `deformer -type curveWarp -n "curveWarp#" $tempGeo[0]` ;
+    //string $curveWarp[] = `deformer -type curveWarp -n "curveWarp#" $myLattice[1]` ;
+    connectAttr -f ( $shapes[0] + ".worldSpace[0]" ) ( $curveWarp[0] + ".inputCurve" );
+    connectAttr -f ( $AimShape[0] + ".worldSpace[0]" ) ( $curveWarp[0] + ".aimCurve" );
+    setAttr ($curveWarp[0] + ".aimMode") 3;
+
+    setAttr ( $curveWarp[0] + ".keepLength" ) 0;
+    //setAttr ( $curveWarp[0] + ".keepLength" ) 1;
+    
+    string $Group = `group -em -name ( $RigName )` ;
+    string $CuvesGroup = `group -em -name ( $RigName +"_Curves_ScaleMe#" )` ;
+    string $GeoGroup = `group -em -name ( $RigName +"_Geo#" )` ;
+    
+    setAttr ($DeformersGroup + ".useOutlinerColor") true;
+    setAttr ($DeformersGroup + ".visibility") 0;
+    setAttr ($ffdGeo[0] + ".visibility") 0;
+    
+    //parent this stuff
+    parent $myLattice[1] $myLattice[2] $latticeGroup ;
+    parent $latticeGroup $DeformersGroup ;
+    parent $aimCurve $mySelection $CuvesGroup ;
+    parent $ffdGeo $GeoGroup ;
+    parent $GeoGroup $NoTouchGroup $DeformersGroup $CuvesGroup $Group ;
+    
+    select $CuvesGroup $DeformersGroup ;
+    scaleConstraint -mo -weight 1 ;
+    
+    select $CuvesGroup $GeoGroup ;
+    scaleConstraint -mo -weight 1 ;
+    
+    //connectAttr -f ( $CuvesGroup + ".scaleX" ) ( $curveWarp[0] + ".lengthScale" );
+    //Open this up so people can add their GEO.
+    int $v = `about -version` ;
+    if ($v > 2022)
+    {
+        select $myLattice ;
+        AttributeEditor ;
+    }
+    else
+    {
+        DeformerSetEditor;
+    }
+}
+
+
+global proc ClusterWorldCurves()
+{
+    string $mySelection[] = `ls -sl`;
+    string $shapes[] = `listRelatives -typ "nurbsCurve" $mySelection[0]`;
+    string $clusters[] ;
+
+    //find number of CVs in curve
+    int $numCVs = `getAttr -size ($shapes[0] + ".controlPoints")`;
+
+    //cluster first two CV's
+    string $tmpClusters[] = `cluster  ($shapes[0]  + ".cv[0:1]")` ;
+    $clusters[size($clusters)] = $tmpClusters[1];
+
+    for ($i = 2; $i < $numCVs - 2 ; $i++)
+    {
+        //make CV into a cluster
+        $tmpClusters = `cluster  ($shapes[0] + ".cv[" + $i + "]")` ;
+        $clusters[size($clusters)] = $tmpClusters[1];
+    }
+
+    //cluster last two
+    $tmpClusters = `cluster  ( $shapes[0]  + ".cv[" + $i + ":" + ($i + 1) + "]" )` ;
+    $clusters[size($clusters)] = $tmpClusters[1];
+
+    string $myGroup = `group -name ($mySelection[0] + "_Clusters#") $clusters` ;
+
+    string $myParent[] = `listRelatives -p $mySelection[0]` ; 
+
+    parent $myGroup $myParent;
+
+    string $buffer[];
+    $numTokens = `tokenize $mySelection[0] "ScaleMe" $buffer`;
+
+    if ($numTokens != 1)
+    {
+        string $myGrandParent[] = `listRelatives -p $myParent` ; 
+        parent $mySelection $myGrandParent;
+        
+    }
+}

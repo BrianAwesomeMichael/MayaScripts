@@ -1,0 +1,1 @@
+global proc ps_keySelectionIsolator (){	string $curves[] = `findActiveAnimCurves graphEditor1OutlineEd`;	select -cl; 	for($anim_curve in $curves)	select -add `listConnections ($anim_curve+ ".output")`;}

@@ -1,0 +1,4392 @@
+/*
+ShotlistMangerRenderFarm.mel
+ -Companion script to shotlistManager.mel
+ -Provides submission support to RenderPal, Backburner, and local batch script file
+ -updated to renderpal v2.11 - switched -rl with layer
+*/
+
+// local and remote text fields
+// copy-replace-same button
+// remote path generation / browse
+// login-pass saved in prefs for multi-user machines and easier updating
+
+
+//Brian Versions --look for BM_UPDATE
+//2.1 -Added Auto Select Renderer.
+//2.1.1 - Fix bug in Auto Select Renderer - Changed how it finds the override so its 100 percent accurate.
+//2.2 - Added support for the new render setup in extension 2 and above.
+
+//======               #   # ##### ### #    ### #####  ### ####  ###            ======
+//======               #   #   #    #  #     #    #     #  #    #               ======
+//======               #   #   #    #  #     #    #     #  ###   ###            ======
+//======               #   #   #    #  #     #    #     #  #        #           ======
+//======                ###    #   ### #### ###   #    ### ####  ###            ======
+
+
+proc string substituteAll(string $search, string $text, string $rep)
+{
+	string $subbed =		`substitute $search $text $rep`;
+	if($subbed != $text)										// a substitution was made => keep checking
+		$subbed =				`substituteAll $search $subbed $rep`;
+	return $subbed;
+}
+
+proc string substituteAllOccurances(string $old, string $str, string $new)
+{
+	if(`match $old $str` != "")
+		return	(substituteAllOccurances($old, `substitute $old $str $new`, $new));
+	else
+		return $str;
+}
+
+proc int isFarm(string $type)
+{
+	string $type_name;
+	switch($type)
+	{
+		case "LBS":
+			$type_name = "Local Batch Script";
+		break;
+		case "RP":
+			$type_name = "RenderPal";
+		break;
+		case "BB":
+			$type_name = "Backburner";
+		break;
+	}
+	return ($type_name == `optionVar -q "SM_RenderFarm"`);
+}
+
+proc createFramePopupMenu(string $control)
+{
+	popupMenu -mm true -p $control ;			// control is a floatFieldGrp
+		menuItem -label "Go to frame"			-c ("currentTime `floatFieldGrp -q -v1 "+$control+"`");
+		menuItem -divider true;
+		menuItem -label "Assign current frame"	-c ("floatFieldGrp -e -v1 `currentTime -q` "+$control+";");
+}
+
+
+global proc SMRFSetOptionVarCallback(string $opvar, string $path, string $type)
+{
+	if($opvar == "RenderPal Remote Controller")
+	{
+		string $bits[];
+		int $num_bits =		`tokenize $path "/\\" $path`;
+		string $command =		$bits[$num_bits-1];
+		if(!($command == "RpRcCmd.exe" || $command == "rprccmd"))
+		{
+			confirmDialog -title "RenderPal Remote Controller" -message ($command + " does not match the expected RenderPal Remote Controller application name. Please try again.");
+			SMRFSetOptionVar("RenderPal Remote Controller");
+		}
+	} else
+	{
+		optionVar -sv $opvar $path;
+		print("// "+$opvar +" set to: "+ $path);print "\n";
+	}
+}
+
+//--------------------------------------------------------------------------------------------
+global proc SMRFSetOptionVar(string $var)
+{
+	global string $gDefaultFileBrowserDir;
+	string $oldDir =			$gDefaultFileBrowserDir;
+	string $result;
+	string $mac;
+	switch($var)
+	{
+		case "SMRF_SharedDrive":
+			confirmDialog -title "Shared Network Drive" -message "Please select the shared drive on the network.\n\nExample: \n    Windows - P:\\\n    Mac - /Volumes/RenderDrive" -button "Continue";
+			if(`optionVar -ex "SMRF_SharedDrive"` && (`optionVar -q "SMRF_SharedDrive"`!=0))
+			{
+				string $path =				`optionVar -q "SMRF_SharedDrive"`;
+				if(`filetest -d $path`)
+					$gDefaultFileBrowserDir =	$path;
+			}
+			fileBrowser ("SMRFSetOptionVarCallback SMRF_SharedDrive") "Select shared drive path:"  ""  4;
+		break;
+		case "SMRF_ImagesDrive":
+			confirmDialog -title "Images Drive" -message "Please select the drive on the network into which images are rendered.\n\nExample: \n    Windows - R:\\\n    Mac - /Volumes/ImagesDrive" -button "Continue";
+			if(`optionVar -ex "SMRF_ImagesDrive"` && (`optionVar -q "SMRF_ImagesDrive"`!=0))
+			{
+				string $path =				`optionVar -q "SMRF_ImagesDrive"`;
+				if(`filetest -d $path`)
+					$gDefaultFileBrowserDir =	$path;
+			}
+			fileBrowser ("SMRFSetOptionVarCallback SMRF_ImagesDrive") "Select shared drive path:"  ""  4;
+		break;
+		case "SMDL_location":
+			//confirmDialog -title "Deadline location" -message "Please select the location to your deadline submission" -button "Continue";
+			if(!`optionVar -ex "SMDL_location"`)
+			{
+				string $deadlineBin = `getenv "DEADLINE_PATH"`;
+				if( $deadlineBin != "" )
+					optionVar -sv "SMDL_location" $deadlineBin;
+			}
+
+			//if (!`optionVar -ex "SMDL_UserName"`)
+			//{
+				
+			
+			//}
+			//SMRF_GetSubmissionInfo();
+		break;
+		case "SMRP_RemoteControllerPath":
+			confirmDialog -title "RenderPal Remote Controller" -message "Please select RenderPal Remote Controller Command Line application.\n\nExample: \n    Windows - C:\\Program Files\\RenderPal V2\\CmdRC\\RpRcCmd.exe\n    Mac - /Applications/RenderPal/rprccmd/rprccmd" -button "Continue";
+			if(!`optionVar -ex "SMRP_RemoteControllerPath"` && (`optionVar -q "SMRP_RemoteControllerPath"`!=0))
+			{
+				string $path =				`optionVar -q "SMRP_RemoteControllerPath"`;
+				if(`filetest -d $path`)
+					$gDefaultFileBrowserDir =	$path;
+			}
+			if(`about -win`)
+			{
+				if(`filetest -d "C:/Program Files/RenderPal V2/CmdRC"`)
+					$gDefaultFileBrowserDir =	"C:/Program Files/RenderPal V2/CmdRC";
+				if(`filetest -d "C:/Program Files (x86)/RenderPal V2/CmdRC"`)
+					$gDefaultFileBrowserDir =	"C:/Program Files (x86)/RenderPal V2/CmdRC";
+			}
+			fileBrowser ("SMRFSetOptionVarCallback SMRP_RemoteControllerPath") "Select RenderPal Remote Controller application"  ""  0;
+		break;
+		case "SMRP_Login":
+			string $login =    (`optionVar -ex "SMRP_Login"`) ? `optionVar -q "SMRP_Login"` : "login:password";
+			$result = `promptDialog 
+							-title "RenderPal Remote Controller"
+							-message "Enter your login and password as: login:password"
+							-text $login
+							-button "OK" 
+							-button "Cancel" 
+							-defaultButton "OK" 
+							-cancelButton "Cancel" 
+							-dismissString "Cancel"`;
+
+			if ( $result == "OK" ) 
+			{
+				$result =		`promptDialog -q `;
+				string $bits[];
+				int $num_bits =		`tokenize $result ":" $bits`;
+				if($num_bits != 2)
+				{
+					if($result == "")
+						warning "Login info removed.";
+					else
+					{
+						confirmDialog -message ("Login info is not in the required format (login:pass) - "+$result)
+						SMRFSetOptionVar "SMRP_Login";
+//						error("Login info is not in the required format (login:pass) - "+$result)
+					}
+				}
+				else
+					optionVar -sv "SMRP_Login" $result;
+			}
+		break;
+		case "SMRP_MacConvertSharedDrivePath":
+			$mac =					`optionVar -q "SMRF_SharedDrive"`;
+			$result = `promptDialog 
+							-title "Mac To Server Path Map"
+							-message ("Enter the path to convert "+$mac+" for use by the RenderPal Server.")
+							-text "P:"
+							-button "OK" 
+							-button "Cancel" 
+							-defaultButton "OK" 
+							-cancelButton "Cancel" 
+							-dismissString "Cancel"`;
+
+			if ( $result == "OK" ) 
+			{
+				string $pc =		`promptDialog -q `;
+				if($pc == "")
+					error("No value entered for path map");
+				else
+				{
+					string $path_map_str =		$pc;
+					optionVar -sv "SMRP_MacConvertSharedDrivePath" $path_map_str;
+				}
+			}
+		break;
+		case "SMRP_MacConvertImagesDrivePath":
+			$mac =					`optionVar -q "SMRF_ImagesDrive"`;
+			$result = `promptDialog 
+							-title "Mac To Server Path Map"
+							-message ("Enter the path to convert "+$mac+" for use by the RenderPal Server.")
+							-text "R:"
+							-button "OK" 
+							-button "Cancel" 
+							-defaultButton "OK" 
+							-cancelButton "Cancel" 
+							-dismissString "Cancel"`;
+
+			if ( $result == "OK" ) 
+			{
+				string $pc =		`promptDialog -q `;
+				if($pc == "")
+					error("No value entered path map");
+				else
+				{
+					string $path_map_str =		$pc;
+					optionVar -sv "SMRP_MacConvertImagesDrivePath" $path_map_str;
+				}
+			}
+		break;
+	}
+	$gDefaultFileBrowserDir =	$oldDir;
+}
+
+// Mac to Windows server path mapping 
+// This mapping is then revesered by a path map on the RenderPal Server when it sends a job to a Mac
+proc string convertMacPathToServerPath(string $path, string $mode)
+{
+	string $mac ;
+	string $path_map;
+	switch($mode)
+	{
+		case "Shared":
+			$mac =					`optionVar -q "SMRF_SharedDrive"`;
+			$path_map =				`optionVar -q "SMRP_MacConvertSharedDrivePath"`;
+		break;
+		case "Images":
+			$mac =					`optionVar -q "SMRF_ImagesDrive"`;
+			$path_map =				`optionVar -q "SMRP_MacConvertImagesDrivePath"`;
+		break;
+	}
+	if($mac == "" || $path_map == "")
+		error("Check Mac to server path map: "+$mac+" -> " + $path_map);
+	return `substitute $mac $path $path_map`;
+//	return `substitute "/Volumes/RenderDrive" $path "P:"`;
+}
+
+
+// return a list of the render layers minus the defaultRenderLayer/masterlayer
+proc string[] getRenderLayers()
+{
+	string $rls[];
+	int $i = 				0;
+	int $renderSetup = 0 ;
+	string $ver =			`about -version`;
+	string $layers[];
+	string $layersRS[];
+	
+	if ( `optionVar -q "renderSetupEnable"` ) //doing this incase RS doesnt exist.
+	{
+		$renderSetup = 1 ;
+	}
+	
+	if ( $ver != "2016 Extension 2" )  // put in unique cases like 2016.5 //
+	{
+		$ver = `substring $ver 1 4` ;
+	}
+	
+	switch( $ver )
+	{
+		case "2024" :
+		case "2023" :
+		case "2022" :
+		case "2020" :
+		case "2018" :
+		case "2017" :
+		case "2016 Extension 2" :
+			if ( $renderSetup )
+			{
+				$layersRS = `renderSetup -q -rl` ;
+			}
+			else
+			{
+				$layers = `ls -type renderLayer` ;
+			}
+			break ;
+			
+		case "2016":
+		case "2015":
+		case "2014":
+		case "2013":
+		case "2012":
+		case "2011":
+			$layers = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`;
+			break ;
+		case "2010":
+		case "2009":
+			$layers = `treeView -q -ch RenderLayerTabRenderLayerEditor`;
+			break ;
+		case "8.5 ":
+			$layers = `layout -query -childArray LayerEditorRenderLayerLayout`;
+			break ;
+		
+		default:
+			// lets warn the user it might not work.
+			warning("Unknown version:" +$ver +" Shotlist Manager Might be unstable. Using latest standards. Please check compatibility.");
+			//$layers = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`; // attempt it. 
+			if ( $renderSetup )
+			{
+				$layersRS = `renderSetup -q -rl` ;
+			}
+			else
+			{
+				$layers = `ls -type renderLayer` ;
+			}
+			break ;
+			
+	}
+	for($layer in $layers)
+		if(! `gmatch $layer "*:defaultRenderLayer"`)
+			$rls[$i++]=			$layer;
+			
+	if ( $renderSetup ) //lets fix the names.
+	{
+		for ( $t =0; $t < size( $layersRS ) ; $t++ )
+		{
+			$rls[$t] = "rs_" + $layersRS[$t] ;
+		}
+	}
+	return $rls;
+}
+
+proc checkFileLocation(string $file)
+{
+	if(`file -q -sn` != "")
+	{
+		int $match_end =	size(`optionVar -q SMRF_SharedDrive`);
+
+		if((!`isFarm "LBS"`) && `substring $file 1 $match_end`!= `optionVar -q SMRF_SharedDrive` )			// match the shared drive path to the file path (not in local batch mode)
+			confirmDialog -title "Warning" -message ("Current file is not on the shared drive: "+`optionVar -q SMRF_SharedDrive`) ;
+			
+		string $project =		`workspace -q -rd`;
+		int $p_length =		`size $project`;
+		
+		// checking project
+		if(`substring $file 1 $p_length`!= $project )
+		{
+			string $DialogBox = `confirmDialog -title "Warning" 
+                               -message ("Current file is not in the current project: \nProject: "+$project+"\nFile: "+$file)
+                              -button "Set Project"
+                              -button "Continue"
+                              -cancelButton "Continue"`;
+                              
+			if ($DialogBox =="Set Project")
+			{
+				//method found in autoSetProject.mel - by Brian Michael
+			    source autoSetProject.mel; autoSetProject ( ) ;
+			}
+		}//end project check.
+		
+		//check external files.
+		//method found in setRelLocCopy.mel - by Brian Michael
+		//source SetRelLocCopy.mel; lookForLooseFileTextures( ) ;
+	}
+}
+
+//convert semicolon delimited lists to arrays
+proc string[] convertTextFieldToArray(string $text)
+{
+	string $array[];
+	tokenize $text ";" $array;
+	return $array;
+}
+
+proc int useLayerFlag()				// turn on the <RenderLayer> flag if there are more than two render layers turned on 
+{								// or if there is one and it isn't the masterlayer
+	int $bool;
+	int $num_renderable;
+	int $renderSetup = 0 ;
+	string $ver =				`about -version`;
+	string $layers[];
+	string $layersRS[];
+	
+	if ( `optionVar -q "renderSetupEnable"` ) //doing this incase RS doesnt exist.
+	{
+		$renderSetup = 1 ;
+	}
+	
+	if ( $ver != "2016 Extension 2" )  // put in unique cases like 2016.5 //
+	{
+		$ver = `substring $ver 1 4` ;
+	}
+	
+	switch( $ver )
+	{
+		case "2018":
+		case "2017":
+		case "2016 Extension 2" :
+			if ( $renderSetup )
+			{
+				$layersRS = `renderSetup -q -rl` ;
+			}
+			else
+			{
+				$layers = `ls -type renderLayer` ;
+			}
+			break ;
+			
+		case "2016":
+		case "2015":
+		case "2014":
+		case "2013":
+		case "2012":
+		case "2011":
+			$layers = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`;
+			break ;
+		case "2010":
+		case "2009":
+			$layers = `treeView -q -ch RenderLayerTabRenderLayerEditor`;
+			break ;
+		case "8.5 ":
+			$layers = `layout -query -childArray LayerEditorRenderLayerLayout`;
+			break ;
+		
+		default :
+			//$layers = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`;
+			if ( $renderSetup )
+			{
+				$layersRS = `renderSetup -q -rl` ;
+			}
+			else
+			{
+				$layers = `ls -type renderLayer` ;
+			}
+			break ;
+	}
+	
+	int $num_layers =			`size $layers`;
+	int $i;
+	
+	if ( $renderSetup ) //lets fix the names.
+	{
+		for ( $t =0; $t < size( $layersRS ) ; $t++ )
+		{
+			$layers[$t] = "rs_" + $layersRS[$t] ;
+		}
+	}
+	
+	while($num_renderable < 2 && $i <$num_layers)
+	{
+		if(`getAttr ($layers[$i] + ".renderable")`)
+				$num_renderable++;
+		$i++;
+	}
+	
+	if($num_renderable >= 2 || ($num_renderable ==1 && !`getAttr "defaultRenderLayer.renderable"`))
+		$bool = 1;
+	
+	
+	
+	return $bool;
+}
+//--------------------------------------------------------------------------------------------
+global proc SMRFUncheckPools(string $pools_rl, int $index)
+{
+	string $pools_cbs[] =			`layout -q  -ca $pools_rl`;
+	for($i = 0; $i<`size $pools_cbs`; $i++)
+		if($i!=$index)
+			checkBox -e -v false $pools_cbs[$i];
+}
+
+//--------------------------------------------------------------------------------------------
+proc string RFGetSublayout(string $name, string $renderfarm_f)
+{
+	string $children[] =		`layout -q -ca $renderfarm_f`;	// frame
+	string $children0[] =		`layout -q -ca $children[0]`;		// shot scroll
+	string $children00[] =		`layout -q -ca $children0[0]`;	// shot column
+	string $children000[] =		`layout -q -ca $children00[0]`;	// 
+	string $children0000[] =		`layout -q -ca $children000[0]`;
+	string $children0001[] =		`layout -q -ca $children000[1]`;
+	string $children00010[] =	`layout -q -ca $children0001[0]`;
+	switch($name)
+	{
+		case "shots_cl":
+			return $children000[0];
+			break;
+		case "sbl_fl":
+			return $children000[1];
+			break;
+		case "shots_by_layer_cl":
+			return $children00010[0];
+			break;
+		case "submit_rows":
+			return $children[1];
+			break;
+		case "write_b":
+			return $children[3];
+			break;
+	}
+	return "error";
+}
+
+proc string getShotlistRowControl(string $controls[], string $get)
+{
+	string $names[] =					{"shot", "div", "start", "colon", "end", "cam", "layers", "playblastLayers", "note"};
+	int $index;
+	for($i=0;$i<`size $names`;$i++)
+		if($names[$i] == $get)
+			$index = $i;
+	return $controls[$index];
+}
+
+//--------------------------------------------------------------------------------------------
+// load the shots into the checkbox list
+proc SMLoadShotsRenderFarm(string $renderfarm_f, string $shots_rc)
+{
+	string $rows[] =				`layout -q -ca shotlistManagerRows`;
+	if(`size $rows`==0) 
+		confirmDialog -message "There are no shots to submit.";
+//		error("There are no shots to submit");
+	string $shots_cl =				RFGetSublayout("shots_cl", $renderfarm_f);
+	if(`layout -q -nch $shots_cl`)
+		deleteUI `layout -q -ca $shots_cl`;
+	int $check_index =				0;
+	for($row in $rows)					// all rowLayouts
+	{
+		setParent $shots_cl;
+		string $row_kids[] =		`layout -q -ca $row`;
+		string $column_kids[] =		`layout -q -ca $row_kids[1]`;
+		//get shotname from the shotlist row
+		string $shot =				`textField -q -text $column_kids[0]`;
+		rowLayout -nc 2 -cw 1 25	-ct2 "both" "both" -co2 5 0;
+			string $cb =				`checkBox -l "" -w 20`;
+				popupMenu ;
+					menuItem -l "Select All"     -ecr 0 -c ("SMRenderFarmCheck \"all\" "+$check_index+" " +$renderfarm_f);
+					menuItem -l "Select None"    -ecr 0 -c ("SMRenderFarmCheck \"none\" "+$check_index+" " +$renderfarm_f);
+					menuItem -divider true;
+					menuItem -l "Select Inverse" -ecr 0 -c ("SMRenderFarmCheck \"inverse\" "+$check_index+" " +$renderfarm_f);
+					menuItem -divider true;
+					menuItem -l "Select Above"   -ecr 0 -c ("SMRenderFarmCheck \"above\" "+$check_index+" " +$renderfarm_f);
+					menuItem -l "Select Below"   -ecr 0 -c ("SMRenderFarmCheck \"below\" "+$check_index+" " +$renderfarm_f);
+			radioButton -label $shot -collection $shots_rc -onc ("SMRFUpdateRenderFarmSubmitWindow "+$renderfarm_f+" "+$shots_rc) -ann $cb;
+		$check_index++;
+	}
+
+	string $shots_by_layer_cl =		 `RFGetSublayout "shots_by_layer_cl" $renderfarm_f`;
+	if(`layout -q -nch $shots_by_layer_cl`)
+		deleteUI `layout -q -ca $shots_by_layer_cl`;
+	setParent $shots_by_layer_cl;
+		string $parent_l =			`columnLayout`;
+		string $layers[] =			`getRenderLayers`;
+		for($layer in $layers)
+			checkBox -label $layer -cc ("SMRF_updateCheckedShotsByLayer "+ $parent_l+" "+$renderfarm_f+" "+$layer+" #1");
+}
+
+//--------------------------------------------------------------------------------------------
+proc selectFirstShotRenderFarm(string $coll)
+{
+	string $children[] =		`radioCollection -q -cia $coll`;
+	radioCollection -e -sl $children[0] $coll;
+}
+
+// return the index of the selected shot in the radio button list
+proc int getSelectedShotRenderFarm(string $shots_rc)
+{
+	string $buttons[] =				`radioCollection -q -cia $shots_rc `;
+	string $selected =				`radioCollection -q -sl $shots_rc`;
+	if($selected == "NONE") return 0;
+	int $num_buttons =				`size $buttons`;
+	for($i=0; $i<$num_buttons; $i++)
+	{
+		string $bits[];
+		tokenize $buttons[$i] "|" $bits;
+		if ($bits[`size $bits`-1] == $selected)
+		{
+			break;
+		}
+	}
+	return $i;
+}
+
+proc showLayerToShot(string $renderfarm_f)
+{
+	window;
+	string $parent_l =			`columnLayout`;
+	string $layers[] =			`getRenderLayers`;
+	for($layer in $layers)
+		checkBox -label $layer -cc ("SMRF_updateCheckedShotsByLayer "+ $parent_l+" "+$renderfarm_f+" "+$layer+" #1");
+	showWindow;
+}
+
+global proc SMRF_updateCheckedShotsByLayer(string $parent_l, string $renderfarm_f, string $layer, string $state)
+{	
+		/*
+on- go through all shots, any that use the layer turn on
+off- go through all shots, check remaining layers
+
+*/
+	string $ccl[];										/// current checked layers
+	if($state == off)
+	{
+		for($cb in `layout -q -ca $parent_l`)
+		{
+			if(`checkBox -q -v $cb` && $layer != `checkBox -q -label $cb`)
+				$ccl[`size $ccl`] =				`checkBox -q -label $cb`;
+		}
+	}
+	string $shot_rows[] =				`layout -q -ca shotlistManagerRows`;
+	for($i=0; $i< `size $shot_rows`; $i++)
+	{
+		string $row_kids[] =			`layout -q -ca $shot_rows[$i]`;
+		string $column_kids[] =			`layout -q -ca $row_kids[1]`;
+		string $layers_str =			textField( "-q", "-text", `getShotlistRowControl $column_kids "layers"`);
+		string $layers[] =				`stringToStringArray $layers_str ";"`;
+
+		string $shots_cl=				`RFGetSublayout "shots_cl" $renderfarm_f`;
+		string $ck_rows[] =				`layout -q -ca $shots_cl`;
+		string $ck_row_kids[] =			`layout -q -ca $ck_rows[$i]`;
+		int $value =					($state) ? (`stringArrayContains $layer $layers` || `checkBox -q -v $ck_row_kids[0]` ): false;
+		checkBox -e -v $value $ck_row_kids[0];
+	}
+	if($state == off)
+	{
+		for($lr in $ccl)
+			SMRF_updateCheckedShotsByLayer $parent_l $renderfarm_f $lr true;		// turn back on the shots for the still checked layers
+	}
+}
+global proc SMRenderFarmCheck(string $mode, int $current_shot_index, string $renderfarm_f)
+{ 
+	string $shots_cl=		`RFGetSublayout "shots_cl" $renderfarm_f`;
+	string $rows[] =		`layout -q -ca $shots_cl`;
+	if($mode == "layer")
+		showLayerToShot $renderfarm_f;
+	else
+	{
+		int $value =			true;
+		for($i=0; $i< `size $rows`; $i++)
+		{
+			string $kids[] =		`layout -q -ca $rows[$i]`;
+			switch($mode)
+			{
+				case "all":
+					$value =			true;
+				break;
+				case "none":
+					$value =			false;
+				break;
+				case "inverse":
+					$value =			!`checkBox -q -v $kids[0]`;
+				break;
+				case "above":
+					$value =			$current_shot_index >= $i;
+				break;
+				case "below":
+					$value =			$current_shot_index <= $i;
+				break;
+			}
+			checkBox -e -v $value $kids[0];
+		}
+	}
+}
+global proc SMRenderLayersCheck( string $mode, int $current_index, string $column_l )
+{ 
+	string $rl_cbs[] =		`layout -q -ca $column_l`;
+	int $value =			true;
+	for($i=0; $i< `size $rl_cbs`; $i++)
+	{
+		switch($mode)
+		{
+			case "all":
+				$value =			true;
+			break;
+			case "none":
+				$value =			false;
+			break;
+			case "only":
+				if ( $current_index == $i )
+				{
+					$value = true ;
+				}
+				else
+				{
+					$value = false ;
+				}
+			break;
+			case "inverse":
+				$value =			!`checkBox -q -v $rl_cbs[$i]`;
+			break;
+			case "above":
+				$value =			$current_index >= $i;
+			break;
+			case "below":
+				$value =			$current_index <= $i;
+			break;
+		}
+		checkBox -e -v $value $rl_cbs[$i];
+	}
+}
+
+
+//------------------------------------------------------------------------
+
+/*
+proc string getClientFromPath(string $file)		// for project folders that have subdirectories in scenes folder
+{
+	string $path_bits[];
+	tokenize `dirname $file` "/" $path_bits;
+	string $parent;
+//	for($i=`size $path_bits`-1;$i>-1;$i--) 
+//		if($path_bits[$i] == "scenes")
+//			$parent = $path_bits[$i+1];
+	for($i=0;$i<`size $path_bits`;$i++)
+		if($path_bits[$i] == "Projects")		// ex: P:/Projects/Client
+			$parent = $path_bits[$i+1];
+//	if ($parent != "") 
+//		$parent ="/"+$parent;
+print $parent;
+	return $parent;					// could return ""
+}
+
+proc string getJobName(string $file)		// return either the scenes subfolder (if exists) or project name
+{
+	string $path_bits[];
+	tokenize `dirname $file` "/" $path_bits;
+	int $n =						`size $path_bits`;
+	string $jobname;
+
+	if($path_bits[$n-1] == "scenes")	
+		$jobname = $path_bits[$n-2];		// if the file isn't in a subfolder
+	else
+		$jobname = $path_bits[$n-1];		
+//		for($i=$n-2;$i>0;$i--)
+//		{
+//			if($path_bits[$i] == "scenes") $jobname = $path_bits[$i-1];
+//		}
+	return $jobname;
+}*/
+//------------------------------------------------------------------------------------------
+
+// return the list of controls for the shot frame
+proc string[] getShotlistControlsForCurrentShot(string $renderfarm_f, string $shots_rc)
+{
+//	string $renderpal_col[] =		`layout -q -ca $renderfarm_f`;
+//	string $shots_row_kids[] =		`layout -q -ca $renderpal_col[0]`;
+	int $index_sel =				`getSelectedShotRenderFarm $shots_rc`;
+
+	string $shot_rows[] =			`layout -q -ca shotlistManagerRows`;
+	string $selected_shot_row =		$shot_rows[$index_sel];
+
+	string $selected_row_kids[] =		`layout -q -ca $selected_shot_row`;
+	string $selected_shot_kids[] =	`layout -q -ca $selected_row_kids[1]`;
+	return $selected_shot_kids;
+}
+
+// this list comprises the controls in the shot window. The index of the name corresponds
+// to the order of the control.
+proc int getControlIndex(string $name)
+{
+ 	string $controls[] =		{	
+								"local_file", 
+								"remote_file", 
+								"job_name", 
+								"job_name_edit",
+								"preview_path",
+								"image_path_template", 
+								"image_path_edit",
+								"image", 
+								"passes",
+								"separate",
+								"layers",
+								"start", 
+								"end", 
+								"split",  
+								"cam", 
+								"renderer", 
+								"replace",
+								"packet", 
+								"urgent", 
+								"paused", 
+								"priority", 
+								"pools", 
+								"batch_file",
+								"bb_priority",
+								"bb_description",
+								"bb_manager",
+								"bb_group",
+								"render_cmd_path",
+								"bb_timeout",
+								"deadline_priority",
+								"deadline_machineLimit",
+								"deadline_concurrentTasks",
+								"deadline_timeout",
+								"deadline_groupTasks",
+								"deadline_cacheAssets",
+								"deadline_smartPools",
+								"note"};
+	int $index = -1;
+	for($i=0;$i<`size $controls`;$i++)
+		if($controls[$i] == $name)			$index = $i;
+	if($index==-1)
+		error("Control name " +$name+ " not found in list");
+	return $index;
+}
+
+// given a name return the corresponding control
+proc string getRenderFarmControl(string $name)
+{
+	int $isPoolsLayout =				($name == "poolsLayout");
+	if($isPoolsLayout)
+		$name =							"pools";
+	string $control =					"";
+	string $renderpal_kids[] =			`layout -q -ca SMRenderFarmInfo`;
+	
+	int $index = 						`getControlIndex $name`; 
+//	string $controls[] =				`getControlsList`; 
+//	for($i=0;$i<`size $controls`;$i++)
+//		if($controls[$i] == $name)			$index = $i;
+//	if($index==-1)
+//		error("Control name " +$name+ " not found in list");
+//print (" "+$name+" "+$index+" "+$renderpal_kids[$index]+"\n");
+//print $renderpal_kids;
+	switch($name)
+	{
+		case "renderer":
+			$control =				radioCollection( "-q", "-select", `layout -q -ann $renderpal_kids[$index]`);
+			if (`optionVar -exists "SM_RenderFarm"`)
+			{
+				if (`optionVar -q "SM_RenderFarm"` == "Deadline")
+				{
+					$control =				$renderpal_kids[$index];
+				}
+			}
+			
+		break; 
+		
+		case "pools":
+			
+			if($isPoolsLayout)
+			{
+				$control =				$renderpal_kids[$index];
+			}else
+			{
+				string $layout_kids[] =		`layout -q -ca $renderpal_kids[$index]`;
+				$control =				$layout_kids[1];
+			}
+		break;
+		
+		case "image_path_edit":
+		case "job_name_edit":
+			string $layout_kids[] =		`layout -q -ca $renderpal_kids[$index]`;
+			string $sub_kids[] =		`layout -q -ca $layout_kids[1]`;
+			$control =				$sub_kids[0];
+		break;
+		default:
+			$control =				$renderpal_kids[$index];
+	}
+	
+	return $control;
+}
+
+proc string getParentTheHardWay(string $control) 
+{
+	string $all_controls[] =		`lsUI -long -controls`;
+	string $full_path;
+	int $control_length =		`size $control`;
+	for($path in $all_controls)
+	{
+		if(`gmatch $path ("*|"+$control)`)
+		{
+			$full_path =			$path;
+			break;
+		}
+	}
+	string $parts[];
+	int $num_parts =	`tokenize $full_path "|" $parts`;
+	if($num_parts < 2)
+		error("Control does not have parent in path: " + $control);
+	return $parts[$num_parts -2];
+}
+
+
+
+//======               ### #   #  ###   ###  ####       ####   ###  ##### #   #           ======
+//======                #  ## ## #   # #     #          #   # #   #   #   #   #           ======
+//======                #  # # # ##### #  ## ###        ####  #####   #   #####           ======
+//======                #  #   # #   # #   # #          #     #   #   #   #   #           ======
+//======               ### #   # #   #  ###  ####       #     #   #   #   #   #           ======
+
+//--------------------------------------------------------------------------------------------
+// build the image path from the path type
+proc string getImagePath()			//(string $path_template, string $shot)
+{
+	string $return_path;
+	string $selected_shot_controls[] =	`getShotlistControlsForCurrentShot SMRenderFarmForm SMRenderFarmShotsRC`;
+	string $shot =					textField(  "-q", "-text", `getShotlistRowControl $selected_shot_controls "shot"`);
+	string $path_template =			`optionVar -q SMRF_ImagePathTemplate`;
+
+	string $file = 				`file -q -sceneName`;
+	string $project_path =			`workspace -q -rd`;
+	string $jobcode =				`SM_getJobInfo "jobcode"`;
+	string $jobname =				`SM_getJobInfo "jobname"`;
+	string $client =				`SM_getJobInfo "client"`;
+	string $image_path = 			$project_path+`workspace -q -fileRuleEntry "images"`;
+	string $imagesdrive =			`optionVar -q SMRF_ImagesDrive`;
+	string $scene =				`basenameEx $file`;	
+	string $parent =				basenameEx(dirname($file));
+	string $current_path = 			textFieldGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);			
+
+	string $flags[] =				{"%images",	"%ImagesDrive",	"%shot", "%scene", "%jobcode",	"%jobname",	"%client"};
+	string $values[] =				{$image_path,	$imagesdrive,		$shot,	$scene,	$jobcode,		$jobname,		$client};
+	string $type_parts[];
+	int $num_parts	 =				`tokenize $path_template "/" $type_parts`;
+	string $missing_str =			"";										// for reporting missing parts of the template
+	for($part in $type_parts)
+	{
+		int $index =					0;
+		for($flag in $flags)
+		{
+			if($flag == $part )
+			{
+				if($values[$index] != "")
+				{
+					$return_path += $values[$index]+"/";
+					break;
+				}else
+					$missing_str+= $flags[$index]+" ";
+			}else
+				$index++;
+		}
+	}
+	$return_path =				`substitute "/$" $return_path ""`;			// remove trailing /
+	if($missing_str != "")
+		textFieldGrp -e -bgc 0 0 0 `getRenderFarmControl "preview_path"`;
+	else
+		textFieldGrp -e -ebg false `getRenderFarmControl "preview_path"`;
+//		confirmDialog -title "Missing Information" -message ("The following parts of the Image Path Template are empty: " +$missing_str);
+	return $return_path;
+}
+
+proc string padNumber(float $number, int $pad)
+{
+	string $number_str =		$number;
+	for($i=$pad-`size $number_str`; $i >0; $i--)
+		$number_str = "0"+$number_str;
+	return $number_str;
+}
+
+
+proc updateImagePreviewPath(string $path)
+{
+	string $preview_path_tfg =			`getRenderFarmControl "preview_path"`;
+//	string $image_path_tfbg =			`getRenderFarmControl "image_path_template"`;
+//	string $image_path =				getImagePath();
+//	textField -e -text $image_path $preview_path_tf;
+	if($path == "")
+		$path =							`getImagePath`;
+	float $start =						floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "start"`);			//	$start
+	int $padding =						`getAttr "defaultRenderGlobals.extensionPadding"`;
+	string $start_str =					`padNumber $start $padding`;
+	string $image_name = 				textFieldGrp( "-q", "-text",	`getRenderFarmControl "image"`);			//	$image
+	//int $format_index =					`setAttr defaultRenderGlobals.imageFormat 7`;
+//	string $selRenderer =				`optionMenu -query -value unifiedRenderGlobalsRendererSelOptionMenu`;
+//	string $format;
+//	switch($selRenderer)
+//	{
+//		case "Maya Software":
+//			$format =						`optionMenuGrp -q -value imageMenuMayaSW`;
+//		break;
+//		case "mental ray":
+//			$format =						`optionMenuGrp -q -value imageMenuMentalRay`;
+//		break;
+//	}
+//	string $format_bits[];
+//	int $num_bits =					`tokenize $format "()" $format_bits`;
+	string $preview_path =				$path+"/"+$image_name+"."+$start_str+"."+"ext";
+	textFieldGrp -e -text $preview_path -ann $preview_path $preview_path_tfg;
+}
+//--------------------------------------------------------------------------------------------
+
+global proc SMRFToggleEditJobNameTemplate(string $job_name_edit_rl)
+{
+	int $is_open =			`layout -q -manage $job_name_edit_rl`;
+	if($is_open)
+		layout -e -manage 0 $job_name_edit_rl; 
+	else
+	{
+		layout -e -manage 1 $job_name_edit_rl; 
+		string $job_name_edit_menus_rl=		`getRenderFarmControl "job_name_edit"`;
+		string $custom_oms[] =				`layout -q -ca $job_name_edit_menus_rl`;
+		string $path_template = 				`optionVar -q "SMRF_JobNameTemplate"`;			
+		string $type_parts[];
+		int $num_parts	 =					`tokenize $path_template "%" $type_parts`;
+		int $k =							0;
+		for($i=0; $i<$num_parts; $i++)
+		{
+			optionMenu -e -value $type_parts[$k++] $custom_oms[$i];
+		}
+	}
+}
+global proc SMRFToggleEditImagePathTemplate(string $image_path_edit_rl)
+{
+	int $is_open =			`layout -q -manage $image_path_edit_rl`;
+	if($is_open)
+		layout -e -manage 0 $image_path_edit_rl; 
+	else
+	{
+		layout -e -manage 1 $image_path_edit_rl; 
+		string $image_path_edit_menus_rl=		`getRenderFarmControl "image_path_edit"`;
+		string $custom_oms[] =				`layout -q -ca $image_path_edit_menus_rl`;
+		string $path_template = 				textFieldGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);			
+		string $type_parts[];
+		int $num_parts	 =					`tokenize $path_template "/" $type_parts`;
+		int $k =							0;
+		for($i=0; $i<`size $custom_oms`; $i=$i+2)
+		{
+			optionMenu -e -value $type_parts[$k++] $custom_oms[$i];
+		}
+	}
+}
+
+//--------------------------------------------------------------------------------------------
+//  save it and update
+proc string SMRF_GetImagePathTemplate() 
+{
+	string $image_path_edit_menus_rl=		`getRenderFarmControl "image_path_edit"`;
+	string $image_path_tfbg =			`getRenderFarmControl "image_path_template"`;
+	string $custom_oms[] =				`layout -q -ca $image_path_edit_menus_rl`;
+	string $flags_str;
+	string $names[] =					{"/",  "images",  "ImagesDrive",  "shot",  "scene",  "jobcode",  "jobname",  "client"};
+	string $flags[] =					{"/", "%images", "%ImagesDrive", "%shot", "%scene", "%jobcode", "%jobname", "%client"};
+	for($om in $custom_oms)
+	{
+		string $value =					`optionMenu -q -value $om`;
+		int $index =						0;
+		for($name in $names)
+		{
+			if($name == $value)
+				break;
+			else
+				$index++;
+		}
+		$flags_str +=						$flags[$index];
+	}
+	$flags_str =						`substituteAll "/[/]+" $flags_str "/"`; 
+	$flags_str =						`substitute "/$" $flags_str ""`; 
+	return $flags_str;
+}
+//--------------------------------------------------------------------------------------------
+// upon changing the path template update the path field
+proc string SMRFAssembleTemplateFromOptionMenus(string $om_rl)
+{
+	string $custom_oms[] =				`layout -q -ca $om_rl`;
+	string $flags_str;
+	for($om in $custom_oms)
+	{
+		$flags_str +=					"%"+`optionMenu -q -value $om`;
+	}
+	$flags_str =						`substituteAll "%[-_]%%" $flags_str "%"`;				// remove doubles+
+	$flags_str =						`substitute "%[-_]%+$" $flags_str ""`;					// remove trailing
+	return $flags_str;
+}
+proc string SMRFAssembleJobNameFromTemplate()
+{
+	string $return_name;
+	string $name_template =			`optionVar -q SMRF_JobNameTemplate`;
+	string $selected_shot_controls[] =	`getShotlistControlsForCurrentShot SMRenderFarmForm SMRenderFarmShotsRC`;
+	string $shot =					textField(  "-q", "-text", `getShotlistRowControl $selected_shot_controls "shot"`);
+	string $file = 				`file -q -sceneName`;
+	string $scene =				`basenameEx $file`;	
+	string $jobcode =				`SM_getJobInfo "jobcode"`;
+	string $jobname =				`SM_getJobInfo "jobname"`;
+	string $client =				`SM_getJobInfo "client"`;
+
+	string $flags[] =				{"_", "-", "shot", "scene", "jobcode",	"jobname",	"client"};
+	string $values[] =				{"_", "-", $shot,	$scene,	$jobcode,	$jobname,		$client};
+	string $type_parts[];
+	int $num_parts	 =				`tokenize $name_template "%" $type_parts`;
+	string $missing_str =			"";										// for reporting missing parts of the template
+	for($part in $type_parts)
+	{
+		int $index =					0;
+		for($flag in $flags)
+		{
+			if($flag == $part )
+			{
+				if($values[$index] != "")
+				{
+					$return_name += $values[$index];
+					break;
+				}else
+					$missing_str+= $flags[$index]+" ";
+			}else
+				$index++;
+		}
+	}
+	$return_name =				`substitute "_-$" $return_name ""`;			// remove trailing separators
+	return $return_name;
+}
+global proc SMUpdateJobName(string $name_template)
+{
+	if($name_template == "") 
+		$name_template =		SMRFAssembleTemplateFromOptionMenus(`getRenderFarmControl "job_name_edit"`);
+	optionVar -sv "SMRF_JobNameTemplate"	$name_template;
+	string $name =				`SMRFAssembleJobNameFromTemplate`;
+	textFieldGrp( "-e", "-text", $name, "-ann", $name_template, `getRenderFarmControl "job_name"`);		
+}
+
+
+global proc SMUpdateImagePath(string $path_template)
+{
+	if($path_template == "") 
+		$path_template =		`SMRF_GetImagePathTemplate `;
+	optionVar -sv "SMRF_ImagePathTemplate"	$path_template;
+	string $names[] =					{"/",  "images",  "ImagesDrive",  "shot",  "scene",  "jobcode",  "jobname",  "client"};
+	string $flags[] =					{"/", "%images", "%ImagesDrive", "%shot", "%scene", "%jobcode", "%jobname", "%client"};
+	string $type_str;
+	string $type_parts[] ;
+	int $num_parts	 =				`tokenize $path_template "/" $type_parts`;
+	for($part in $type_parts)
+	{
+		int $index =					0;
+		for($flag in $flags)
+		{
+			if($flag == $part)
+			{
+				$type_str += $names[$index]+"/";
+				break;
+			}
+			else
+				$index++;
+		}
+	}
+	$type_str =				`substitute "/$" $type_str ""`; 
+	textFieldGrp( "-e", "-text", $type_str, "-ann", $path_template, `getRenderFarmControl "image_path_template"`);		
+	updateImagePreviewPath	`getImagePath`;
+}
+
+
+////--------------------------------------------------------------------------------------------
+//// for the pathbrowse button
+//global proc SMRenderFarmImagePathSelect(string $image_path_tfbg)
+//{
+//	global string $gDefaultFileBrowserDir;
+//	string $oldDir =			$gDefaultFileBrowserDir;
+//	$gDefaultFileBrowserDir =	`workspace -q -rd`+`workspace -q -fileRuleEntry "images"`;
+//	fileBrowser ("SMRenderFarmImagePathSelectCallback "+$image_path_tfbg) "Select"  ""  4;
+//	$gDefaultFileBrowserDir =	$oldDir;
+//}
+////--------------------------------------------------------------------------------------------
+//global proc SMRenderFarmImagePathSelectCallback(string $image_path_tfbg, string $path, string $type)
+//{
+////	if(`about -mac`) 
+////		$path =				convertMacPathToServerPath($path);
+//	string $path = 				textFieldGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);			
+//}
+
+
+
+
+//=====            ####  #### #   # ####  #### ####  #     ###  #   # #### ####   ####          =====
+//=====            #   # #    ##  # #   # #    #   # #    #   #  # #  #    #   # #              =====
+//=====            ####  ###  # # # #   # ###  ####  #    #####   #   ###  ####   ###           =====
+//=====            #   # #    #  ## #   # #    #  #  #    #   #   #   #    #  #      #          =====
+//=====            #   # #### #   # ####  #### #   # #### #   #   #   #### #   # ####           =====
+
+// return a semicolon delimited list of the renderlayers that are checked in the shot window.  Will return "" if layers is set to "Renderable" in shotlist.
+proc string getCheckedRenderLayers(string $layers_rl)
+{
+	string $row_children[] =			`layout -q -ca $layers_rl`;
+	string $frame_children[] =		`layout -q -ca $row_children[1]`;
+	string $sub_children[] =			`layout -q -ca $frame_children[0]`;
+	string $lr_check_cl =				$sub_children[0];
+	string $layers;
+	string $checks[] =				`layout -q -ca $lr_check_cl`;
+	if(`size $checks` != 0)
+		for($ck in $checks)
+		{
+			string $rl =		`checkBox -q -label $ck`;
+			if (`checkBox -q -v $ck`)
+				$layers = ($layers=="") ? $rl : $layers+";"+$rl;	
+		}
+	return $layers;
+}
+
+//----------------------------------------------------------------------------------------
+proc string getSelectedMenuItem(string $menuitems[])
+{
+	string $selected;
+	for($item in $menuitems)
+		if(`menuItem -q -rb $item`)
+			$selected = `menuItem -q -label $item`;
+	return $selected;
+}
+
+// change the name to utilize the layer substitution
+proc updateShotNameForRenderLayers(string $image_tfg, int $override, int $add_passes, int $add_camera, string $shots_rc)
+{
+	string $menus[] =				`textFieldGrp -q -popupMenuArray $image_tfg`;
+	string $menu_items[] =			`menu -q -itemArray $menus[0]`;
+	string $selected_item =			getSelectedMenuItem($menu_items);				// <shot>_  -- based off SMRF_ImageNameTemplateIndex
+	string $shot =					radioButton( "-q", "-label", `radioCollection -q -select $shots_rc`);
+	string $image_name;
+	///Bad Brian - but i just want it to always be on for deadline
+	$override = true;
+	int $template_index =			`optionVar -q "SMRF_ImageNameTemplateIndex" `;
+	int $use_layer_flag =			`useLayerFlag`;
+	int $add_layer_folder =			($override || $use_layer_flag) && ($template_index == 0 || $template_index == 2) ;
+	int $add_layer_image =			($override || $use_layer_flag) && $template_index < 2; 
+
+	//	shot/camera/layer/pass/shot_camera_layer_pass.ext
+	string $name = "" ;
+	string $subfolder = "" ;
+	
+	if ( `getAttr "defaultRenderGlobals.currentRenderer"` == "vray" ) //vray has its special crap
+	{
+		$subfolder =				($add_camera?$shot+"_<Camera>/":"")+($add_layer_folder?$shot+"_<Layer>/":"") ;
+		$name =					$shot+($add_camera?"_<Camera>":"")+($add_layer_image ?"_<Layer>":"") ;
+	}
+	else
+	{
+		if ($add_camera)
+		{
+			$subfolder =				$shot+($add_camera?"_<Camera>":"")+($add_layer_folder?"_<RenderLayer>":"")+($add_passes?"_<RenderPass>":"")+"/";//(
+			$name =					$shot+($add_camera?"_<Camera>":"")+($add_layer_image ?"_<RenderLayer>":"")+($add_passes?"_<RenderPass>":"");
+		}
+		else
+		{
+			$subfolder =				"";//(
+			$name =					$shot+($add_layer_image ?"_<RenderLayer>":"")+($add_passes?"_<RenderPass>":"");
+		}
+	}
+	$image_name =					(($override || $use_layer_flag || $add_passes || $add_camera) ? $subfolder : "")+$name;
+	
+	
+	
+	textFieldGrp -e -text $image_name $image_tfg;
+	updateImagePreviewPath "";
+}
+
+proc int checkNumberOfCameras()	//return true is more than one camera is set to render
+{
+	string $selected_shot_controls[] =		`getShotlistControlsForCurrentShot SMRenderFarmForm SMRenderFarmShotsRC`;
+	string $cam_str =					textField(  "-q", "-text", `getShotlistRowControl $selected_shot_controls "cam"`);
+	string $cams[];
+	int $num_cams =					`tokenize $cam_str ";" $cams`;
+	$add_camera =						($num_cams > 1);
+	return $add_camera;
+}
+global proc SMRF_MenuItemCheckBoxSelect(int $index, string $menu, string $image_tfg, string $renderLayers_override_cbg, string $passes_cbg, string $shots_rc)
+{
+//	string $menuitems[] =			`menu -q -itemArray $menu`;
+//	for($i=0; $i< `size $menuitems`;$i++)
+//		menuItem -e -checkBox ($i == $index) $menuitems[$i];
+	$add_camera =						`checkNumberOfCameras`;
+	updateShotNameForRenderLayers	$image_tfg `checkBoxGrp -q -v1 $renderLayers_override_cbg`  `checkBoxGrp -q -v1 $passes_cbg` $add_camera $shots_rc;
+	optionVar -iv "SMRF_ImageNameTemplateIndex" $index;
+}
+//----------------------------------------------------------------------------------------
+
+// Updates the render layers frame when turning it on or off
+global proc SMRFUpdateRenderLayersOverride(string $image_tfg, int $state, string $layers_rl, int $add_passes, string $shots_rc)
+{
+	string $row_children[] =			`layout -q -ca $layers_rl`;
+	frameLayout -e -cl (!$state) $row_children[1];
+	string $frame_children[] =		`layout -q -ca $row_children[1]`;
+	string $sub_children[] =			`layout -q -ca $frame_children[0]`;
+	string $lr_check_cl =				$sub_children[0];
+	string $layers;
+	string $checks[] =				`layout -q -ca $lr_check_cl`;
+	if(`size $checks` != 0)
+		for($ck in $checks)
+		{
+			string $rl =		`checkBox -q -label $ck`;
+			int $value =		($state) ? `getAttr ($rl+".renderable")`: 0;
+			checkBox -e -en $state -v $value $ck;
+		}
+	$add_camera =						`checkNumberOfCameras`;
+	updateShotNameForRenderLayers $image_tfg $state $add_passes $add_camera $shots_rc;	
+
+	// turn off the override for updating from the shot when the general override is turned off
+	string $override_update_cb =		$sub_children[1];
+	if($state==off)
+		checkBox -e -v off $override_update_cb;
+}
+
+// update the render layers' checkboxes in the framelayout when switching to a different shot
+proc updateRenderFarmLayersCheckboxes(string $image_tfg, string $layers, string $layers_rl, string $passes_cbg, string $shots_rc)
+{
+	int $add_passes =				(checkBoxGrp( "-q", "-v1", `getRenderFarmControl "passes"`));
+	string $row_children[] =			`layout -q -ca $layers_rl`;  //children of the layers override row
+	if($layers == "Renderable")
+	{
+		checkBoxGrp -e -v1 off $row_children[0];   // turn off override checkbox
+		SMRFUpdateRenderLayersOverride $image_tfg off $layers_rl $add_passes $shots_rc;
+	}else 
+	{
+		string $set_layers[];
+		tokenize $layers ";" $set_layers;
+
+		checkBoxGrp -e -v1 on $row_children[0];		//turn on override checkbox
+		frameLayout -e -cl off $row_children[1];	//show the frame holding the layers
+		string $frame_children[] =		`layout -q -ca $row_children[1]`;		//layers' layout
+		string $sub_children[] =			`layout -q -ca $frame_children[0]`;
+		string $lr_check_cl =				$sub_children[0];
+		string $checks[] =				`layout -q -ca $lr_check_cl`;
+		if(`size $checks` != 0)
+			for($ck in $checks)
+			{
+				string $layer =				`checkBox -q -label $ck`;
+				int $state =					stringArrayContains($layer, $set_layers);
+				checkBox -e -en on -v $state $ck;
+			}
+		
+//		updateShotNameForRenderLayers $image_tfg on $add_passes $shots_rc;	
+	}
+}
+
+
+
+//======                ###  #   # ####  ### #   #       #### ####   ###  #   # ####  ####           ======
+//======               #     #   # #    #    #  #        #    #   # #   # ## ## #    #               ======
+//======               #     ##### ###  #    ###         ###  ####  ##### # # # ###   ###            ======
+//======               #     #   # #    #    #  #        #    #  #  #   # #   # #        #           ======
+//======                ###  #   # ####  ### #   #       #    #   # #   # #   # #### ####            ======
+
+proc SMRFCheckFramesFolder()
+{
+	if(!`exists checkFrames`)
+	{
+		confirmDialog -message ("MEL script checkFrames.mel is required.");
+		error("MEL script checkFrames.mel is required.");
+	} 
+	else
+	{
+		string $preview_path =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "preview_path"`);
+		string $bits[];
+		int $num_bits =			`tokenize $preview_path "/" $bits`;
+		window -title "Check Frames" ;
+		columnLayout;
+			text -label "Select the top folder that contains the frames or subfolders of frames to check.";
+			string $sub_path =			(((`about -mac`)?"/":"")+$bits[0]+"/");
+			rowLayout -nc (2*$num_bits+1);
+				text -label $sub_path;
+				for($i = 1; $i<$num_bits-1; $i++)
+				{
+					$sub_path += $bits[$i]+"/";
+					button -label $bits[$i] -c ("checkFrames -1 -1 \""+$sub_path+"\" \"\"");
+					text -label "/";
+				}
+			columnLayout;
+				string $parent = "" ;
+				if ( `getAttr "defaultRenderGlobals.currentRenderer"` == "vray" ) //vray has its special crap
+				{
+					 $parent = `match "<Layer>" $bits[$num_bits-2]`=="" ? dirname($preview_path) : dirname(dirname($preview_path));
+				}
+				else
+				{
+					 $parent = `match "<RenderLayer>" $bits[$num_bits-2]`=="" ? dirname($preview_path) : dirname(dirname($preview_path));
+				}
+				
+				for($sub in `getFileList -folder $parent`)
+					button -label $sub;
+		showWindow;
+	}
+}
+
+
+proc string[] getCheckFramesArgs()
+{
+	string $list[];
+	string $layers_str =				getCheckedRenderLayers(`getRenderFarmControl "layers"`);	
+	string $layers[];
+	tokenize $layers_str ";" $layers;
+	for($layer in $layers)
+	{
+		int $start =					floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "start"`);			//	$start
+		int $end =					floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "end"`	);			//	$end
+		string $preview_path =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "preview_path"`);
+		
+		if ( `getAttr "defaultRenderGlobals.currentRenderer"` == "vray" ) //vray has its special crap
+		{
+			$preview_path =				`substitute "<Layer>" $preview_path $layer`;
+		}
+		else
+		{
+			$preview_path =				`substitute "<RenderLayer>" $preview_path $layer`;
+		}
+		
+		string $image_name_full =		textFieldGrp ( "-q", "-text",	`getRenderFarmControl "image"`);
+		$image_name =					`match "[^/]+$" $image_name_full`;
+		if ( `getAttr "defaultRenderGlobals.currentRenderer"` == "vray" ) //vray has its special crap
+		{
+			$image_name =					`substitute "<Layer>" $image_name $layer`;
+		}
+		else
+		{
+			$image_name =					`substitute "<RenderLayer>" $image_name $layer`;
+		}
+		
+		$list[`size $list`]	=			""+ $start +","+ $end +","+(`dirname $preview_path`+"/")+ ","+$image_name;		// {"start,end,path,image"}
+//		checkFrames $start $end (`dirname $preview_path`+"/") "";
+	}
+//print $list;
+	return $list;
+}
+
+global proc string[] SMRFCheckShotFrames(int $throwToCheckFrames, string $renderfarm_f, string $shots_rc, string $mode)	
+{
+	source checkFrames;
+	if($throwToCheckFrames)
+	{
+		checkFramesList true $renderfarm_f $shots_rc;  // use Shotlist Manager flag
+		return {};
+	}else
+	{
+		string $preview_path =			"";
+		string $buttons[] =				`radioCollection -q -collectionItemArray $shots_rc `;					// shots' radio buttons
+		int $num_shots =				`radioCollection -q -numberOfCollectionItems $shots_rc`;
+		string $cmd_args[] =			{};
+		switch($mode)
+		{
+			case "current":
+				$cmd_args =				`getCheckFramesArgs`;
+			break;
+			case "checked":
+			case "all":
+				for($i=0; $i<$num_shots; $i++)
+				{
+					string $cb =					`radioButton -q -ann $buttons[$i]`;	 // name of the checkbox for shot stored in -ann
+					if($mode == "all" || `checkBox -q -v $cb`)
+					{
+						radioCollection -e -sl $buttons[$i] $shots_rc;
+						SMRFUpdateRenderFarmSubmitWindow $renderfarm_f $shots_rc;
+					}
+					$cmd_args =		stringArrayCatenate($cmd_args, `getCheckFramesArgs`);
+				}
+			break;
+			case "folder":
+//				SMRFCheckFramesFolder;
+			break;
+			default:
+				error("Unrecognized mode: "+ $mode);
+		}	
+		return $cmd_args;
+	}	
+}
+
+
+
+
+//======                  ####   ###   ###  #     ####               ======
+//======                  #   # #   # #   # #    #                   ======
+//======                  ####  #   # #   # #     ###                ======
+//======                  #     #   # #   # #        #               ======
+//======                  #      ###   ###  #### ####                ======
+
+proc updateRPPools(string $pools[], string $layout)
+{
+	int $pools_vals[];
+	if(!`optionVar -exists "SMRP_UsePools"` || (size($pools)!=size(`optionVar -q "SMRP_UsePools"`))) 
+	{
+		optionVar -clearArray "SMRP_UsePools";
+		for($pool in $pools)
+			optionVar -iva "SMRP_UsePools"			1;
+	}
+	$pools_vals =						`optionVar -q "SMRP_UsePools"`;
+	if(`layout -q -numberOfChildren $layout` != 0) 
+		deleteUI `layout -q -ca $layout`;
+	for($i=0; $i<`size $pools`; $i++)
+	{
+		
+		catch ( `checkBox -p $layout -label $pools[$i]  -v $pools_vals[$i] -onc ("SMRF_UpdateCheckedPools "+$i+" 1") -ofc ("SMRF_UpdateCheckedPools "+$i+" 0")`) ;
+			 popupMenu -mm true;
+				menuItem -label "Deselect others" -c ("SMRFUncheckPools "+$layout+" "+$i);
+	}
+}
+
+proc updateRenderers(string $use_renderers[], string $all_renderers[])
+{
+	if (`optionVar -exists "SM_RenderFarm"`)
+	{
+		if (`optionVar -q "SM_RenderFarm"` == "Deadline")
+		{
+			return;
+		}
+	}
+
+	string $renderer_cb_rl	=		radioButton("-q", "-parent", 	`getRenderFarmControl "renderer"`);
+	if($renderer_cb_rl == "")
+		$renderer_cb_rl =			getParentTheHardWay(`getRenderFarmControl "renderer"`);
+	string $renderers_cbs[] =		`layout -q -ca $renderer_cb_rl`;
+	for($index in {0,1,2})
+		radioButton -e -label $use_renderers[$index] -manage ($use_renderers[$index]!="Empty") $renderers_cbs[$index];
+	string $renderer_cl =			`layout -q -p $renderer_cb_rl`;		// -parent flag does not work for 8.5
+	if($renderer_cl == "")
+		$renderer_cl =				getParentTheHardWay($renderer_cb_rl);
+
+	string $cl_kids[] =				`layout -q -ca $renderer_cl`;
+	string $renderers_fl_kids[] =		`layout -q -ca $cl_kids[3]`;  //BM_UPDATE changed from [0] to [3] to accomodate the new options ( autopick renders)
+	string $renderers_oms[] =		`layout -q -ca $renderers_fl_kids[0]`;
+	
+	///Added this incase use Renderers are not created yet.
+	string $currentRenderers[] = {  } ;
+	if ( `optionVar -exists "SMRP_UseRenderers"` ) 
+	{
+		$currentRenderers = `optionVar -q "SMRP_UseRenderers"` ; //BM_UPDATE added for below.
+	}
+	
+	int $current = 0 ; //BM_UPDATE also added to track below.
+	for($om in $renderers_oms)
+	{
+		deleteUI `optionMenu -q -ill $om`;
+		for($renderer in $all_renderers)
+			menuItem -label $renderer -p $om;
+		menuItem -label "Empty" -p $om;
+		
+		//BM_UPDATE Added in so that it auto picks the correct renderer string $tmp = `
+		if ( catchQuiet ( `optionMenu -e -v ( $currentRenderers [ $current] ) $om ` ) ) 
+		{
+			warning "Please update your Render pools list and prefered renderers." ;
+		}
+		
+		$current ++ ;
+		//BM_End
+	}
+}
+
+proc string[] SMRFQueryRenderPalServer(string $which)
+{
+	if(`optionVar -q "SMRP_RemoteControllerPath"` == "")	
+	{
+		confirmDialog -message ("Please set the RenderPal Remote Controller Path, and try again.");
+		error ("Please set the RenderPal Remote Controller Path, and try again.");
+	}
+	int $is_pools =			($which=="PoolNames");
+	print ("// Querying the RenderPal Server for "+($is_pools ? "pool names":"renderers")+"...\n"); refresh;
+	string $rpc_call =			system("\""+`optionVar -q "SMRP_RemoteControllerPath"`+"\" -compact -"+($is_pools ? "listpools":"listrenderers"));
+	string $lines[];
+	int $num_lines =			 `tokenize $rpc_call "\n\r" $lines`;
+	print "/*\n";
+	print $lines;
+	print "*/\n";
+	string $return[];
+	if($num_lines != 0)
+	{
+		optionVar -clearArray ($is_pools ? "SMRP_LastKnownPools" : "SMRP_LastKnownRenderers");
+		for($item in $lines)
+		{
+			if(!`gmatch $item "After Effects*"`)
+				optionVar -sva ($is_pools ? "SMRP_LastKnownPools" : "SMRP_LastKnownRenderers") $item;
+		}
+
+		$return =				$is_pools ? `optionVar -q "SMRP_LastKnownPools"` : `optionVar -q "SMRP_LastKnownRenderers"`;
+	}else
+		warning("\n"+($is_pools ? "Pool names":"Renderers")+" were not returned by RenderPal. Please check the Remote Controller Path.\n");
+		
+	return $return;
+}
+
+proc int parseRenderPalSubmission(string $result)
+{
+	int $value =				false;
+	string $lines[];
+	int $num_lines =			 `tokenize $result "\n\r" $lines`;
+//	int $i;
+//	for($line in $lines){
+//		print(($i++) + " "+$line);print "\n";}
+	if(`substring $lines[22] 1 24` == "Job submission succeeded")
+		$value =					true;
+	return $value;
+}
+//-----------------------------------------------------------------------------------------
+proc string[] getRenderPalRenderersOrPools(string $which)
+{
+	if(`optionVar -q "SMRP_RemoteControllerPath"` == "")	
+	{
+		confirmDialog -message ("Please set the RenderPal Remote Controller Path, and try again.");
+		error ("Please set the RenderPal Remote Controller Path, and try again.");
+	}
+	string $infos[];
+	int $ov_size ;
+	string $renderers[];
+
+	switch($which)
+	{
+		case "PoolNames":
+			string $pool_names[];
+			$ov_size  =			`optionVar -as "SMRP_LastKnownPools"`;
+
+			if($ov_size > 1)
+				$pool_names =			`optionVar -q "SMRP_LastKnownPools"`;
+			else
+			{
+				$pool_names =			SMRFQueryRenderPalServer($which); 
+				if(`size $pool_names` == 0)		// pools were not returned by RenderPal Remote Controller
+					$pool_names =			{"No", "Pools", "Were", "Found"};
+			}
+			$infos =		$pool_names;
+		break;
+		case "AllRenderers":
+			$ov_size  =			`optionVar -as "SMRP_LastKnownRenderers"`;
+
+			if($ov_size > 1)
+				$renderers =			`optionVar -q "SMRP_LastKnownRenderers"`;
+			else
+			{
+				$renderers =			SMRFQueryRenderPalServer($which); 
+				if(`size $renderers` == 0)		// renderers were not returned by RenderPal Remote Controller
+				{	
+					warning("Renderers were not returned by RenderPal Remote Controller");
+					$renderers =		{"mental ray for Maya/8.5+"};
+				}
+			}
+			$infos =		$renderers;
+		break;
+		case "UseRenderers":
+			$ov_size  =			`optionVar -as "SMRP_UseRenderers"`;
+
+			switch($ov_size)
+			{
+				case 0:
+					$renderers =		{"mental ray for Maya/8.5+","Empty","Empty"};
+					for($r in {"mental ray for Maya/8.5+","Empty","Empty"})
+						optionVar -sva "SMRP_UseRenderers" $r;
+				break;
+				case 1:
+					string $temp =			`optionVar -q "SMRP_UseRenderers"`;
+					$renderers =			{$temp}; 
+				break;
+				default:
+					$renderers =			`optionVar -q "SMRP_UseRenderers"`;
+			}
+			$infos =					$renderers;
+		break;
+		default:
+			error ("getRenderPalRenderersOrPools does not recognize query:" +$which);
+	}
+	return $infos;
+}
+
+global proc SMRFPoolsOrRenderers(string $which)
+{
+	int $is_pools =			($which=="PoolNames");
+	string $items[] =			`SMRFQueryRenderPalServer $which`;
+	if($is_pools)
+		updateRPPools $items `getRenderFarmControl "pools"`;
+	else
+		updateRenderers `getRenderPalRenderersOrPools "UseRenderers"` $items;
+}
+//-----------------------------------------------------------------------------
+
+proc string assemblePool(string $pool_cb_rl)
+{
+	string $pool_cbs[] =			`layout -q -ca $pool_cb_rl`;
+	string $pool;
+	int $allPools =				true;			// assume all pools until a false is found
+	for($i=0;$i<`size $pool_cbs`;$i++)
+		if(`checkBox -q -v $pool_cbs[$i]`)
+			if($pool == "")
+				$pool =				`checkBox -q -label $pool_cbs[$i]`;
+			else
+				$pool +=				";"+`checkBox -q -label $pool_cbs[$i]`;
+		else 
+			$allPools =				false;
+	if($allPools)
+		$pool =						"";
+	return $pool;
+}
+
+global proc SMRF_UpdateCheckedPools(int $index, int $value)
+{
+	int $checked_array[] =			`optionVar -q "SMRP_UsePools"`;
+	$checked_array[$index] =			$value;
+	optionVar -clearArray "SMRP_UsePools";
+	for($i=0; $i<`size $checked_array`; $i++)
+		optionVar -iva "SMRP_UsePools" $checked_array[$i];
+}
+
+
+//---------------------------------------------------------------------------------------------
+
+// for windows: run the batch file for sending multiple shots to render
+proc makeAndRunBatchFile(string $write_str)
+{
+	string $tmpdir =			`getenv TMPDIR`;
+	string $filename =			$tmpdir+"\\SMBatchCmd.cmd";
+	int $fileId=				`fopen $filename "w"`;
+	fprint $fileId $write_str;
+	fclose $fileId;
+	string $cmd =				("start \""+$filename+"\"");
+	print $cmd;print "\n";
+	print `system $cmd`;
+
+}
+
+//=====           ####  #### #   # ####  #### ####  ####   ###  #             =====
+//=====           #   # #    ##  # #   # #    #   # #   # #   # #             =====
+//=====           ####  ###  # # # #   # ###  ####  ####  ##### #             =====
+//=====           #   # #    #  ## #   # #    #  #  #     #   # #             =====
+//=====           #   # #### #   # ####  #### #   # #     #   # #####         =====
+
+
+//_BM_Update- it might just be me, but the renderlayers dont split up in render pal... thats why i did this.
+proc string subAssembleRenderCmdforRP(int $isBatch, string $cam, string $layer )
+{
+	string $file =				textFieldGrp( "-q", "-text",	`getRenderFarmControl "remote_file"`);		//	$file
+	if(`about -mac`)
+		$file =					convertMacPathToServerPath($file, "Shared");
+	string $job_name =  		textFieldGrp( "-q", "-text",	`getRenderFarmControl "job_name"`);			//	$job_name
+//	string $image_path = 		textFieldButtonGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);	//	$image_path
+	string $image_path = 		`getImagePath`;	
+
+	if(`about -mac`)
+		$image_path =				convertMacPathToServerPath($image_path, "Images");
+	float $width = 	`getAttr "defaultResolution.width"`;
+	float $height = `getAttr "defaultResolution.height"` ;
+	float $start =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "start"`);			//	$start
+	float $end =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "end"`	);			//	$end
+	float $splitting = 			floatFieldGrp(  "-q", "-v1",     `getRenderFarmControl "split"` ) ;        //Get Splitting
+	int $frames_chunk = 		intSliderGrp(  "-q", "-v",	`getRenderFarmControl "packet"`);			//	$packet
+	//string $cam_str =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	//string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	
+	//_BM_Update - get camera and layer
+	//get camera
+	string $cam_str;
+	
+	if ( $cam == "" )
+	{
+		$cam_str = textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	}
+	else
+	{
+		$cam_str = $cam ;
+	}
+	// get layer
+	string $layer_str ;
+	
+	if ( $layer == "" )
+	{
+		$layer_str = getCheckedRenderLayers(`getRenderFarmControl "layers"`);
+	}
+	else
+	{
+		$layer_str = $layer ;
+		//$job_name += "_" + $layer ;
+	}
+	
+	string $image_name = 		textFieldGrp( "-q", "-text",	`getRenderFarmControl "image"`);			//	\$image
+	string $renderer =			radioButton("-q", "-label", (	`getRenderFarmControl "renderer"`));		//	$renderer
+	string $renderType = "" ;
+	
+	//BM_UPDATE - Now we find out which render to fix our layer names for vray or mental ray or whatever.
+	if ( `optionVar -q "SMRF_AutopickRenderer"` == 1 )
+	{
+		//double check there is something in $layer_str
+		if ( $layer_str != "" ) 
+		{
+			string $myRenderLayers[]  = `ls $layer_str` ;
+			string $result ="" ;
+			string $defaultResult = "" ;
+			string $autoPickRenderers[] = `optionVar -q "SMRF_Renderer"` ;
+			string $renders[] = `listConnections -c true -p true defaultRenderGlobals.currentRenderer` ;
+
+			for ( $i in $renders ) 
+			{
+				if ( $i != "defaultRenderGlobals.currentRenderer" )
+				{
+					string $buffer[];
+					int $numTokens = `tokenize $i "." $buffer`;
+					
+					for ( $j in $myRenderLayers ) //look and see if this layer is the plug.
+					{
+						if ( $j == $buffer[0] || $buffer[0] == "defaultRenderLayer" ) //hey it matches... what the fuck! -grab the renderer, or it is the default layer! :D
+						{	            
+							int $mySize = size ( $i ) -4 ;
+							string $substr = `substring $i 1 $mySize` ;
+							
+							if ( catchQuiet ( `getAttr ( $substr + "value" )` ) == 0 && $buffer[0] == "defaultRenderLayer"  )
+							{
+								$defaultResult =  `getAttr ( $substr + "value" )` ;
+							}
+							else if ( catchQuiet ( `getAttr ( $substr + "value" )` ) == 0 )
+							{
+								$result =  `getAttr ( $substr + "value" )` ;
+							}
+							
+						}
+					}
+					
+				}
+			}
+			if ( $result == "" && $defaultResult != "" ) //if it fails to get the connected attribute, we use the current renderer as there is no overrides
+			{
+				$result = $defaultResult  ;
+			}
+			else if ( $result == "") //if it fails to get the connected attribute, we use the current renderer as there is no overrides
+			{
+				$result = `getAttr "defaultRenderGlobals.currentRenderer"` ;
+			}
+			
+			$renderType = $result ;
+		}
+		$image_name =  SM_convertImageNameAccordingToRenderer ( $image_name , $renderType ) ;
+		$renderer = SM_autoPickRenderer ( $renderType ) ;
+	}
+	
+	//_BM_Update -- remove Namespace bullcrap - poo anny!
+	//since I cant remove the <Renderlayer> tag without added layers, i am using this just for the jobName.
+	string $niceLayerName = $layer_str ;
+	if ( `optionVar -exists "SMRF_IgnoreNamespaces"` == 0 )
+	{
+		optionVar -iv "SMRF_IgnoreNamespaces" 1 ;
+	}
+
+	if ( `optionVar -q "SMRF_IgnoreNamespaces"` == 1 )
+	{
+		string $buffer[];
+		$numTokens = `tokenize $layer_str ":" $buffer` ;
+		if ( size ( $buffer ) > 1 )
+		{
+			$niceLayerName = $buffer[size($buffer)-1] ;
+		}
+		
+	}
+	else
+	{//remove the colons they dont like it in paths.
+		$niceLayerName = substituteAllString($layer_str, ":", "_"); 
+	}
+	
+	$job_name += "_" + $niceLayerName ;
+	//  Maya is lame... unless it has the <RenderLayer> flag it forces the layers in the beginning.
+	//So i will use this to find out how long the path is in the mean time.
+	string $fullOnHardcorePath =  $image_path + "/" ;
+	
+	if ( $layer_str != "" && $layer_str != "Renderable" )//dont do this if this is the case.
+	{
+		string $outPathArray[] ;
+		$numTokens = `tokenize $image_name "<>" $outPathArray`;
+		
+		for ( $t in $outPathArray)
+		{
+			if ( $t == "RenderLayer" || $t == "Layer" ) //mental ray and Vray
+			{
+				$fullOnHardcorePath += $layer_str ;
+			}
+			else if ( $t == "camera" ) //mental ray and Vray
+			{
+				$fullOnHardcorePath += $cam_str ;
+			}
+			else
+			{
+				$fullOnHardcorePath += $t ;
+			}
+		}
+	}
+	
+	///CHECK THE PATH LENGTH   SM_ImagePathMaxLength
+	if ( `optionVar -exists "SM_ImagePathMaxLength"` == 0 )  //init this crap
+	{
+		optionVar -iv "SM_ImagePathMaxLength" 239 ; //this is the default for Meditech Server, change to 255 for everyone else.
+	}
+	
+	int $pathMaxLength = `optionVar -q "SM_ImagePathMaxLength"` ;
+	//print ( $pathMaxLength + "   " + size( $fullOnHardcorePath) + " \n" ) ;
+	if (  $pathMaxLength < size( $fullOnHardcorePath ) ) 
+	{
+		string $pathResponse = `confirmDialog -title "Image path Might be to long." 
+					  -message ( "Image path is to long for layer - " + $layer_str +  ". Please shorten path by having a shorter layer name or shot name. Currrent path length is " + size( $fullOnHardcorePath) + "." )
+					  -button "Submit Anyways" 
+					  -button "Dont Submit" 
+					  -defaultButton "Dont Submit" 
+					  -cancelButton "Dont Submit" 
+					  -dismissString "Dont Submit" ` ;
+					  
+		if ( $pathResponse == "Dont Submit" )
+		{
+			return "" ; // do nothing command.
+		}
+	}
+	
+	//BM_End  
+	int $replace =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "replace"`);			//	$
+	int $priority =			intSliderGrp( "-q", "-v",	`getRenderFarmControl "priority"`);		//	$priority
+	int $urgent =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "urgent"`);			//	$urgent
+	int $paused =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "paused"`);			//	$paused
+	string $pool =				assemblePool(`getRenderFarmControl "pools"`);
+	string $note =				textFieldGrp( "-q", "-text",	`getRenderFarmControl "note"`);			//	$note
+	string $project =			`workspace -q -rd`;
+	if(`about -mac`)
+		$project =				convertMacPathToServerPath($project, "Shared");
+
+	
+//	if ($frames_chunk == 0)		$frames_chunk = 5;
+	string $splitmode =			"2,"+$frames_chunk;		//split 2: frames per chunk
+//	string $batch_flags =		($isBatch) ? "\"\" /MIN /wait " : "\"\" /MIN ";
+	string $cmd =				(`about -mac`) ? 
+//								"/Applications/RenderPal/rprccmd/rprccmd"  ("start "+$batch_flags+"\"C:/Program Files/RenderPal V2/CmdRC/RpRcCmd.exe\" ");
+//								`optionVar -q "SMRP_RemoteControllerPath"`: ("start "+$batch_flags+"\""+`optionVar -q "SMRP_RemoteControllerPath"`+"\" ");
+								//  odd quote requirement for windows \"\" at the start
+								`optionVar -q "SMRP_RemoteControllerPath"`: "\"\""+(toNativePath(`optionVar -q "SMRP_RemoteControllerPath"`)+"\"");
+
+	if(`optionVar -ex "SMRP_Login"` && `optionVar -q "SMRP_Login"`!="login:password")
+	{
+		$cmd+=					" "+`optionVar -q "SMRP_Login"`;
+	}else
+		print ("// Shotlist Manager -> RenderPal login info not found: using defaults.\n");
+
+
+	$cmd +=						" -frames \""+ $start + "-"+ $end +"\"";
+	//_BM_Update -- required values for frame splitting
+	if ( $splitting > 1 ) 
+	{
+		$cmd += " -width " + $width ;
+		$cmd += " -height " + $height ;
+	}
+	if($cam_str!= "" || $cam_str!="Renderable")
+		$cmd +=					" -camera \""+ $cam_str+"\"" ;
+	if(!$replace)
+		$cmd +=					" -rep";
+		
+	if($image_name!= "")
+	{
+		$cmd +=					" -outfile \""  + $image_name+"\"";
+	}
+	if($layer_str!= "" && $layer_str != "Renderable")
+		$cmd +=					" -layer \"" + $layer_str+"\"";
+		
+	if($image_path!= "")
+	{
+		$cmd +=					" -outdir \"" + $image_path+"/\"";
+	}
+	if($project!= "")
+//		$cmd +=					" -projectdir \"" + $project+"\"";
+		$cmd +=					" -projdir \"" + $project+"\"";
+//	$cmd +=						" -n 0";			// use all processors
+
+	if($job_name!= "")
+	{
+//		if($layer!= "")
+//			$job_name+=				"_"+$layer;
+		$cmd +=					" -nj_name \""+ $job_name +"\"";
+	}
+	$cmd +=					" -nj_priority "+$priority;
+	if($urgent)				
+		$cmd +=					" -nj_urgent";
+	$cmd +=					" -nj_renderer \"" + $renderer+"\"";
+	//_BM_Add splitting
+	if ( $splitting > 1 )
+	{
+		$cmd +=	" -nj_slicemode \"2," + $splitting+ "," +$splitting+",0,<imgname>_<current>_of_<total>\"";
+	}
+	//_BM_ add email address
+	if (  `optionVar -ex "SMRP_EmailAddress"` &&`optionVar -q "SMRP_EmailAddress"` != "" )
+		$cmd +=					" -nj_emailrecpt \""+ `optionVar -q "SMRP_EmailAddress"` +"\"";	
+	if ($frames_chunk != 0)
+		$cmd +=					" -nj_splitmode \""+ $splitmode +"\"";
+	if($note!= "" && `match "^[ ]+$" $note` == "")
+		$cmd +=					" -nj_notes \"" + $note+"\"";
+	if($pool!= "")
+		$cmd +=					" -nj_pools \"" + $pool+"\"";
+	if($paused)
+		$cmd+=					" -nj_paused";
+	if(0)
+		$cmd+=					" -rp_cmd ";//+$prerender_mel;
+	$cmd +=					" \""+ $file+"\"";
+	
+	print $cmd;
+	return $cmd;
+}
+
+proc string assembleRenderCmdforRP(int $isBatch)
+{
+	string $return;
+	string $cam_str =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	string $layers[];
+	if ($layer_str == "") // i.e. "Renderable" : create the effective list of render layers such that the job may be split
+	{
+		for($rl in `ls -type "renderLayer"`)
+			if(`getAttr ($rl+".renderable")`)
+				$layers[`size $layers`] =			$rl;
+	} else
+		$layers =		`stringToStringArray $layer_str ";"`;
+	
+	if ( `optionVar -q "SMRF_SeparateLayers"` == 1 || `optionVar -q "SMRF_AutopickRenderer"` == 1  )
+	{
+		int $i = 0;																	// count number of commands returned
+		for($cam in `stringToStringArray $cam_str ";"`)
+		{
+			for($layer in $layers)
+			{
+				if($i>0) 
+					$return += "\n";								// multiple cameras or layers will create multiple commands separated by \n
+				$return += `subAssembleRenderCmdforRP $isBatch $cam $layer`;
+				$i++;
+			}
+		}
+	}
+	else
+	{
+		$return = `subAssembleRenderCmdforRP $isBatch "" ""`;
+	}
+	
+	return $return;
+}
+//_BM_END UPDATE
+
+// return a string to render the current command - to be run with system
+/*proc string[] assembleRenderCmds(int $isBatch)
+{
+	string $cmds[];
+	string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	string $layers[] =			`convertTextFieldToArray $layer_str`;
+	int $num_layers =			`size $layers`;
+	for($layer in $layers)
+		$cmds[`size $cmds`]=		`assembleRenderCmdPerLayer $isBatch $layer $num_layers`;
+	return $cmds;
+}*/
+
+global proc string SM_convertImageNameAccordingToRenderer ( string $image_name , string $renderType ) 
+{
+	string $newString = $image_name ;
+	
+	if ( $renderType == "vray" )
+	{
+		$newString = substituteAllString ( $newString  , "<RenderLayer>" , "<Layer>" ) ; 
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+	}
+	else
+	{
+		$newString = substituteAllString ( $newString , "<Layer>" , "<RenderLayer>" ) ; 
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+	}
+	
+	return $newString ;
+}
+
+
+global proc string SM_autoPickRenderer (  string $renderType ) 
+{
+	string $autoPickRenderers[] = `optionVar -q "SMRF_Renderer"` ;
+	string $useRenders[] = `optionVar -q "SMRP_UseRenderers"` ;
+	string $defaultRender = "" ;
+	string $newRender = "" ;
+	
+	for ( $i=0; $i<size($autoPickRenderers); $i++ )
+	{
+		if ( $autoPickRenderers[$i] == "default" )
+		{
+			$defaultRender = $useRenders [ $i ] ;
+		}
+		
+		if ( $autoPickRenderers[$i] == $renderType )
+		{
+			$newRender = $useRenders [ $i ] ;
+		}
+	}
+	
+	if ( $newRender == "" )
+	{
+		$newRender = $defaultRender ;
+	}
+	
+	//Available Types 
+	//mayaHardware //mentalRay //vray //mayaHardware2 //mayaVector //mayaSoftware
+	
+	return $newRender ;
+}
+
+global proc string SM_convertImageNameFULL ( string $layer, string $image_name ,string $cameraName , string $renderType ) 
+{
+	string $newString = $image_name ;
+	
+	if ( $renderType == "vray" )
+	{
+		$newString = substituteAllString ( $newString  , "<Layer>" , $layer ) ; 
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+	}
+	else
+	{
+		$newString = substituteAllString ( $newString , "<RenderLayer>" , $layer ) ; 
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+		//$newString = SM_removeAndReplaceString ( "" , "" , $image_name ) ;
+	}
+	
+	//BM_NEEDS UPDATED - Padding, camera, etc.
+	$newString = substituteAllString ( $newString , "<Camera>" , $cameraName ) ;
+
+	print ("\n"+ $newString);
+	return $newString ;
+}
+
+global proc string SM_Remove_rs ( string $layer ) 
+{
+	$layer = substituteAllString ( $layer  , "rs_" , "" ) ; 
+
+	return $layer ;
+}
+
+//======                  ####   ###  #####  ### #   #                 ======
+//======                  #   # #   #   #   #    #   #                 ======
+//======                  ####  #####   #   #    #####                 ======
+//======                  #   # #   #   #   #    #   #                 ======
+//======                  ####  #   #   #    ### #   #                 ======
+
+
+global proc SMRF_OpenCommandWindow()
+{
+	string $location =		dirname(textFieldGrp("-q", "-text", `getRenderFarmControl batch_file`));
+	if(`about -mac`)
+		system "open Terminal";
+	else if(`about -nt`)
+	{
+		system ("start cmd /k pushd "+`toNativePath $location`);
+	}
+
+}
+
+
+//------------------------------------------------------------------
+
+proc string subAssembleLocalBatchCmd(string $file, string $image_path, float $start, float $end, string $cam, string $image_name, string $layers, string $renderer, int $replace, string $project)
+{
+	string $cmd =				(`about -mac`) ? 
+								(`getenv MAYA_LOCATION`+"/bin/Render ") : ("\""+`getenv MAYA_LOCATION`+"/bin/Render.exe\" ");
+	if($renderer!= "" && $renderer!="Empty")
+		$cmd +=					" -r " + $renderer;
+	$cmd +=					" -s "+ $start ;
+	$cmd +=					" -e "+ $end ;
+	if($cam!= "" || $cam!="Renderable")
+		$cmd +=					" -cam \""+ $cam+"\"" ;
+	if(!$replace)
+		$cmd +=					" -rep";
+	if($image_name!= "")
+		$cmd +=					" -im \"" + $image_name+"\"";
+	if($layers!= "")
+		$cmd +=					" -rl \"" + $layers+"\"";
+	if($image_path!= "")
+		$cmd +=					" -rd \"" + $image_path+"\"";
+	if($project!= "")
+		$cmd +=					" -proj \"" + $project+"\"";
+
+	$cmd +=					" \""+ $file+"\"";
+
+	print $cmd; print "\n";
+	return $cmd;
+
+}
+
+global proc string assembleLocalBatchCmd()
+{
+	string $return;
+	string $file =				textFieldGrp( "-q", "-text",	`getRenderFarmControl "remote_file"`);		//	$file
+//	string $image_path = 		textFieldButtonGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);	//	$image_path
+	string $image_path = 		`getImagePath`;			
+	float  $start =			floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "start"`);		//	$start
+	float  $end =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "end"`	);		//	$end
+	string $cam_str =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);		//	$cam_str
+	string $image_name = 		textFieldGrp( "-q", "-text",	`getRenderFarmControl "image"`);		//	$image
+	string $layers =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);			//	$layers
+	string $renderer =			radioButton( "-q", "-label",	`getRenderFarmControl "renderer"`);	//	$renderer
+	int    $replace =			checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "replace"`);		//	$
+	string $project =			`workspace -q -rd`;
+	
+	for($cam in `stringToStringArray $cam_str ";"`)
+		$return += `subAssembleLocalBatchCmd $file $image_path $start $end $cam $image_name $layers $renderer $replace $project`;
+	return $return;
+}
+
+// write the string in the file
+global proc SMRenderFarmWriteShellScript(string $write_str, string $filename, string $filetype)
+{
+//	if(`about -mac`)
+//		$filename += ".sh";
+//	else
+//		$filename += ".bat";
+	int $fileId=				`fopen $filename "w"`;
+	print ("// Writing to file: " + $filename + "\t fileId: " + $fileId + "\n");
+	fprint $fileId $write_str;
+	fclose $fileId;
+	if(`about -mac`)
+		system ("chmod +x " + $filename);
+//	openFolder(`dirname $filename`);
+
+}
+/*
+// write the single shot or all shots to a shell script
+global proc SMRenderFarmShellScript(string $renderfarm_f, string $shots_rc, string $mode, int $forRF)
+{
+	string $write_str;
+	if($mode == "current")
+		if($forRF)												//is the command for RenderPal or local batch
+		{
+			string $rcmd =					`assembleRenderCmdforRP 1`;
+			$write_str +=					$rcmd +"\n";
+		}
+		else
+			$write_str +=					`assembleLocalBatchCmd `+"\n";
+	else								//mode is all or checked
+	{
+		string $buttons[] =				`radioCollection -q -cia $shots_rc `;
+		int $num_shots =				`radioCollection -q -nci $shots_rc`;
+		string $cmd;
+		for($i=0; $i<$num_shots; $i++)
+		{
+			string $cb =					`radioButton -q -ann $buttons[$i]`;
+			if($mode == "all" || `checkBox -q -v $cb`)
+			{
+				radioCollection -e -sl $buttons[$i] $shots_rc;
+				SMRFUpdateRenderFarmSubmitWindow $renderfarm_f $shots_rc;
+				if($forRF)												//is the command for RenderPal or local batch
+				{
+					string $rcmd =					`assembleRenderCmdforRP 1`;
+					$write_str +=					$rcmd +"\n";
+				}
+				else
+					$write_str +=					`assembleLocalBatchCmd `+"\n";
+			}
+		}
+	}
+//	fileBrowser ("SMRenderFarmWriteShellScript \""+encodeString($write_str)+"\" " ) "Save" "" 1 ;
+	SMRenderFarmWriteShellScript $write_str ;
+}
+*/
+
+//=====           ####   ##   ### #  # ####  #   # ####  #   # ##### ####          =====
+//=====           #   # #  # #    # #  #   # #   # #   # ##  # #     #   #         =====
+//=====           ####  #### #    ##   ####  #   # ####  # # # ###   ####          =====
+//=====           #   # #  # #    # #  #   # #   # #   # #  ## #     #   #         =====
+//=====           ####  #  #  ### #  # ####   ###  #   # #   # ##### #   #         =====
+
+// portions taken from performExportToBackburner.mel
+
+proc createOrResetOptionVarsForBackBurner(int $forceFactorySettings)
+{
+	if ($forceFactorySettings || !`optionVar -exists "bb_ManagerName"`)				// bb_ManagerName bb_ServerGroup bb_RendererPath bb_BackburnerPath
+		optionVar -stringValue "bb_ManagerName" "";
+	if ($forceFactorySettings || !`optionVar -exists "bb_ServerGroup"`)				// bb_ServerGroup
+		optionVar -stringValue "bb_ServerGroup" "";
+	if ($forceFactorySettings || !`optionVar -exists "bb_RendererPath"`)				// bb_RendererPath
+	{
+		string $rendererLocation = `getenv "MAYA_LOCATION"` + "/bin/Render";
+		optionVar -stringValue "bb_RendererPath" $rendererLocation;
+	}
+	if ($forceFactorySettings || !`optionVar -exists "bb_BackburnerPath"`)			// bb_BackburnerPath
+	{
+		string $backburnerDir = "C:/Program Files/Autodesk/Backburner/cmdjob.exe";
+		
+		if (`about -win64`)
+			$backburnerDir = "C:/Program Files (x86)/Autodesk/Backburner/cmdjob.exe";
+		else if (`about -linux`)
+			$backburnerDir = "/usr/discreet/backburner/cmdjob";
+		else if(`about -mac`)
+			$backburnerDir = "/usr/discreet/backburner/cmdjob";
+			
+		optionVar -stringValue "bb_BackburnerPath" $backburnerDir;
+	}
+}
+
+proc string createTaskListFile(string $jobName, int $startFrame, int $endFrame, int $taskSize)
+{
+    // Create the empty task file
+    //
+    string $ppath = `internalVar -userTmpDir`;
+    string $outPath = $ppath + $jobName + ".txt";
+    int $fileId = `fopen $outPath "w"`;
+    if($fileId == 0)
+    {
+        string $errorMsg = (uiRes("m_performExportToBackburner.kTaskFileError"));
+        error (`format -s $outPath $errorMsg`);
+    }
+        
+    // Populate the file with data
+    //
+    int $i;
+    $taskSize--;
+    for($i = $startFrame ;$i <= $endFrame; $i += $taskSize+1)
+    {
+        int $endMarker;
+        if (($i + $taskSize) > $endFrame)
+            $endMarker=$endFrame;
+        else
+            $endMarker=($i + $taskSize);
+        fprint $fileId ("frames" + ($i) + "-" + ($endMarker) + "\t" + ($i) + "\t" + ($endMarker) + "\n");
+    }
+    fclose $fileId;
+    
+    return $outPath;
+}
+
+//------------------------------------------------
+
+proc string subAssembleRenderCmdforBB(int $isBatch, string $cam, string $layer)
+{
+	string $file =				textFieldGrp( "-q", "-text",	`getRenderFarmControl "remote_file"`);		//	$file
+	if(`about -mac`)
+		$file =					convertMacPathToServerPath($file, "Shared");
+	string $job_name =  		textFieldGrp( "-q", "-text",	`getRenderFarmControl "job_name"`);			//	$job_name
+//	string $image_path = 		textFieldButtonGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);	//	$image_path
+	string $image_path = 		`getImagePath`;			
+	if(`about -mac`)
+		$image_path =				convertMacPathToServerPath($image_path, "Images");
+
+	float $start =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "start"`);			//	$start
+	float $end =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "end"`	);			//	$end
+	int $frames_chunk = 		intSliderGrp(  "-q", "-v",	`getRenderFarmControl "packet"`);			//	$packet
+//	string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	string $image_name = 		textFieldGrp( "-q", "-text",	`getRenderFarmControl "image"`);			//	$image
+	string $renderer =			radioButton( "-q", "-label",	`getRenderFarmControl "renderer"`);		//	$renderer
+	string $renderer_cmd_path =	`getenv "MAYA_LOCATION"` + "/bin/Render";
+	int $paused =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "paused"`);			//	$paused
+	string $pool =				assemblePool(`getRenderFarmControl "pools"`);
+	string $bb_description =		textFieldGrp( "-q", "-text",	`getRenderFarmControl "bb_description"`);			//	$bb_description
+	int $bb_priority =			intSliderGrp( "-q", "-v",	`getRenderFarmControl "bb_priority"`);		//	$bb_priority
+	string $bb_manager =		textFieldGrp( "-q", "-text",	`getRenderFarmControl "bb_manager"`);		//	$bb_manager
+	string $bb_group =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "bb_group"`);		//	$bb_group
+	string $task_file =			`createTaskListFile $job_name $start $end $frames_chunk`;
+	string $render_cmd_path =	textFieldGrp( "-q", "-text",	`getRenderFarmControl "render_cmd_path"`);	//	$render_cmd_path
+	int $bb_timeout =			intSliderGrp( "-q", "-v",	`getRenderFarmControl "bb_timeout"`);		//	$bb_timeout
+	string $project =			`workspace -q -rd`;
+	if(`about -mac`)
+		$project =				convertMacPathToServerPath($project, "Shared");
+
+//	string $batch_flags =		($isBatch) ? "\"\" /MIN /wait " : "\"\" /MIN  /B";
+	string $cmd =				(`about -mac`) ? 
+//								"/Applications/RenderPal/rprccmd/rprccmd"  ("start "+$batch_flags+"\"C:/Program Files/RenderPal V2/CmdRC/RpRcCmd.exe\" ");
+//								`optionVar -q "SMRP_RemoteControllerPath"`: ("start "+$batch_flags+"\""+`optionVar -q "SMRP_RemoteControllerPath"`+"\" ");
+								//  odd quote requirement for windows \"\" at the start
+								`optionVar -q "bb_BackburnerPath"`: "\"\""+(toNativePath(`optionVar -q "bb_BackburnerPath"`)+ "\"" );
+
+	if($job_name!= "")
+		$cmd +=					" -jobName \""+ $job_name+"-"+$layer +"\"";
+	if($bb_description!= "" && `match "^[ ]+$" $bb_description` == "")
+		$cmd +=					" -description \"" + $image_path+" - " + $bb_description+"\"";
+	if($bb_manager!= "")
+		$cmd +=					" -manager \""+ $bb_manager+"\"";
+	if($bb_group!= "")
+		$cmd +=					" -group \""+ $bb_group+"\"";
+	if($paused)
+		$cmd+=					" -suspended";
+	$cmd +=					" -priority "+$bb_priority;
+	$cmd +=					" -timeout "+$bb_timeout;
+	$cmd +=					" -taskList \""+ $task_file +"\" -taskName 1";
+	$cmd +=					" \""+$render_cmd_path+"\"";
+	if($renderer!= "" && $renderer!="Empty")
+		$cmd +=					" -r " + $renderer;
+	$cmd +=					" -s %tp2 -e %tp3";
+	if($cam!= "" && $cam!="Renderable")
+		$cmd +=					" -cam "+ $cam+"" ;
+	if($project!= "")
+		$cmd +=					" -proj \"" + $project+"\"";
+	if($image_path!= "")
+		
+		$cmd +=					" -rd \"" + $image_path+"\"";
+	if($image_name!= "")
+	{
+//		$image_name =				`substituteAll "<RenderLayer>" $image_name "%l"`;
+		$cmd +=					" -im \"" + $image_name+"\"";
+//		$cmd +=					" -preRender \"setAttr defaultRenderGlobals.imageFilePrefix -type \\\"string\\\" \\\""+$image_name+"\\\"";
+	}
+
+//	if($layer_str!= "" && $layer_str != "Renderable")
+//		$cmd +=					" -rl \"" + $layer_str+"\"";
+	if($layer!= "" && $layer != "Renderable")
+		$cmd +=					" -rl \"" + $layer+"\"";
+
+	$cmd +=					" \""+ $file+"\"";
+
+	return $cmd;
+}
+
+proc string assembleRenderCmdforBB(int $isBatch)
+{
+	string $return;
+	string $cam_str =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	string $layers[];
+	if ($layer_str == "") // i.e. "Renderable" : create the effective list of render layers such that the job may be split
+	{
+		for($rl in `ls -type "renderLayer"`)
+			if(`getAttr ($rl+".renderable")`)
+				$layers[`size $layers`] =			$rl;
+	} else
+		$layers =		`stringToStringArray $layer_str ";"`;
+
+	int $i = 0;																	// count number of commands returned
+	for($cam in `stringToStringArray $cam_str ";"`)
+	{
+		for($layer in $layers)
+		{
+			if($i>0) 
+				$return += "\n";								// multiple cameras or layers will create multiple commands separated by \n
+			$return += `subAssembleRenderCmdforBB $isBatch $cam $layer`;
+			$i++;
+		}
+	}
+	return $return;
+}
+
+
+//======         ######  #######    #    ######  #       ### #     # #######            ======
+//======         #     # #         # #   #     # #        #  ##    # #                  ======
+//======         #     # #        #   #  #     # #        #  # #   # #                  ======
+//======         #     # #####   #     # #     # #        #  #  #  # #####              ======
+//======         #     # #       ####### #     # #        #  #   # # #                  ======
+//======         #     # #       #     # #     # #        #  #    ## #                  ======
+//======         ######  ####### #     # ######  ####### ### #     # #######            ======
+
+int $SMRF_deadlineInitialized =0;
+
+/// ------  Brian's Stolen healper script for the stolens.
+global proc SMRF_GetDeadlineJsonFile()
+{
+	global int $SMRF_deadlineInitialized;
+	if ($SMRF_deadlineInitialized != 1)
+	{
+		string $subInfoString = SMRF_CallDeadlineCommand( "-JSON -GetSubmissionInfo Pools Groups MaxPriority TaskLimit UserHomeDir RepoDir:submission/Maya/Main RepoDir:submission/Integration/Main RepoDir:submission/TileRendering/Main", false );
+		python( "import json; deadlineSubmissionInfo=json.loads('" + encodeString($subInfoString) + "')['result']" );
+
+		$SMRF_deadlineInitialized = 1;
+	}
+}
+
+//--------------STOLEN FROM DEADLINE!!!-----------
+proc SMRF_FindAlembicPaths( string $outFilepaths[] )
+{	
+	//Retrieve the path to each Alembic File reference by the scene and add them to outFilepaths
+	string $alembicNodes[] = `ls -type "AlembicNode"`;
+	for( $node in $alembicNodes)
+	{
+		string $alembicPath = `getAttr ($node+".abc_File")`;
+		if( size( $alembicPath ) > 0 )
+		{
+			$outFilepaths[size($outFilepaths)] = $alembicPath;
+		}
+	}
+}
+
+global proc string[] SMRF_FindAssetPaths()
+{
+	string $renderer = SMRF_GetCurrentRenderer();
+	string $filepaths[0];
+	string $cacheFilePaths[0];
+	string $derivativeTxFiles[0];
+	if( SMRF_MayaVersion() >= 2014 )
+	{
+		// Gets all basic assets, no special cases.
+		$filepaths = SMRF_find_asset_paths();
+		
+		// Get all Redshift cache files
+		if( $renderer == "redshift" )
+		{
+			SMRF_get_redshift_cache_files( $filepaths, $cacheFilePaths );
+			$filepaths = `stringArrayCatenate $filepaths $cacheFilePaths`;
+		}
+	}
+	
+	SMRF_FindAlembicPaths( $filepaths );	
+	return `stringArrayRemoveDuplicates( $filepaths )`;
+}
+
+global proc SMRF_get_redshift_cache_files( string $sourceFiles[], string $outRedshiftCacheFiles[] ) {
+	
+	for( $sourceFile in $sourceFiles ){
+		string $sourceDirectory = dirname( $sourceFile );
+		string $oldExtension = fileExtension( $sourceFile );
+		string $filename = basename( $sourceFile, $oldExtension );
+		string $cacheFiles[] = `getFileList -folder $sourceDirectory -filespec ($filename+"rs*bin")`;
+		for( $cacheFile in $cacheFiles )
+		{
+			$outRedshiftCacheFiles[ size( $outRedshiftCacheFiles ) ] = ( $sourceDirectory +"/"+ $cacheFile );
+		}
+	}
+}
+
+proc int SMRF_is_ignorable_attribute( string $attr )
+{
+	global string $dl_ignorable_asset_attributes[];
+	return `stringArrayContains $attr $dl_ignorable_asset_attributes`;
+}
+
+global proc string[] SMRF_find_asset_paths()
+{
+	filePathEditor -refresh;
+	string $file_paths[];
+	string $dirs[] = `filePathEditor -q -listDirectories ""`;
+	for( $dir in $dirs )
+	{
+		string $files[] = `filePathEditor -q -withAttribute -listFiles $dir`;
+		int $i;
+		for( $i = 0; $i<size($files); $i+=2)
+		{
+			if( !`SMRF_is_ignorable_attribute $files[$i+1]` )
+			{
+				string $file_path = $dir + "/" + $files[$i];
+				//print("Found Asset: " + $files[$i+1] + " - " + $file_path + "\n" );
+				$file_paths[ size($file_paths) ] = $dir + "/" + $files[$i]; //append
+			}
+		}
+	}
+
+	return $file_paths;
+}
+
+// Returns the current renderer.
+global proc string SMRF_GetCurrentRenderer()
+{
+	string $renderer = currentRenderer();
+	if( $renderer == "_3delight" )
+		$renderer = "3delight";
+	//In renderman version 22 the renderer name changed from renderMan to renderman while also updating other logic.
+	//In the Deadline plugin we are doing case insensitve checks in the submitter we are not so we must make it unique.
+	if( $renderer == "renderman" )
+		$renderer = "renderman22";
+		
+	return $renderer;
+}
+
+// Ensures that all slashes are consistent throughout the filename.
+global proc string SMRF_CheckSlashes( string $filename )
+{
+	//string $result = substituteAllString( $filename, "\\", "/" ); // switch from '\' to '/'
+	//$result = substituteAllString( $result, "//", "/" ); // replace double '/' where paths may have been combined
+	//if( startsWith( $result, "/" ) )
+	//	$result = "/" + $result;
+	//return $result;
+	
+	string $result = $filename;
+	string $newResult;
+	$newResult = `substitute "\\\\" $result "/"`;
+	while( $newResult != $result )
+	{
+		$result = $newResult;
+		$newResult = `substitute "\\\\" $result "/"`;
+	}
+	
+	$result = $newResult;
+	$newResult = `substitute "//" $result "/"`;
+	while( $newResult != $result )
+	{
+		$result = $newResult;
+		$newResult = `substitute "//" $result "/"`;
+	}
+	
+	if( `about -ntOS` )
+	{
+		if( startsWith( $newResult, "/" ) )
+			$newResult = "/" + $newResult;
+	}
+	
+	return $newResult;
+}
+
+
+
+// Function to be called before submission to deadline, concatenates pipeline tool settings to .job file.
+global proc SMRF_ConcatenatePipelineSettingsToJob( string $jobPath, string $batchName )
+{
+	SMRF_GetDeadlineJsonFile() ;
+	string $pipelineToolsDir = SMRF_CheckSlashes( python( "deadlineSubmissionInfo['RepoDirs']['submission/Maya/Main']" ) );
+	string $jobWriterPath = $pipelineToolsDir + "/JobWriter.py";
+	string $sceneFilePath = SMRF_CheckSlashes( `file -q -sceneName` );
+	string $pipelineOptions = "Maya " + "--write "+ "--scene-path " + "\"" + $sceneFilePath + "\"" + " --job-path " + "\"" + $jobPath + "\"" + " --batch-name " + "\"" + $batchName + "\"";
+	SMRF_CallDeadlineCommand( "-ExecuteScript \"" + $jobWriterPath + "\" " + $pipelineOptions, false );
+}
+
+
+global proc string SMRF_GetDeadlineUUID( int $length )
+{
+	// Generate a random UUID. Length must be between 0 and 32
+	if( $length < 1 || $length > 32 )
+	{
+		print("Requested UUID length is less than 1 or greater than 32. Generating UUID of length 32.");
+		$length = 32;
+	}
+
+	return python( "import uuid; uuid.uuid4().hex[:" + $length + "]" );
+}
+
+global proc string SMRF_CreateArgumentsFile( string $argumentList[], string $jobUUID )
+{
+	SMRF_GetDeadlineJsonFile() ;
+	string $tempDir = SMRF_CheckSlashes( python( "deadlineSubmissionInfo['UserHomeDir']" ) ) + "/temp";
+	// Submit the job to Deadline
+	string $submissionCommandFile = SMRF_CheckSlashes( $tempDir + "/maya_submission_" + $jobUUID + ".txt" );
+	$fileId = `fopen $submissionCommandFile "w"`;
+	for($argument in $argumentList)
+	{
+		fprint $fileId ( $argument + "\n" );
+	}
+	
+	fclose $fileId;
+	return $submissionCommandFile;
+}
+
+global proc float SMRF_MayaVersion()
+{
+	float $version = getApplicationVersionAsFloat();
+	if( $version < 2014 || $version == 2016 )
+	{
+		// Before 2014, getApplicationVersionAsFloat would parse `about -v`, which wouldn't include the .5 at the end of the Maya 2011.5 or 2013.5 releases.
+		// This was fixed in 2014 by parsing `about -apiVersion`, so that's what we're doing here.
+		int $apiVersion = `about -apiVersion`;
+		$version = float($apiVersion) / 100.0;
+	}
+	return $version;
+}
+
+// Returns if render layers is on.
+global proc int IsRenderLayersOn()
+{
+	string $renderLayers[] = `listConnections renderLayerManager.renderLayerId`;
+	return ( size($renderLayers) > 1);
+}
+
+//Returns whether the global preferences "Include all lights in each render layer by default" is enabled or not taking into account the Environment variable override.
+proc int SMRF_GetRenderSetupIncludeLights()
+{
+	int $includeLights = 1;
+	
+	if( !catchQuiet( python("import maya.app.renderSetup.model.renderSetupPreferences as renderSetupPrefs") ) )
+	{
+		if( !catchQuiet( python("includeLights = renderSetupPrefs.IncludeAllLightsSetting") ) )
+		{
+			$includeLights= python("includeLights.isEnabled()");
+		}
+	}
+	
+	return $includeLights;
+}
+
+global proc string SMRF_getDeadlineCommand()
+{
+	string $deadlineBin = `getenv "DEADLINE_PATH"`;
+	string $deadlineCommand = "";
+		
+	if( $deadlineBin == "" && `about -macOS`)
+	{	
+		string $deadlineBinPath = "/Users/Shared/Thinkbox/DEADLINE_PATH";
+		if( $deadlineBin == "" &&`filetest -f $deadlineBinPath` )
+		{
+			int $fileId = fopen( $deadlineBinPath, "r" );
+			string $s;
+			$deadlineBin = fread( $fileId, $s );
+			fclose( $fileId );
+		}
+		
+		$deadlineBin = strip( $deadlineBin );
+	}
+	
+	if( $deadlineBin != "" )
+	{
+		$deadlineBin =  $deadlineBin +"/";
+	}
+	
+	if( `about -nt` )
+	{	
+		$deadlineCommand = $deadlineBin + "deadlinecommand.exe";
+	}
+	else
+	{
+		$deadlineCommand = $deadlineBin + "deadlinecommand";
+	}
+	
+	return $deadlineCommand;
+}
+
+
+// Calls deadlinecommand and returns the output from the command.
+global proc string SMRF_CallDeadlineCommand( string $command, int $showProgress )
+{
+	string $result = "";
+	
+	if( $showProgress )
+		waitCursor -state on;
+	
+	print( "running deadline command: " + $command + "\n" );
+	
+	//sets the progress bar to 33%... since we can't really adjust the bar while it's loading
+	if( $showProgress && `progressBar -exists frw_progBar` )
+		progressBar -edit -progress (`progressBar -query -maxValue frw_progBar` / 3) frw_progBar;
+	
+	string $deadlineCommand = SMRF_getDeadlineCommand();
+	string $deadlineCommandString = "";
+	
+	string $prevPath = "";
+	if( `about -macOS` )
+	{
+		$deadlineCommandString = "\""+$deadlineCommand + "\" 2> /dev/null";
+		$deadlineCommandString = $deadlineCommandString + " " + $command;
+	}
+	else if( `about -nt` )
+	{
+		$deadlineBin = `getenv "DEADLINE_PATH"`;
+		$deadlineCommandString = "call \"" + $deadlineCommand + "\" " + $command + " 2> nul";
+		
+		//Need to set the PATH, cuz windows 8 seems to load DLLs from the PATH earlier that cwd....
+		$prevPath = `getenv "PATH"`;
+		string $newPath = dirname( $deadlineCommand )+ ";" + $prevPath;
+		putenv "PATH" $newPath;
+	}
+	else
+	{
+		$deadlineCommandString = "\"" + $deadlineCommand+ "\" " + $command + " 2> /dev/null";
+	}
+	print ("\n" + $deadlineCommandString + "\n");
+	$result = system( $deadlineCommandString );
+	
+	if( `about -nt` )
+	{
+		//restore the old PATH
+		putenv "PATH" $prevPath;
+	}
+	
+	$result = substituteAllString( $result, "\r", "" );
+	
+	//sets the progress bar to max (since we finished)
+	if( $showProgress && `progressBar -exists frw_progBar` )
+		progressBar -edit -progress `progressBar -query -maxValue frw_progBar` frw_progBar;
+	
+	string $resultArray[];
+	$resultArray = stringToStringArray( $result, "\n" );
+	//if( size($resultArray) > 2 && startsWith( $resultArray[2], "UNC paths are not supported." ) )
+	if( size($resultArray) > 2 && ( startsWith( $resultArray[0], "'\\\\" ) || startsWith( $resultArray[0], "'//" ) ) )
+	{
+		int $tempResultArraySize = size($resultArray) - 3;
+		string $tempResultArray[];
+		for( $i = 0; $i < $tempResultArraySize; $i++ )
+			$tempResultArray[$i] = $resultArray[$i+3];
+		$result = stringArrayToString( $tempResultArray, "\n" );
+	}
+	
+	if( endsWith( $result, "\n" ) )
+		$result = substring( $result, 1, size( $result ) - 1 );
+	
+	if( $showProgress )
+		waitCursor -state off;
+	
+	return $result;
+}
+
+
+//--------------------------END STOLEN!!!
+
+proc string DL_gatherSmartPoolLayers(string $layerName )
+{
+	if (`optionVar -exists "SMDL_SmartSubmission"` )
+	{
+		if (`optionVar -q "SMDL_SmartSubmission"` == 1)
+		{
+			$layerName = `tolower $layerName` ;
+			string $vars = `optionVar -q "SMDL_QuickPoolNameCheck"` ;
+			string $buff[];
+			int $num = `tokenize $vars ";" $buff` ;
+
+			int $found = 0 ;
+			for ( $i = 0; $i <$num; $i++)
+			{
+				if (`match $buff[$i] $layerName` == $buff[$i])
+				{
+					$found = 1;
+				}
+			}
+
+			if ($found == 1)
+			{
+				string $returnValue = "Pool=" + `optionVar -q "SMDL_QuickPools"` ;
+				$returnValue += "\n" + "SecondaryPool=none" ;
+				return $returnValue ;
+			}
+			else
+			{
+				return "Pool=none" ;
+			}
+
+		}
+	}
+	else
+	{
+		return "Pool=none" ;
+	}
+	
+	return "Pool=none" ;
+}
+
+proc int DL_findSmartPoolLayersConcurrent( string $layerName )
+{
+	
+	if (`optionVar -exists "SMDL_SmartSubmission"` )
+	{
+		if (`optionVar -q "SMDL_SmartSubmission"` == 1)
+		{
+			if (!`optionVar -exists "SMDL_QuickPoolConcurrentAdd"` )
+			{
+				optionVar -iv "SMDL_QuickPoolConcurrentAdd" 3 ;
+			}
+
+			$layerName = `tolower $layerName` ;
+			string $vars = `optionVar -q "SMDL_QuickPoolNameCheck"` ;
+			string $buff[];
+			int $num = `tokenize $vars ";" $buff` ;
+
+			int $found = 0 ;
+			for ( $i = 0; $i <$num; $i++)
+			{
+				if (`match $buff[$i] $layerName` == $buff[$i])
+				{
+					$found = 1;
+				}
+			}
+			
+			if ($found == 1)
+			{
+				return `optionVar -q "SMDL_QuickPoolConcurrentAdd"` ;
+			}
+			else 
+			{
+				return 0;
+			}
+			
+		}
+	}
+	else
+	{
+		return 0;
+	}
+	return 0;
+}
+
+proc int DL_findSmartPoolLayersMult( string $layerName )
+{
+	
+	if (`optionVar -exists "SMDL_SmartSubmission"` )
+	{
+		if (`optionVar -q "SMDL_SmartSubmission"` == 1)
+		{
+			if (!`optionVar -exists "SMDL_QuickPoolPacketMult"` )
+			{
+				optionVar -iv "SMDL_QuickPoolPacketMult" 2 ;
+			}
+
+			$layerName = `tolower $layerName` ;
+			string $vars = `optionVar -q "SMDL_QuickPoolNameCheck"` ;
+			string $buff[];
+			int $num = `tokenize $vars ";" $buff` ;
+
+			int $found = 0 ;
+			for ( $i = 0; $i <$num; $i++)
+			{
+				if (`match $buff[$i] $layerName` == $buff[$i])
+				{
+					$found = 1;
+				}
+			}
+			
+			if ($found == 1)
+			{
+				return `optionVar -q "SMDL_QuickPoolPacketMult"` ;
+			}
+			else 
+			{
+				return 1;
+			}
+			
+		}
+	}
+	else
+	{
+		return 1;
+	}
+	return 1;
+}
+
+proc string subAssembleRenderCmdforDeadline(int $cameraSize, string $cam, string $layer , string $assets[] , int $allCameras )
+{
+	string $file =				textFieldGrp( "-q", "-text",	`getRenderFarmControl "remote_file"`);		//	$file
+	if(`about -mac`)
+		$file =					convertMacPathToServerPath($file, "Shared");
+
+	string $job_name =  		textFieldGrp( "-q", "-text",	`getRenderFarmControl "job_name"`);			//	$job_name
+//	string $image_path = 		textFieldButtonGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);	//	$image_path
+	string $image_path = 		`getImagePath`;	
+	string $jobcode =				`SM_getJobInfo "jobcode"`;
+
+	if(`about -mac`)
+		$image_path =				convertMacPathToServerPath($image_path, "Images");
+
+	
+	float $width = 	`getAttr "defaultResolution.width"`;
+	float $height = `getAttr "defaultResolution.height"` ;
+	float $start =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "start"`);			//	$start
+	float $end =				floatFieldGrp(  "-q", "-v1",	`getRenderFarmControl "end"`	);			//	$end
+	float $splitting = 			floatFieldGrp(  "-q", "-v1",     `getRenderFarmControl "split"` ) ;        //Get Splitting
+	int $frames_chunk = 		intSliderGrp(  "-q", "-v",	`getRenderFarmControl "packet"`);			//	$packet
+	//string $cam_str =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	//string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	
+	if ($start != ceil($start) || $end != ceil($end))
+	{
+		confirmDialog -title "Can't submit frames" -message "You can't submit frames to deadline that are not whole values." -button "Hot, damn!";
+		return "Failed to submit this " + $layer + ". bwahahahhaha!";
+	}
+
+	//_BM_Update - get camera and layer
+	//get camera
+	string $cam_str;
+	
+	if ( $cam == "" )
+	{
+		$cam_str = textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	}
+	else
+	{
+		$cam_str = $cam ;
+	}
+
+	
+	// get layer
+	string $layer_str ;
+	
+	if ( $layer == "" )
+	{
+		$layer_str = getCheckedRenderLayers(`getRenderFarmControl "layers"`);
+	}
+	else
+	{
+		$layer_str = $layer ;
+		//$job_name += "_" + $layer ;
+	}
+
+	//Lets add a camera override 
+	if (`attributeExists "resX" $cam` )
+	{
+		$width = `getAttr ($cam +".resX")` ;
+		print "found resolutionX ";
+	} 
+
+	if (`attributeExists "resY" $cam` )
+	{
+		$height = `getAttr ($cam +".resY")` ;
+		print "found resolutionY ";
+	} 
+	
+	string $image_name = 		textFieldGrp( "-q", "-text",	`getRenderFarmControl "image"`);			//	\$image
+	//string $renderer =			radioButton("-q", "-label", (	`getRenderFarmControl "renderer"`));		//	$renderer
+	string $renderType = `getAttr "defaultRenderGlobals.currentRenderer"` ;
+	
+	//BM_UPDATE - Now we find out which render to fix our layer names for vray or mental ray or whatever. --this is now legacy i think.
+	if ( `optionVar -q "SMRF_AutopickRenderer"` == 1 )
+	{
+		$renderType = `getAttr "defaultRenderGlobals.currentRenderer"` ;
+		
+		$image_name =  SM_convertImageNameAccordingToRenderer ( $image_name , $renderType ) ;
+		$renderer = $renderType ;//SM_autoPickRenderer ( $renderType ) ;
+	}
+	
+	//_BM_Update -- remove Namespace bullcrap - poo anny!
+	//since I cant remove the <Renderlayer> tag without added layers, i am using this just for the jobName.
+	string $niceLayerName = $layer_str ;
+	string $niceCameraName = $cam ;
+
+	if ( `optionVar -exists "SMRF_IgnoreNamespaces"` == 0 )
+	{
+		optionVar -iv "SMRF_IgnoreNamespaces" 1 ;
+	}
+
+	if ( `optionVar -q "SMRF_IgnoreNamespaces"` == 1 )
+	{
+		string $buffer[];
+		$numTokens = `tokenize $layer_str ":" $buffer` ;
+		if ( size ( $buffer ) > 1 )
+		{
+			$niceLayerName = $buffer[size($buffer)-1] ;
+		}
+		//do camera
+		$numTokens = `tokenize $cam ":" $buffer` ;
+		if ( size ( $buffer ) > 1 )
+		{
+			$niceCameraName = $buffer[size($buffer)-1] ;
+		}
+	}
+	else
+	{//remove the colons they dont like it in paths.
+		$niceLayerName = substituteAllString($layer_str, ":", "_"); 
+		$niceCameraName = substituteAllString($cam, ":", "_"); 
+	}
+	
+	
+	//$job_name += "_" + $niceLayerName ;
+	//  Maya is lame... unless it has the <RenderLayer> flag it forces the layers in the beginning.
+	//So i will use this to find out how long the path is in the mean time.
+	print $image_path;
+	string $fullOnHardcorePath =  $image_path + "/" ;
+	
+	if ( $layer_str != "" && $layer_str != "Renderable" )//dont do this if this is the case.
+	{
+		string $outPathArray[] ;
+		$numTokens = `tokenize $image_name "<>" $outPathArray`;
+		
+		for ( $t in $outPathArray)
+		{
+			if ( $t == "RenderLayer" || $t == "Layer" ) //mental ray and Vray
+			{
+				$fullOnHardcorePath += $layer_str ;
+			}
+			else if ( $t == "camera" ) //mental ray and Vray
+			{
+				$fullOnHardcorePath += $niceCameraName ;
+			}
+			else
+			{
+				$fullOnHardcorePath += $t ;
+			}
+		}
+	}
+	
+	string $deadlineOutputImage = $image_name;
+	//check if there are multiple cameras.
+
+
+	///CHECK THE PATH LENGTH   SM_ImagePathMaxLength
+	if ( `optionVar -exists "SM_ImagePathMaxLength"` == 0 )  //init this crap
+	{
+		optionVar -iv "SM_ImagePathMaxLength" 239 ; //this is the default for Meditech Server, change to 255 for everyone else.
+	}
+	
+	int $pathMaxLength = `optionVar -q "SM_ImagePathMaxLength"` ;
+	//print ( $pathMaxLength + "   " + size( $fullOnHardcorePath) + " \n" ) ;
+	if (  $pathMaxLength < size( $fullOnHardcorePath ) ) 
+	{
+		string $pathResponse = `confirmDialog -title "Image path Might be to long." 
+					  -message ( "Image path is to long for layer - " + $layer_str +  ". Please shorten path by having a shorter layer name or shot name. Currrent path length is " + size( $fullOnHardcorePath) + "." )
+					  -button "Submit Anyways" 
+					  -button "Dont Submit" 
+					  -defaultButton "Dont Submit" 
+					  -cancelButton "Dont Submit" 
+					  -dismissString "Dont Submit" ` ;
+					  
+		if ( $pathResponse == "Dont Submit" )
+		{
+			return "" ; // do nothing command.
+		}
+	}
+	
+	//BM_End  
+	int $replace =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "replace"`);			//	$
+	int $priority =			intSliderGrp( "-q", "-v",	`getRenderFarmControl "deadline_priority"`);		//	$priority
+	int $urgent =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "urgent"`);			//	$urgent
+	int $paused =				checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "paused"`);			//	$paused
+	int $groupBatch = 			checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "deadline_groupTasks"`);
+	int $machineLimit = 			intSliderGrp( "-q", "-v",	`getRenderFarmControl "deadline_machineLimit"`);
+	int $concurrentTasks = 			intSliderGrp( "-q", "-v",	`getRenderFarmControl "deadline_concurrentTasks"`);
+	int $Timeout = 			intSliderGrp( "-q", "-v",	`getRenderFarmControl "deadline_timeout"`);
+
+
+	//string $pool =				assemblePool(`getRenderFarmControl "pools"`);
+	string $note =				textFieldGrp( "-q", "-text",	`getRenderFarmControl "note"`);			//	$note
+	string $project =			`workspace -q -rd`;
+	if(`about -mac`)
+		$project =				convertMacPathToServerPath($project, "Shared");
+
+	
+	string $splitmode =			"2,"+$frames_chunk;	
+	
+
+//////FINALLY PUTTING THE COMMAND TOGETHER/////////////
+
+	string $infoJob = "" ; //Command line needs.
+	string $pluginJob = "" ;
+
+	if ($groupBatch == 1)
+	{
+		$infoJob += "BatchName=" + $job_name ;
+	}
+	else
+	{
+		$infoJob += "BatchName=" ;
+	}
+
+	if ($note == "Enter notes about your shot here." )
+		$note = "" ;
+
+	$infoJob += "\n" + "Comment=" + $note ;
+	$infoJob += "\n" + "Blacklist=" ; //eventually implement.
+	$infoJob += "\n" + "ConcurrentTasks=" + ( $concurrentTasks + DL_findSmartPoolLayersConcurrent($layer_str) );
+	$infoJob += "\n" + "EventOptIns=" ;
+	$infoJob += "\n" + "ChunkSize=" +  ( $frames_chunk * DL_findSmartPoolLayersMult($layer_str ) ) ;
+
+	if ($start == $end )
+	{
+		$infoJob += "\n" + "Frames=" + $start ;
+	}
+	else
+	{
+		$infoJob += "\n" + "Frames=" + $start + "-"+ $end;
+	}
+	$infoJob += "\n" + "MachineName=" + `getenv "COMPUTERNAME"`;
+
+	if ($groupBatch == 1)
+	{	
+		if ($allCameras>1)
+		{
+			$infoJob += "\n" +"Name=" + $layer_str + "_" + $niceCameraName ;
+		}
+		else
+		{
+			$infoJob += "\n" + "Name=" + $layer_str;
+		}
+	}
+	else
+	{
+		if ($allCameras>1)
+		{
+			$infoJob += "\n" +"Name=" + $job_name + "_" + $layer_str+ "_" + $niceCameraName ;
+		}
+		else
+		{
+			$infoJob += "\n" +"Name=" + $job_name + "_" + $layer_str;
+		}
+	}
+
+	string $niceFullImageName = SM_convertImageNameFULL ( SM_Remove_rs( $layer_str ) , $image_name , $niceCameraName , $renderType  ) ;
+	string $niceFullImagePath = SM_convertImageNameFULL ( SM_Remove_rs( $layer_str ) , $image_path , $niceCameraName , $renderType  ) ;
+	$infoJob += "\n" + "OutputDirectory0=" + $niceFullImagePath + "/" ;
+	$infoJob += "\n" + "OutputFilename0=" + $niceFullImageName  ;
+
+	///Insert Assets info
+	if ( size($assets)!= 0)
+	{
+		for ($i=0;$i<size($assets);$i++)
+		{
+			$infoJob += "\n" + "AWSAssetFile" + $i + "=" + $assets[$i];
+		}
+
+		$infoJob += "\n" + "AWSAssetFile" + size($assets) + "=" + `file -q -sn`;
+	}
+
+	$infoJob += "\n" + "OverrideTaskExtraInfoNames=False";
+	$infoJob += "\n" + "Plugin=MayaBatch";
+	$infoJob += "\n" + DL_gatherSmartPoolLayers ($layer_str) ;
+	$infoJob += "\n" + "Priority=" + $priority;
+	$infoJob += "\n" + "Region="; //
+	$infoJob += "\n" + "LimitGroups=" + $renderType;
+
+	if ( $paused )
+	{ 
+		$infoJob += "\n" + "InitialStatus=Suspended"; 
+	}
+	//$infoJob += "\n" + "ScheduledStartDateTime=" + $priority;
+	$infoJob += "\n" + "UserName=" + `getenv "COMPUTERNAME"`;// `getenv "USER"`;
+
+	if ($start != $end)
+	{
+		$pluginJob += "Animation=1" ;
+	}
+	else
+	{
+		$pluginJob += "Animation=0" ;
+	}
+
+	$pluginJob += "\n" + "RenderSetupIncludeLights="  + SMRF_GetRenderSetupIncludeLights() ;
+
+	$pluginJob += "\n" + "Renderer=" + $renderType;
+	$pluginJob += "\n" + "UsingRenderLayers=" + IsRenderLayersOn() ;
+
+	if($layer_str!= "" && $layer_str != "Renderable")
+	{
+		$pluginJob += "\n" + "RenderLayer=" + $layer;
+	}
+	else
+	{
+		$pluginJob += "\n" + "UsingRenderLayers=0" ;
+	}
+
+	///Maybe update later
+	$pluginJob += "\n" + "Build=64bit" ;
+	$pluginJob += "\n" + "StartupScript=" ;
+	$pluginJob += "\n" + "RenderHalfFrames=0" ;
+	$pluginJob += "\n" + "LocalRendering=0" ;
+	$pluginJob += "\n" + "StrictErrorChecking=0" ;
+	$pluginJob += "\n" + "MaxProcessors=0" ;
+	$pluginJob += "\n" + "IgnoreError211=0" ;
+	$pluginJob += "\n" + "UseLocalAssetCaching=0" ;
+	$pluginJob += "\n" + "EnableOpenColorIO=0" ;
+	$pluginJob += "\n" + "GPUsPerTask=1" ;
+	$pluginJob += "\n" + "Version=" + SMRF_MayaVersion();
+
+	if( SMRF_MayaVersion() >= 2016.5 )
+	{
+		$pluginJob += "\n" + "UseLegacyRenderLayers=" + !mayaHasRenderSetup() ;
+	}
+
+	$pluginJob += "\n" + "ProjectPath=" + $project;
+	$pluginJob += "\n" + "OutputFilePath=" + $niceFullImagePath + "/" ;
+
+	if ( $renderType == "vray")
+	{
+		$pluginJob += "\n" + "OutputFilePrefix=" + $niceFullImageName  ;
+	}
+	else
+	{
+		$pluginJob += "\n" + "OutputFilePrefix=" + $niceFullImageName  ;
+	}
+
+	$pluginJob += "\n" + "ImageWidth=" + $width;
+	$pluginJob += "\n" + "ImageHeight=" + $height;
+	if($cam_str!= "" || $cam_str!="Renderable")
+		$pluginJob += "\n" + "Camera=" + $cam_str;
+	
+	$pluginJob += "\n" + "SceneFile=" + `file -q -sn`;
+
+/*  
+fprint $fileId ( "Version=" + MayaVersion() + "\n" );
+
+		if( MayaVersion() >= 2016.5 )
+		{
+			fprint $fileId ( "UseLegacyRenderLayers=" + !mayaHasRenderSetup() + "\n" );
+		}
+
+/////////////////////INFO LATER
+if( $renderer == "redshift" || $renderer == "ifmIrayPhotoreal" || $renderer == "octaneRender" )
+{
+	int $deadlineGPUsPerTask = `intSliderGrp -q -v frw_deadlineGPUsPerTask`;
+	fprint $fileId ( "GPUsPerTask=" + $deadlineGPUsPerTask + "\n" );
+
+	string $deadlineGPUsSelectDevices = `textFieldGrp -q -text frw_deadlineGPUsSelectDevices`;
+	fprint $fileId ( "GPUsSelectDevices=" + `textFieldGrp -q -text frw_deadlineGPUsSelectDevices` + "\n" );
+}
+
+if( $renderer == "redshift" )
+{
+	int $redshiftVerbose = `optionMenuGrp -q -sl frw_redshiftVerbose`;
+	fprint $fileId ( "RedshiftVerbose=" + ( $redshiftVerbose -1 ) + "\n" );
+}
+			
+*/
+
+	string $submitInfoFilename = `optionVar -q "SMDL_location"` + "/Maya_submit_info.job" ;	
+	int $fileId = `fopen $submitInfoFilename "w"`;
+	if ($fileId == 0)
+	{
+		$submitInfoFilename = `getenv "TEMP"` + "/Maya_submit_info.job" ;
+		$fileId = `fopen $submitInfoFilename "w"`;
+	}
+	fprint $fileId $infoJob;
+	fclose $fileId;
+
+
+	string $submitPluginFilename = `optionVar -q "SMDL_location"` + "/Maya_submit_plugin.job" ;	
+	$fileId = `fopen $submitPluginFilename "w"`;
+	if ($fileId == 0)
+	{
+		$submitPluginFilename = `getenv "TEMP"` + "/Maya_submit_plugin.job" ;
+		$fileId = `fopen $submitPluginFilename "w"`;
+	}
+	fprint $fileId $pluginJob;
+	fclose $fileId;
+
+	string $argList[];
+	$argList[0] = $submitInfoFilename;
+	$argList[1] = $submitPluginFilename;
+
+	string $jobUUID = SMRF_GetDeadlineUUID( 10 );
+	SMRF_ConcatenatePipelineSettingsToJob( $submitInfoFilename, $job_name + "_" + $layer_str );
+	string $submissionCommandFile = SMRF_CreateArgumentsFile( $argList, $jobUUID );
+	
+	$submitResults = SMRF_CallDeadlineCommand( "\"" + $submissionCommandFile + "\"", true );
+
+	return $submitResults;
+}
+
+proc string assembleRenderCmdforDeadline(int $isBatch)
+{
+	string $return;
+	string $cam_str =			textFieldGrp( "-q", "-text",	`getRenderFarmControl "cam"`	);			//	$cam
+	string $layer_str =			getCheckedRenderLayers(`getRenderFarmControl "layers"`);				//	$layers
+	string $layers[];
+	if ($layer_str == "") // i.e. "Renderable" : create the effective list of render layers such that the job may be split
+	{
+		for($rl in `ls -type "renderLayer"`)
+			if(`getAttr ($rl+".renderable")`)
+				$layers[`size $layers`] =			$rl;
+	} else
+		$layers =		`stringToStringArray $layer_str ";"`;
+	
+
+	/// Assemble Assets - doing it here and bringing it in so that we save time.
+	string $assets[] ;
+	int $cacheAssets =	checkBoxGrp(  "-q", "-v1",	`getRenderFarmControl "deadline_cacheAssets"`);			//	$
+	
+	if ($cacheAssets)
+	{
+		$assets = SMRF_FindAssetPaths();
+		print( "Searching for assets...\n" );
+		print $assets;
+		print "\n--------------\n\n";
+	}
+	
+
+	if ( `optionVar -q "SMRF_SeparateLayers"` == 1 || `optionVar -q "SMRF_AutopickRenderer"` == 1  )
+	{
+		int $i = 0;
+		int $camSize = size($cam_str);
+		string $allCameras[] = `stringToStringArray $cam_str ";"` ;
+																// count number of commands returned
+		for($cam in `stringToStringArray $cam_str ";"`)
+		{
+			if (size($layers) == 1)
+			{
+				if ($layers[0] == "defaultRenderLayer")//I wont let people submit default layers.
+				{
+					confirmDialog -title "Can't submit defaultRenderLayer" -message "I decided to not let anyone submit the defaultRenderLayer. Why? Because organization and I like to be a dick." -button "Hot, damn!";
+					return "Can't sumbit the defaultRenderLayer.";
+				}
+			}
+
+			for($layer in $layers)
+			{
+				if ($layer != "defaultRenderLayer")//I wont let people submit default layers.
+				{
+					if($i>0) 
+						$return += "\n";								// multiple cameras or layers will create multiple commands separated by \n
+					$return += subAssembleRenderCmdforDeadline ($camSize,$cam,$layer,$assets,size($allCameras) );
+					$i++;
+				}
+			}
+		}
+	}
+	else
+	{
+		$return = subAssembleRenderCmdforDeadline( $isBatch, "", "", $assets, 0) ;
+	}
+	
+	return $return;
+}
+
+//======                   ###  #   # ####  #     # ##### #####                ======
+//======                  #     #   # #   # ##   ##   #     #	              ======
+//======                   ###  #   # ####  # # # #   #     #                  ======
+//======                      # #   # #   # #  #  #   #     #                  ======
+//======                   ###   ###  ####  #     # #####   #                  ======
+
+
+// print out a command string that can be run in the script editor
+global proc SMRenderFarmPrintCommand(int $forShell)
+{
+	string $farm =			`optionVar -q "SM_RenderFarm"`;
+	string $cmd;
+	string $smrf_commands[];
+	switch($farm)
+	{
+		case "Local Batch Script":
+			$cmd +=						`assembleLocalBatchCmd `+"\n";
+			$smrf_commands =					{$cmd};
+		break;
+		case "Deadline":
+			$cmd +=						`assembleRenderCmdforDeadline 0 `+"\n";
+			$smrf_commands =					{$cmd};
+		break;
+		case "RenderPal":
+			$cmd =						`assembleRenderCmdforRP 0`;
+			//_BM_ have it break apart the cmds
+			$num_commands =				`tokenize $cmd "\n" $smrf_commands`;
+			//$commands =					{$cmd};
+//				print ("system \"" + `encodeString $cmd`+"\"");
+//				print "\n";
+//				print `system $cmd`;
+//				refresh;
+		break;
+		case "Backburner":
+			$cmd =						`assembleRenderCmdforBB 0`;
+			//int $num_commands =				`tokenize $cmd "\n" $commands`;	//populate $commands
+//				for($command in $commands)
+//				{
+//					print ("system \"" + `encodeString $command`+"\"");
+//					print "\n";
+//					print `system $cmd`;
+//					refresh;
+//				}
+		break;
+	}
+	
+	for($command in $smrf_commands)
+	{
+		if($forShell)
+			print ($command+"\n");
+		else
+		{
+			if(`about -nt`)
+				$command = "cmd "+$command ;
+			print $command ;
+			print ("system \"" + `encodeString $command`+"\"\n");
+		} 
+	}
+}
+
+
+// run the command through the system command line 
+global proc SMSubmitToRenderFarm(string $renderfarm_f, string $shots_rc, string $mode)	
+{
+	int $successes =				0;
+	string $farm =					`optionVar -q "SM_RenderFarm"`;
+	string $buttons[] =				`radioCollection -q -cia $shots_rc `;
+	int $num_shots =				`radioCollection -q -nci $shots_rc`;
+	if($mode == "current" )
+		$num_shots =					1;						// force shots to do one pass through the for loop below
+	int $num_checked_shots;
+	string $cmd;
+	string $commands[];
+	int $num_commands;
+	for($i=0; $i<$num_shots; $i++)
+	{
+		string $cb =					`radioButton -q -ann $buttons[$i]`;	 // name of the button stored in 
+		if($mode == "current" || $mode == "all" || `checkBox -q -v $cb`)
+		{
+			if($mode != "current" )
+			{
+				radioCollection -e -sl $buttons[$i] $shots_rc;
+				SMRFUpdateRenderFarmSubmitWindow $renderfarm_f $shots_rc;
+			}
+			switch($farm)
+			{
+				case "Local Batch Script":
+					$cmd +=						`assembleLocalBatchCmd `+"\n";
+					string $filename =				textFieldGrp("-q", "-text", `getRenderFarmControl batch_file`);
+					SMRenderFarmWriteShellScript $cmd  $filename ((`about -nt`)?"bat":"sh");
+					$successes++;
+					break;
+
+				case "Deadline":
+					//_BM_ changed to break layers
+					$cmd =						`assembleRenderCmdforDeadline 0`;
+					print $cmd;
+					if ( `match "Result=Success" $cmd` != "" )
+					{
+						//end_BM_
+						$successes++;
+					}
+					break;
+					
+					
+				case "RenderPal":
+					//_BM_ changed to break layers
+					$cmd =						`assembleRenderCmdforRP 0`;
+					
+					$num_commands =				`tokenize $cmd "\n" $commands`;
+					int $failed = 0;
+					for($command in $commands)
+					{
+						//print ("system \"" + `encodeString $command`+"\""); //got rid of.. average person doesnt need to see unless failed for troubleshooting
+						//print "\n";
+						string $result =				`system $command`;
+						int $success =					`parseRenderPalSubmission $result`;
+						if(!$success)
+						{
+							$failed ++;
+							print ( $result + "\n Failed to submit:  " + $command );
+						}
+						refresh;
+					}
+					
+					if ( $failed != 0 )
+					{
+						warning ( "\nFailed to submit " + $failed + " layers" ) ; 
+					}
+					else
+					{
+						$successes++;
+					}
+					//end_BM_
+					break;
+					
+				case "Backburner":
+					$cmd =						`assembleRenderCmdforBB 0`;
+					
+					$num_commands =				`tokenize $cmd "\n" $commands`;
+					for($command in $commands)
+					{
+						print ("system \"" + `encodeString $command`+"\"");
+						print "\n";
+						print `system $command`;
+						refresh;
+					}
+					$successes++; /// we're not testing for success for Backburner
+					break;
+					
+				default:
+					print ("Something is terribly wrong you crazy breaker of things!");
+					break; // default does nothing, should never hit. - just was taught to put defaults in switches/otherwise it feels weird....
+			}
+			$num_checked_shots++;
+		} 
+	}
+	if($mode == "checked")
+	{//_BM_ changed this. //made it so that the pop up only shows up on multiple shots we send.
+		$num_shots =				$num_checked_shots;
+		confirmDialog -title "Render Farm Submission" -message ($successes+"/"+$num_shots+" shots were submitted to render.");
+	}
+	else //just give us a end result on the bottom in the script editor.
+	{
+		print ("\n" + ($successes+"/"+$num_shots+" shots were submitted to render.") );
+	}
+	//_BM_End
+	
+
+}
+
+
+//------------------------------------------------------------------
+/*
+// submit all or checked shots
+global proc SMRenderFarmSubmitMultiple(string $shots_rc, string $renderfarm_f, string $mode)
+{
+	string $farm =				`optionVar -q "SM_RenderFarm"`;
+	string $buttons[] =			`radioCollection -q -cia $shots_rc `;
+	int $num_shots =			`radioCollection -q -nci $shots_rc`;
+	string $cmd;
+	for($i=0; $i<$num_shots; $i++)
+	{
+		string $cb =				`radioButton -q -ann $buttons[$i]`;
+		if($mode == "all" || `checkBox -q -v $cb`)
+		{
+			radioCollection -e -sl $buttons[$i] $shots_rc;
+			SMRFUpdateRenderFarmSubmitWindow $renderfarm_f $shots_rc;
+			if(`about -mac`)
+			{
+				SMSubmitToRenderFarm ;
+			} else
+			{
+				$cmd +=				`assembleRenderCmdforRP 1` +"\n";
+			}
+		}
+	}
+	if(`about -nt`)
+		makeAndRunBatchFile($cmd);
+}
+*/
+
+
+//======                  #     ###  #   #  ###  #   # #####                 ======
+//======                  #    #   #  # #  #   # #   #   #                   ======
+//======                  #    #####   #   #   # #   #   #                   ======
+//======                  #    #   #   #   #   # #   #   #                   ======
+//======                  #### #   #   #    ###   ###    #                   ======
+
+global proc SMRFUpdateUseRenderers(string $renderer, string $checkbox, int $index)
+{
+	radioButton -e -label $renderer -manage (($renderer=="Empty")? 0 : 1) $checkbox;
+	if(`isFarm "RP"`)
+	{
+		string $renderers[] =			{"Empty","Empty","Empty"};				// fill the optionVar if it's empty
+		int $ov_size =					`optionVar -as SMRP_UseRenderers`;
+		if($ov_size > 1)
+		{
+			$renderers =					`optionVar -q "SMRP_UseRenderers"`;	// replace empty cells if optionVar is full
+		}
+		$renderers[$index] =			$renderer;
+		optionVar -clearArray "SMRP_UseRenderers";
+		string $r;
+		for($r in $renderers)
+			optionVar -sva "SMRP_UseRenderers" $r;
+	}
+}
+
+global proc SMRF_HideorShowChildren(string $object, int $visible)
+{
+	string $guiElements[] = `rowLayout -q -ca $object` ;
+	for ($gui in $guiElements)
+	{
+		control -e -manage $visible $gui;
+	}
+}
+
+global proc SMSFSwitchRenderFarm(string $farm)
+{
+	string $all_renderers[];
+	string $use_renderers[];
+	switch ($farm)
+	{
+		case "Local Batch Script":
+			for($control in {"batch_file"})
+				control -e -manage true `getRenderFarmControl $control`;
+			for($control in {"remote_file", "job_name", "packet", "priority", "urgent", "paused", "note", "bb_description", "bb_priority", "bb_manager", "bb_group", "render_cmd_path", "bb_timeout","deadline_priority", "deadline_machineLimit", "deadline_concurrentTasks", "deadline_timeout","deadline_groupTasks","deadline_cacheAssets","deadline_smartPools"})
+				control -e -manage false `getRenderFarmControl $control`;
+			layout -e -manage false `getRenderFarmControl "poolsLayout"`;
+			button -e -label "Save Current Shot to Local Batch Script"  SMRFSubmitShotButton;
+			button -e -label "Save Checked Shots to Local Batch Script" SMRFSubmitCheckedShotsButton;
+			$all_renderers =			`optionVar -q SMRF_AllMayaRenderers`;
+			$use_renderers =			`optionVar -q SMLBS_MayaRenderers`;
+			
+		break;
+		case "Deadline":
+			for($control in {"remote_file", "job_name", "packet", "note", "paused","deadline_priority", "deadline_machineLimit", "deadline_concurrentTasks", "deadline_timeout","deadline_groupTasks","deadline_cacheAssets","deadline_smartPools"})
+				control -e -manage true `getRenderFarmControl $control`;
+			for($control in {"batch_file","split","replace","pools","urgent", "renderer",  "priority", "bb_description", "bb_priority", "bb_manager", "bb_group", "render_cmd_path", "bb_timeout"})
+				control -e -manage false `getRenderFarmControl $control`;
+			layout -e -manage false `getRenderFarmControl "poolsLayout"`;
+			//SMRF_HideorShowChildren(`getRenderFarmControl "renderer"`,0);
+			button -e -label "Submit Current Shot to Deadline"  SMRFSubmitShotButton;
+			button -e -label "Submit Checked Shots to Deadline" SMRFSubmitCheckedShotsButton;
+			if(!`optionVar -exists "SMRF_SharedDrive"`) 
+				SMRFSetOptionVar "SMRF_SharedDrive";
+				
+			if(!`optionVar -exists "SMDL_location"` || (`optionVar -q "SMDL_location"` == "")) 
+				SMRFSetOptionVar "SMDL_location";
+			//$all_renderers =			`optionVar -q SMRF_AllMayaRenderers`;
+			//$use_renderers =			`optionVar -q SMLBS_MayaRenderers`;
+		break;
+		case "RenderPal":
+			for($control in {"remote_file", "job_name", "packet", "priority", "urgent", "paused", "note"})
+				control -e -manage true `getRenderFarmControl $control`;
+			layout -e -manage true `getRenderFarmControl "poolsLayout"`;
+			for($control in {"batch_file", "bb_priority", "bb_description", "bb_manager", "bb_group", "render_cmd_path", "bb_timeout","deadline_priority", "deadline_machineLimit", "deadline_concurrentTasks", "deadline_timeout","deadline_groupTasks","deadline_cacheAssets","deadline_smartPools"})
+				control -e -manage false `getRenderFarmControl $control`;
+
+			button -e -label "Submit Current Shot to RenderPal"  SMRFSubmitShotButton;
+			button -e -label "Submit Checked Shots to RenderPal" SMRFSubmitCheckedShotsButton;
+						
+//			checkOptionVarsAndUpdateWindow("RenderPal");
+			if(!`optionVar -exists "SMRF_SharedDrive"`) 
+				SMRFSetOptionVar "SMRF_SharedDrive";
+			if(!`optionVar -exists "SMRP_RemoteControllerPath"` || (`optionVar -q "SMRP_RemoteControllerPath"` == "")) 		//usually: "/Applications/RenderPal/rprccmd/rprccmd"  "C:/Program Files/RenderPal V2/CmdRC/RpRcCmd.exe");
+				SMRFSetOptionVar "SMRP_RemoteControllerPath";
+			$all_renderers =					`getRenderPalRenderersOrPools "AllRenderers"`;
+			$use_renderers =					`getRenderPalRenderersOrPools "UseRenderers"`;
+
+			string $pools_cb_rl =				`getRenderFarmControl "pools"`;
+			
+			string $pools_rl_kids[] =			rowLayout( "-q", "-ca", $pools_cb_rl);
+			
+			if(`size $pools_rl_kids`==0)																// update if pools aren't already populated
+			{
+				updateRPPools `getRenderPalRenderersOrPools "PoolNames"` $pools_cb_rl;
+			}
+		break;
+		case "Backburner":
+			for($control in {"remote_file", "job_name", "packet", "priority", "paused", "bb_description", "bb_priority", "bb_manager", "bb_group", "render_cmd_path", "bb_timeout"})
+				control -e -manage true `getRenderFarmControl $control`;
+			layout -e -manage true `getRenderFarmControl "poolsLayout"`;
+			for($control in {"urgent", "note", "batch_file","deadline_priority", "deadline_machineLimit", "deadline_concurrentTasks", "deadline_timeout","deadline_groupTasks","deadline_cacheAssets","deadline_smartPools"})
+				control -e -manage false `getRenderFarmControl $control`;
+
+			button -e -label "Submit Current Shot to Backburner"  SMRFSubmitShotButton;
+			button -e -label "Submit Checked Shots to Backburner" SMRFSubmitCheckedShotsButton;
+			if(!`optionVar -exists "SMRF_SharedDrive"`) 
+				SMRFSetOptionVar "SMRF_SharedDrive";
+			
+			createOrResetOptionVarsForBackBurner false;
+			$all_renderers =			`optionVar -q SMRF_AllMayaRenderers`;
+			$use_renderers =			`optionVar -q SMBB_MayaRenderers`;
+
+		break;
+	}
+	updateRenderers $use_renderers $all_renderers;
+}
+
+// update with the current shot's info
+global proc SMRFUpdateRenderFarmSubmitWindow(string $renderfarm_f, string $shots_rc)
+{
+	string $selected_shot_controls[] =		`getShotlistControlsForCurrentShot $renderfarm_f $shots_rc`;
+
+	string $cam_str =					textField(  "-q", "-text", `getShotlistRowControl $selected_shot_controls "cam"`);
+	float $start =						floatField( "-q", "-v",    `getShotlistRowControl $selected_shot_controls "start"`);
+	float $end =						floatField( "-q", "-v",    `getShotlistRowControl $selected_shot_controls "end"`);
+	string $shot =						textField(  "-q", "-text", `getShotlistRowControl $selected_shot_controls "shot"`);
+//	string $image_path_tfbg =				`getRenderFarmControl "image_path_template"`;
+	string $image_path = 				textFieldGrp( "-q", "-text",	`getRenderFarmControl "image_path_template"`);			
+
+	string $layers =					textField( "-q", "-text", `getShotlistRowControl $selected_shot_controls "layers"`);
+	string $note =						textField( "-q", "-text", `getShotlistRowControl $selected_shot_controls "note"`);
+
+	string $file =						`file -q -sn`;
+
+	SMUpdateJobName `optionVar -q "SMRF_JobNameTemplate"`;
+//-- -ann $shot
+	string $image_tfg =					`getRenderFarmControl "image"`;
+	textFieldGrp -e -text $shot			$image_tfg ;
+	
+	string $layers_rl =					`getRenderFarmControl "layers"`;
+	string $row_children[] =				`layout -q -ca $layers_rl`;
+	string $frame_children[] =			`layout -q -ca $row_children[1]`;
+	string $sub_children[] =				`layout -q -ca $frame_children[0]`;
+	string $override_update_layers =		$sub_children[1];
+
+	$add_camera =						`checkNumberOfCameras`;
+
+	if(!`checkBox -q -v $override_update_layers`)
+		updateRenderFarmLayersCheckboxes($image_tfg , $layers, $layers_rl, `getRenderFarmControl "passes"`, $shots_rc);
+	int $add_passes =				(checkBoxGrp( "-q", "-v1", `getRenderFarmControl "passes"`));
+	int $layers_override =			`checkBoxGrp -q -v1 $row_children[0]`;
+	updateShotNameForRenderLayers $image_tfg $layers_override $add_passes $add_camera $shots_rc;	
+
+	floatFieldGrp  -e -v1   $start		`getRenderFarmControl "start"`;
+	floatFieldGrp  -e -v1   $end			`getRenderFarmControl "end"`;
+
+	if ($start == $end)		/// check for still images else set to optionVar in case last shot was a still
+		intSliderGrp -e -v `optionVar -q "SMRF_PacketSize"`	`getRenderFarmControl "packet"`;
+	else 
+		intSliderGrp -e -v `optionVar -q "SMRF_PacketSize"` `getRenderFarmControl "packet"`;
+
+	textFieldGrp -e -text $cam_str		`getRenderFarmControl "cam"`;
+//	if(checkBoxGrp( "-q", "-v1", `getRenderFarmControl "passes"`))
+//		$shot += "_<RenderPass>";
+//	textFieldGrp -e -text $shot -ann $shot	`getRenderFarmControl "image"`;
+//--
+	textFieldGrp -e -text $note						`getRenderFarmControl "note"`;
+	textFieldGrp -e -text (`getImagePath`+" -- "+$note)	`getRenderFarmControl "bb_description"`;
+}
+
+//--------------------------------------------------------------------------------------------
+// fill in the info from the maya file
+proc SMLoadFileInfoRenderFarm()
+{
+	string $file = 				`file -q -sceneName`;
+	if($file == "")
+	{
+		confirmDialog -title "File not saved" -message "Please save the file and restart Shotlist Manager." -button "Continue";
+		error("You will need to save the file first.");
+	}
+	checkFileLocation($file);
+	int $packet_size =				`optionVar -q "SMRF_PacketSize"`;
+	int $priority =				5;
+
+	textFieldGrp -e -text $file		`getRenderFarmControl "remote_file"`;
+	intSliderGrp -e -v   $packet_size	`getRenderFarmControl "packet"`;
+	intSliderGrp -e -v   $priority	`getRenderFarmControl "priority"`;
+}
+//--------------------------------------------------------------------------------------------
+
+global proc SMRF_buildOpenFolderMenuItem(string $path, string $parent_m)
+{
+	menu -e -dai $parent_m;
+	int $has_openFolder =		`exists openFolder`;
+	int $path_exists =			`filetest -d $path`;
+	menuItem -p $parent_m
+		-label "Open Folder" 
+		-en ($has_openFolder)
+		-ann ($has_openFolder ? ($path_exists ? $path : "Path does not exist.") : "openFolder.mel not found") 
+		-ecr false
+		-c  ("openFolder \""+$path+"\"") ;
+}
+
+global proc SMRF_textFieldPopup(string $mode, string $parent_m)		// image, job
+{
+	menu -e -dai $parent_m;
+	setParent -m $parent_m;
+	switch($mode)
+	{
+		case "image":
+			menuItem -label "images/shot"				-c ("SMUpdateImagePath \"%images/%shot\" " )			-ecr 0;
+			menuItem -label "images/scene/shot"		-c ("SMUpdateImagePath \"%images/%scene/%shot\" " )	-ecr 0;
+//			menuItem -label "images/client/scene/shot"	-c ("SMUpdateImagePath \"images/client/scene/shot\" " ) -ecr 0;
+			menuItem -label "images/jobcode/shot"		-c ("SMUpdateImagePath \"%images/%jobcode/%shot\" " )	-ecr 0;
+//			menuItem -label "images/client/shot"		-c ("SMUpdateImagePath \"images/client/shot\" " )		-ecr 0;
+			if(`optionVar -ex SMRF_ImagesDrive` && `optionVar -q SMRF_ImagesDrive`!="")
+			{
+				menuItem -divider true;
+				menuItem -label "ImagesDrive/jobcode/shot"			 -c ("SMUpdateImagePath \"%ImagesDrive/%jobcode/%shot\" "  ) -ecr 0;
+				menuItem -label "ImagesDrive/client/jobcode/scene/shot" -c ("SMUpdateImagePath \"%ImagesDrive/%client/%jobcode/%scene/%shot\" " ) -ecr 0;
+			}
+		break;
+		case "job":
+
+
+		break;
+	}
+}
+
+proc checkOptionVars()
+{
+	if(!`optionVar -exists "SMRF_JobNameTemplate"`) 
+		optionVar -sv "SMRF_JobNameTemplate"					"%jobcode%_%shot";
+	if(!`optionVar -exists "SMRF_PacketSize"`) 
+		optionVar -iv "SMRF_PacketSize"					10;
+	if(!`optionVar -exists "SMRF_ImagePathTemplate"`) 
+		optionVar -sv "SMRF_ImagePathTemplate"				"%images/%shot";
+	if(!`optionVar -exists "SMRF_UseNameNumberExtension"`) 
+		optionVar -iv "SMRF_UseNameNumberExtension"			1;
+	if(!`optionVar -exists "SMRF_SeparateLayers"`) 
+		optionVar -iv "SMRF_SeparateLayers"				0;
+	if(!`optionVar -exists "SMRF_AllMayaRenderers"` ) 
+	{
+		optionVar -clearArray "SMRF_AllMayaRenderers";
+		for($flag in {"mr", "sw", "hw", "vr", "file"})
+			optionVar -sva "SMRF_AllMayaRenderers" $flag;
+	}
+	if(!`optionVar -exists "SMLBS_MayaRenderers"` ) 
+	{
+		optionVar -clearArray "SMLBS_MayaRenderers";
+		for($flag in {"mr", "sw", "file"})
+			optionVar -sva "SMLBS_MayaRenderers" $flag;
+	}
+	if(!`optionVar -exists "SMBB_MayaRenderers"` ) 
+	{
+		optionVar -clearArray "SMBB_MayaRenderers";
+		for($flag in {"mr", "sw", "file"})
+			optionVar -sva "SMBB_MayaRenderers" $flag;
+	}
+	if(!`optionVar -exists "SMRF_CheckFileOnSharedDrive"`) 
+		optionVar -iv "SMRF_CheckFileOnSharedDrive"			1;
+	
+}
+
+//--------------------------------------------------------------------
+global proc string createSubmitRFLayout()
+{
+	checkOptionVars;
+	int $packet_size =					`optionVar -q "SMRF_PacketSize"`;
+	string $farm =				`optionVar -q "SM_RenderFarm"`;
+	string $mbl =						`menuBarLayout `;
+	string $renderfarm_f =					`formLayout -nd 100 SMRenderFarmForm`;
+		string $shots_fl =						`frameLayout -lv false `;
+		scrollLayout -cr true;
+			rowLayout -nc 2;
+				string $shots_cl =						`columnLayout -adj 1`;
+					string $shots_rc =						`radioCollection SMRenderFarmShotsRC`;
+					//  shots are added during SMRFInitiate call
+				setParent ..;
+				string $sbl_fl =						`frameLayout -label "Select Shots by Layer" -manage false`;
+					columnLayout -adj 1;
+						string $select_by_layers_cl =				`columnLayout`;
+						setParent ..;
+						string $sbl_b =						`button -label "   Close    " `;
+
+	setParent $renderfarm_f;
+
+		string $paths_fl =				`frameLayout -lv false`;
+			scrollLayout -cr true;
+			int $window_w =			`windowPref -exists  ShotlistManagerWindow` ? `windowPref -q -w  ShotlistManagerWindow` : `window -q -w ShotlistManagerWindow`;
+			string $submit_rows =			`columnLayout -adj 1 -cat "both" 1 -w (ceil($window_w*(18.0/23))) -rs 3 SMRenderFarmInfo`;
+				string $local_file_tfg = 		`textFieldGrp		-label "Local File:"		-adj 2 -manage false`;
+				string $remote_file_tfgb = 		`textFieldButtonGrp	-label "Remote File:"		-adj 2 -bl " Browse " -editable false -eb false`;
+				string $job_name_tfgb =			`textFieldButtonGrp	-label "Render Job Name:"	 -bl "   Edit   "`;
+				string $job_name_edit_rl =		`rowLayout -nc 2 -adj 2 -cw 1 140 -manage false`;
+					text -label "Just a spacer" -manage false;
+					frameLayout -lv false;
+						string $job_name_edit_menus_rl =	`rowLayout -nc 9`;
+				setParent $submit_rows;
+				string $preview_path_tfg =		`textFieldGrp  -label "Path Preview:"	-adj 2 -ed false`;
+				string $preview_path_pop =		`popupMenu -mm true -button 3 -p $preview_path_tfg `;
+					menu -e -pmc ("SMRF_buildOpenFolderMenuItem (dirname(`textFieldGrp -q -text "+$preview_path_tfg+"`), \""+$preview_path_pop+"\")") $preview_path_pop;
+//						menuItem -label ("Open Folder") -en (`exists "openFolder"`&&(sysFile ("-d", `textFieldGrp -q -ann"+$preview_path_tfg+"`"))) -ecr 0 -c ("openFolder `textFieldGrp -q -ann "+$preview_path_tfg+"`");
+					setParent -m ..;
+				string $image_path_tfbg = 		`textFieldButtonGrp	-label "Image Path Template:"	-ed false -bl "   Edit   "`;
+				string $image_path_edit_rl =	`rowLayout -nc 2 -adj 2 -cw 1 140 -manage false`;
+					text -label "Just a spacer" -manage false;
+					frameLayout -lv false;
+						string $image_path_edit_menus_rl =	`rowLayout -nc 9`;
+				setParent $submit_rows;
+				string $image_path_pop =			`popupMenu -mm true -button 3 -p $image_path_tfbg `;
+					menu -e -pmc ("SMRF_textFieldPopup \"image\" "+$image_path_pop) $image_path_pop;
+				setParent -m ..;	
+				string $image_tfg =				`textFieldGrp	-label "Image Name:"	-adj 2`;	//-cw 2 500`;
+				
+				//BM_UPDATE - Added a checkbox to change if submission should separate layers.
+				string $passes_cbg =			`checkBoxGrp	-label "Add Passes to Image Name:"	`;
+				
+				int $seperateBox = `optionVar -q "SMRF_SeparateLayers"` ;
+				string $submitSeparate =   		`checkBoxGrp	-label "Submit Layers Separately:" 
+																-en true -v1 $seperateBox 
+																-onc "optionVar -iv \"SMRF_SeparateLayers\" 1" 
+																-ofc "optionVar -iv \"SMRF_SeparateLayers\" 0" `;
+				
+				
+
+					//BM_UPDATE - end
+				string $layers_rl =				`rowLayout -nc 2 -columnAttach2 "left" "left" -co2 0 60`;
+					string $renderLayers_override_cbg =	`checkBoxGrp -label "Render Layers:" -ncb 1 -l1 "Override Render Layer Editor"`;
+					frameLayout -lv false -cll true -cl true;
+						rowLayout -nc 2 -cw2 200 100;
+							columnLayout;
+							setParent ..;
+							string $renderLayers_keep_cbg =	`checkBox -label "Keep current override\n across shots"`;
+						setParent ..;
+					setParent ..;
+				setParent ..;
+				string $start_ifg =				`floatFieldGrp	-label "Start:"		-cw 2 60 -pre 2`;
+					createFramePopupMenu($start_ifg);
+				string $end_ifg = 				`floatFieldGrp	-label "End:"			-cw 2 60 -pre 2`;
+					createFramePopupMenu($end_ifg);
+				string $split_ifg1 = 				`floatFieldGrp	-label "Split Size:"			-cw 2 60 -pre 2`;
+				//	createFramePopupMenu($split_ifg);
+				string $cam_tfg = 				`textFieldGrp	-label "Camera:"		-cw 2 300`;
+				/*string $render_splitting =      `floatFieldGrp -numberOfFields 3 
+													-label "Split:" 
+													-extraLabel "sp" 
+													-pre 0` ;
+					createFramePopupMenu($render_splitting);*/
+				
+				//string $render_splittingY =      `floatFieldGrp -label "Split Into Columns:" -cw 2 60 -pre 2` ;
+				/*string $renderer_type =			`rowLayout -nc 3 -cw3 140 400 120 -ct3 "right" "both" "left" -adj 2`;
+					text -label "Default:";
+					text -label "MentalRay:";
+					text -label "Vray:";
+				setParent .. ;*/
+				
+				
+				string $renderer_rl =			`rowLayout -nc 3 -cw3 140 400 120 -ct3 "right" "both" "left" -adj 2 `;
+					text -label "Renderer:";
+					columnLayout -adj 1;
+						//BM_UPDATE - Added in auto pick options.
+						//set the option vars
+						if ( `optionVar -exists "SMRF_Renderer_label"` == 0 )
+						{
+							optionVar -sva "SMRF_Renderer_label" "Maya Default : " ;
+							optionVar -sva "SMRF_Renderer" "default" ;
+							optionVar -sva "SMRF_Renderer_label" "Maya Mental Ray : " ;
+							optionVar -sva "SMRF_Renderer" "mentalRay" ;
+							optionVar -sva "SMRF_Renderer_label" "Maya V-Ray : " ;
+							optionVar -sva "SMRF_Renderer" "vray" ;
+						}
+							
+						/*
+						if ( `optionVar -exists "SMRF_Renderer0_label"` == 0 )
+							optionVar -sv "SMRF_Renderer0_label" "Maya Default : " ;
+							optionVar -sv "SMRF_Renderer0" "default" ;
+							
+						if ( `optionVar -exists "SMRF_Renderer1_label"` == 0 )
+							optionVar -sv "SMRF_Renderer1_label" "Maya Mental Ray : " ;
+							optionVar -sv "SMRF_Renderer1" "mentalRay" ;
+							
+						if ( `optionVar -exists "SMRF_Renderer2_label"` == 0 )
+							optionVar -sv "SMRF_Renderer2_label" "Maya V-Ray : " ;
+							optionVar -sv "SMRF_Renderer2" "vray" ;
+						*/
+						if ( `optionVar -exists "SMRF_AutopickRenderer"` == 0 )
+							optionVar -iv "SMRF_AutopickRenderer" 0 ;
+						
+						//string $renderer_labels =			`textFieldGrp`;
+						//rowLayout -e -ann $renderer_labels $renderer_rl;
+						int $autopickRender = `optionVar -q "SMRF_AutopickRenderer"` ;
+						string $autoPickRenderers[] = `optionVar -q "SMRF_Renderer_label"` ;
+						string $autopickCheckbox =   		`checkBoxGrp	-label "Enable AutoDetect Render Layers : " 
+																-en true -v1 $autopickRender ` ;
+																
+						string $renderer_labels_rl =				`rowLayout -nc 3 -cw3 200 200 200  -ct1 "left" -ct2 "both" -ct3 "right"  `;
+							string $renderGroup0 = `text -label "" ` ;
+							string $renderGroup1 = `text -label ""  ` ;
+							string $renderGroup2 = `text -label ""  ` ;
+							
+							text -e -label $autoPickRenderers[0]  $renderGroup0 ; //-text ( `optionVar -q "SMRF_Renderer0"` )  -editable 0 
+							text -e -label  $autoPickRenderers[1]   $renderGroup1;
+							text -e -label $autoPickRenderers[2]  $renderGroup2 ;
+						setParent ..;
+						//BM_End
+						
+						string $renderer_rc =			`radioCollection`;
+						rowLayout -e -ann $renderer_rc $renderer_rl;
+						string $renderer_cb_rl =				`rowLayout -nc 5`;
+							string $renderers_cbs[];
+							for($index in {0,1,2})
+								$renderers_cbs[$index] =			`radioButton `;
+							radioButton -e -select $renderers_cbs[0];
+							string $manage_renderers_b =				`button -label "  Manage  " `;
+						setParent ..;
+						
+						string $renderers_fl =		`frameLayout -lv false -cll true -cl true -h 30 -w 820 -manage false`;
+							string $renderers_select_cl =		`rowLayout -nc 4`;
+							for($index in {0,1,2})
+							{
+								optionMenu -w 180 -cc ( "SMRFUpdateUseRenderers \"#1\" " + $renderers_cbs[$index] +" " + $index ) ;
+									menuItem -label "Empty";
+								
+								setParent -m ..;
+							}
+						setParent ..;
+						
+					setParent ..;
+				setParent $submit_rows;
+				
+				string $replace_cbg =			`checkBoxGrp	-label "Replace existing frames:" -v1 true -en false`;
+				string $packet_isg =			`intSliderGrp	-label "Packet Size:"	-cw 2 60 -min 0 -max 20 -value $packet_size -fmn 0 -fmx 1000 -field true`;
+					popupMenu;
+						for($k in {1, 5, 10, 20, 50, 100}) menuItem -label $k -c ("intSliderGrp -e -v "+$k+" "+$packet_isg);
+					setParent -m ..;
+				string $urgent_cbg =			`checkBoxGrp	-label "URGENT:" -en true`;
+				string $paused_cbg =			`checkBoxGrp	-label "Submit paused:" -en true `;
+				string $priority_isg = 			`intSliderGrp	-label "Priority:" -cw 2 60 -min 1 -max 10 -value 5 -field true`;
+				string $pool_rl =				`rowLayout -nc 2 -cw2 140 400 -ct2 "right" "both" -adj 2`;
+					text -label "Pools:";
+					string $pools_cb_rl =			`rowLayout -nc 4`;
+					setParent ..;
+				setParent ..;
+				
+				string $batch_file =			`textFieldButtonGrp -label "Save Batch Script File To:" -bl "Browse"  -cw 2 500` ;
+				popupMenu ;
+					menuItem -label ("Open "+((`about -mac`)?"Terminal":"Command")+" Window") -ecr 0 -c "SMRF_OpenCommandWindow";
+				//"bb_priority", "bb_manager", "bb_group", "render_cmd_path"
+				string $bb_priority_isg = 			`intSliderGrp	-label "Priority:" -cw 2 60 -min 0 -max 100 -value 50 -field true `;
+				textFieldGrp -label "Description"	-adj 2;
+				textFieldGrp -label "Manager"				-text `optionVar -q "bb_ManagerName"` -cc "optionVar -sv \"bb_ManagerName\" \"#1\"";
+				textFieldGrp -label "Server Group"			-text `optionVar -q "bb_ServerGroup"` -cc "optionVar -sv \"bb_ServerGroup\" \"#1\"";
+				textFieldGrp -label "Render Command Path"	-text `optionVar -q "bb_RendererPath"` -adj 2 -cc "optionVar -sv \"bb_RendererPath\" \"#1\"";
+				intSliderGrp  -label "Timeout in Minutes"	-cw 2 60 -min 10 -max 2000 -value 2000 -fmn 1 -fmx 2000 -field true;
+				string $DL_Priority = `intSliderGrp  -label "Priority"	-cw 2 60 -min 0 -max 100 -value 50 -fmn 0 -fmx 100 -field true`;
+				string $DL_MachineLimit = `intSliderGrp  -label "Machine Limit"	-cw 2 60 -min 0 -max 1000 -value 0 -fmn 0 -fmx 100 -field true`;
+				string $DL_ConTasks = `intSliderGrp  -label "Concurrent Tasks"	-cw 2 60 -min 1 -max 16 -value 1 -fmn 1 -fmx 16 -field true`;
+				string $DL_Timeout = `intSliderGrp  -label "Task Timeout"	-cw 2 60 -min 0 -max 1000 -value 0 -fmn 0 -fmx 1000 -field true`;
+				string $DL_Group_cbg =			`checkBoxGrp	-label "Group layers in Deadline:"	-en true `;
+				string $DL_CacheAssets =			`checkBoxGrp	-label "Attach AWS Assets:"	-en true `;
+				string $DL_smartPools = `checkBoxGrp	-label "Smart Pools:"	-en true `; 
+				string $note_tfg =				`textFieldGrp	-label "Note:" -adj 2`;
+				setParent -m ..;
+	setParent $renderfarm_f;
+
+	string $submit_b =				`button -label "Submit Current Shot to RenderFarm" -h 40 SMRFSubmitShotButton `;
+	string $close_b =				`button -label "Back to Shotlist" -h 40 `;
+	string $submitCk_b =			`button -label "Submit Checked Shots to RenderFarm" -h 40 SMRFSubmitCheckedShotsButton`;
+
+	formLayout -e
+			-attachForm		$shots_fl		"top"	3
+			-attachForm		$shots_fl		"left"	3
+			-attachPosition	$shots_fl		"right"	3	20
+			-attachControl		$shots_fl		"bottom"	5	$submitCk_b
+
+			-attachForm		$paths_fl		"top"	3
+			-attachPosition	$paths_fl		"left"	3	20
+			-attachPosition	$paths_fl		"right"	3	100
+			-attachControl		$paths_fl		"bottom"	3	$submitCk_b
+
+			-attachPosition	$submitCk_b		"left"	3	0
+			-attachPosition	$submitCk_b		"right"	3	33
+			-attachPosition	$submitCk_b		"bottom"	3	100
+
+			-attachPosition	$close_b		"left"	3	33
+			-attachPosition	$close_b		"right"	3	66
+			-attachPosition	$close_b		"bottom"	3	100
+
+			-attachPosition	$submit_b	"left"	3	66
+			-attachPosition	$submit_b	"right"	3	100
+			-attachPosition	$submit_b	"bottom"	3	100
+		$renderfarm_f;
+
+
+	int $image_template_index =			`optionVar -q SMRF_ImageNameTemplateIndex`;
+	string $shot_pop =					`popupMenu -mm true -button 3 -p $image_tfg`;
+		string $image_name_rmic =			`radioMenuItemCollection`;
+		if ( `getAttr "defaultRenderGlobals.currentRenderer"` == "vray" ) //vray has its special crap
+		{
+			menuItem -label "<shot>_<Layer>/<shot>_<Layer>"	-rb ($image_template_index==0) -c ("SMRF_MenuItemCheckBoxSelect 0 "+$shot_pop+" " +$image_tfg+" "+$renderLayers_override_cbg+" "+$passes_cbg+" "+ $shots_rc) -ecr 0;
+			menuItem -label "<shot>/<shot>_<Layer>"			-rb ($image_template_index==1) -c ("SMRF_MenuItemCheckBoxSelect 1 "+$shot_pop+" " +$image_tfg+" "+$renderLayers_override_cbg+" "+$passes_cbg+" "+ $shots_rc) -ecr 0;
+			menuItem -label "<shot>_<Layer>/<shot>"			-rb ($image_template_index==2) -c ("SMRF_MenuItemCheckBoxSelect 2 "+$shot_pop+" " +$image_tfg+" "+$renderLayers_override_cbg+" "+$passes_cbg+" "+ $shots_rc) -ecr 0;
+		}
+		else
+		{
+			menuItem -label "<shot>_<RenderLayer>/<shot>_<RenderLayer>"	-rb ($image_template_index==0) -c ("SMRF_MenuItemCheckBoxSelect 0 "+$shot_pop+" " +$image_tfg+" "+$renderLayers_override_cbg+" "+$passes_cbg+" "+ $shots_rc) -ecr 0;
+			menuItem -label "<shot>/<shot>_<RenderLayer>"			-rb ($image_template_index==1) -c ("SMRF_MenuItemCheckBoxSelect 1 "+$shot_pop+" " +$image_tfg+" "+$renderLayers_override_cbg+" "+$passes_cbg+" "+ $shots_rc) -ecr 0;
+			menuItem -label "<shot>_<RenderLayer>/<shot>"			-rb ($image_template_index==2) -c ("SMRF_MenuItemCheckBoxSelect 2 "+$shot_pop+" " +$image_tfg+" "+$renderLayers_override_cbg+" "+$passes_cbg+" "+ $shots_rc) -ecr 0;
+		}
+		
+	setParent -m ..;
+
+	button -e -c ("formLayout -e -attachPosition "+$shots_fl+" \"right\" 3 20 -attachPosition "+$paths_fl+" \"left\" 3 20 "+$renderfarm_f+"; frameLayout -e -manage false "+$sbl_fl)
+		$sbl_b;
+	checkBoxGrp -e		-cc ("SMRFUpdateRenderLayersOverride "+ $image_tfg+" #1 "+$layers_rl+" `checkBoxGrp -q -v1 "+ $passes_cbg+"` "+ $shots_rc)  // #1?
+		$renderLayers_override_cbg;
+		
+		//BM_UPDATE - Add this in for control of the showing state of autodetect mode.
+	checkBoxGrp -e		-onc ( "optionVar -iv \"SMRF_AutopickRenderer\" 1 ; rowLayout -e -vis 0 " + $renderer_cb_rl + " ; frameLayout -e -cl 0 -m 1 " + $renderers_fl + " ; rowLayout -e -vis 1 " + $renderer_labels_rl + " ; " ) //
+					    -ofc ( "optionVar -iv \"SMRF_AutopickRenderer\" 0 ; rowLayout -e -vis 1 " + $renderer_cb_rl + " ; frameLayout -e -cl 1 -m 0 " + $renderers_fl + " ; rowLayout -e -vis 0 " + $renderer_labels_rl + " ; ") 
+						$autopickCheckbox;
+						
+						
+	//turn on or off the checkbox depending if its on right now.
+	if ( `checkBoxGrp -q -v1 $autopickCheckbox` == 1 )
+	{
+		rowLayout -e -vis 0  $renderer_cb_rl  ;
+		frameLayout -e -cl 0 -m 1  $renderers_fl  ;
+		rowLayout -e -vis 1  $renderer_labels_rl  ; 
+	}
+	else
+	{
+		rowLayout -e -vis 1  $renderer_cb_rl  ;
+		frameLayout -e -cl 1 -m 0  $renderers_fl  ;
+		rowLayout -e -vis 0  $renderer_labels_rl  ; 
+	}
+
+	button -e		-c ("frameLayout -e -cl (!`frameLayout -q -cl " + $renderers_fl + "`) -manage (!`frameLayout -q -manage "+ $renderers_fl +"`) "+ $renderers_fl ) 
+		$manage_renderers_b;
+	
+//	checkBoxGrp -e -onc ("textFieldGrp -e -text (`textFieldGrp -q -text " + $image_tfg +"`+\"_<RenderPass>\") " +$image_tfg) -ofc ("textFieldGrp -e -text (substitute(\"_<RenderPass>\", (\"\"+`textFieldGrp -q -text " + $image_tfg +"`), \"\")) " +$image_tfg) 
+	checkBoxGrp -e	-v1 (size(`ls -type renderPass`))
+				-cc ("SMRFUpdateRenderLayersOverride "+ $image_tfg+" `checkBoxGrp -q -v1 "+$renderLayers_override_cbg+"` "+$layers_rl+ " #1 "+ $shots_rc)
+		$passes_cbg;
+//	string $pools_parent_row_children[] =	`layout -q -ca $pool_rl`;
+//	string $pools_row_children[] =		`layout -q -ca $pools_parent_row_children[1]`;
+	for($index in {0,1,2,3,4,5,6,7,8})
+	{
+		optionMenu -p $job_name_edit_menus_rl -cc ("SMUpdateJobName \"\" ");
+		if(($index % 2) == 0)
+			for($item in {"", "shot", "scene", "jobcode", "jobname", "client"})
+				menuItem -label $item;
+		else
+			for($sep in {"_","-"})		//, "_", "-" ,""})
+				menuItem -label $sep;
+	}
+	textFieldButtonGrp -e -bc ("SMRFToggleEditJobNameTemplate "+$job_name_edit_rl ) 
+		$job_name_tfgb;
+	for($index in {0,1,2,3,4,5,6,7,8})
+	{
+		optionMenu -p $image_path_edit_menus_rl -cc ("SMUpdateImagePath \"\" ");
+		if($index == 0)
+		{
+				menuItem -label "images";
+//				if(`optionVar -ex SMRF_ImagesDrive` && `optionVar -q SMRF_ImagesDrive`!="")
+					menuItem -label "ImagesDrive";
+		}else
+		{
+			if(($index % 2) == 0)
+				for($item in {"", "shot", "scene", "jobcode", "jobname", "client"})
+					menuItem -label $item;
+			else
+				for($sep in {"/"})		//, "_", "-" ,""})
+					menuItem -label $sep;
+		}
+	}
+	textFieldButtonGrp -e 
+//					-bc ("SMUpdateImagePath \"\" ; layout -e -manage (!`layout -q -manage "+$image_path_edit_rl+"`) "+$image_path_edit_rl ) 
+					-bc ("SMRFToggleEditImagePathTemplate "+$image_path_edit_rl ) 
+		$image_path_tfbg;
+
+	///Test if optionvars exists.
+
+	int $tVal = (`optionVar -exists "SMRF_PacketSize"` ) ? `optionVar -q "SMRF_PacketSize"` : 10;
+	intSliderGrp -e -v $tVal 
+		-cc "if(#1>0) optionVar -iv \"SMRF_PacketSize\" #1"
+		$packet_isg;
+
+	$tVal = (`optionVar -exists "SMDL_Priority"` ) ? `optionVar -q "SMDL_Priority"` : 50;
+	intSliderGrp -e -v $tVal 
+		-cc "optionVar -iv \"SMDL_Priority\" #1"
+		$DL_Priority;
+	
+	$tVal = (`optionVar -exists "SMDL_MachineLimit"` ) ? `optionVar -q "SMDL_MachineLimit"` : 0;
+	intSliderGrp -e -v $tVal 
+		-cc "optionVar -iv \"SMDL_MachineLimit\" #1"
+		$DL_MachineLimit;
+
+	$tVal = (`optionVar -exists "SMDL_ConTasks"` ) ? `optionVar -q "SMDL_ConTasks"` : 1;
+	intSliderGrp -e -v $tVal 
+		-cc "if(#1>0) optionVar -iv \"SMDL_ConTasks\" #1"
+		$DL_ConTasks;
+
+	$tVal = (`optionVar -exists "SMDL_Timeout"` ) ? `optionVar -q "SMDL_Timeout"` : 0;
+	intSliderGrp -e -v $tVal 
+		-cc "optionVar -iv \"SMDL_Timeout\" #1"
+		$DL_Timeout;
+
+	$tVal = (`optionVar -exists "SMDL_GroupTasks"` ) ? `optionVar -q "SMDL_GroupTasks"` : 1;
+	checkBoxGrp -e	-v1 $tVal
+		-on1 "optionVar -iv \"SMDL_GroupTasks\" 1"
+		-of1 "optionVar -iv \"SMDL_GroupTasks\" 0"
+		$DL_Group_cbg;
+
+	$tVal = (`optionVar -exists "SMDL_CacheAssets"` ) ? `optionVar -q "SMDL_CacheAssets"` : 1;
+	checkBoxGrp -e	-v1 $tVal
+		-on1 "optionVar -iv \"SMDL_CacheAssets\" 1"
+		-of1 "optionVar -iv \"SMDL_CacheAssets\" 0"
+		$DL_CacheAssets;
+
+	if (!`optionVar -exists "SMDL_SmartSubmission"` )
+	{
+		//Set defaults
+		optionVar -iv "SMDL_SmartSubmission" 1 ;
+		optionVar -sv "SMDL_QuickPools" "quickrenders" ;
+		optionVar -sv "SMDL_QuickPoolNameCheck" "fresnel;_ao;matte;pb_;diffuse;blinn" ;
+		optionVar -iv "SMDL_QuickPoolPacketMult" 2 ;
+		optionVar -iv "SMDL_QuickPoolConcurrentAdd" 3 ;
+	}
+
+	$tVal = `optionVar -q "SMDL_SmartSubmission"`;
+	checkBoxGrp -e	-v1 $tVal
+		-on1 "optionVar -iv \"SMDL_SmartSubmission\" 1"
+		-of1 "optionVar -iv \"SMDL_SmartSubmission\" 0"
+		 $DL_smartPools;
+
+
+	string $batchpath;
+	if(`about -mac`)
+		$batchpath =			"~/Desktop/batchRender.sh";
+	else
+	{
+		string $path =			fromNativePath(strip(system("echo %USERPROFILE%")));
+		$batchpath =			$path+"/Desktop/batchRender.bat";
+	}
+	textFieldButtonGrp -e	-bc ("batchfile "+$batch_file) 
+						-text $batchpath
+		$batch_file;
+
+	button -e -c ("SMSubmitToRenderFarm "+$renderfarm_f+" "+$shots_rc+" current; setFocus "+$submit_b) 
+		$submit_b;
+	button -e -c ("SMSubmitToRenderFarm "+$renderfarm_f+" "+$shots_rc+" checked; setFocus "+$submit_b)
+		$submitCk_b;
+	button -e -c ("SMSwitchTabs \"Shotlist\" ; ")
+		$close_b ;
+
+	SMSFSwitchRenderFarm $farm;
+
+	setParent $mbl;
+	menu -label "Mode";
+		menuItem -label "Shotlist"			-ecr 0 -c "SMSwitchTabs \"Shotlist\" ";
+		menuItem -label "Playblast"			-ecr 0 -c "SMSwitchTabs \"Playblast\" ";
+		menuItem -label "Submit to Render Farm" -ecr 0 -c "SMSwitchTabs \"SubmitRF\"";
+		menuItem -divider 1;
+		menuItem -label "Reorder"			-ecr 0 -c "SMSwitchTabs \"Reorder\" ";
+		menuItem -label "Edit Job Info"		-ecr 0 -c "SMSwitchTabs \"JobInfo\" ";
+		menuItem -divider 1;
+		menuItem -label "View OptionVars"		-ecr 0 -c "SMSwitchTabs \"OptionVars\" ";
+	setParent -m ..;
+	menu -label "Select" ;
+		menuItem -l "Select All"     -ecr 0 -c ("SMRenderFarmCheck \"all\" 0 " +$renderfarm_f);
+		menuItem -l "Select None"    -ecr 0 -c ("SMRenderFarmCheck \"none\" 0 " +$renderfarm_f);
+		menuItem -divider true;
+		menuItem -l "Select Inverse" -ecr 0 -c ("SMRenderFarmCheck \"inverse\" 0 " +$renderfarm_f);
+		menuItem -divider true;
+		menuItem -l "Select Shots by Render Layer" -ecr 0 -c ("formLayout -e -attachPosition	"+$shots_fl+" \"right\" 3 50 -attachPosition "+$paths_fl+" \"left\" 3 50 "+$renderfarm_f+"; layout -e -manage true "+`RFGetSublayout "sbl_fl" $renderfarm_f`);
+//SMRenderFarmCheck \"layer\" 0 " +$renderfarm_f);
+//		menuItem -l "Select Above"   -ecr 0 -c ("SMRenderFarmCheck \"above\" 0 " +$renderfarm_f);
+//		menuItem -l "Select Below"   -ecr 0 -c ("SMRenderFarmCheck \"below\" 0 " +$renderfarm_f);
+	setParent -m ..;
+	menu -label "Submit" SMRFSubmitMenu;
+		menuItem -label "Submit Checked" -ecr 0 -c ("SMSubmitToRenderFarm "+$renderfarm_f+" "+$shots_rc+" checked");
+		menuItem -divider true;
+		menuItem -label "Submit 'em all" -ann "and let God sort 'em out." -ecr 0 -c ("SMSubmitToRenderFarm "+$renderfarm_f+" "+$shots_rc+" all");
+	setParent -m ..;
+	menu -label "Tools" SMRFToolsMenu;
+		menuItem -label "Shot Reviewer" -ecr false					-c "SM_shotReviewer";
+		menuItem -divider true;
+		if(`exists checkFrames`)
+		{
+			menuItem -label "Check Frames" -ecr 0 -c ("SMRFCheckShotFrames 1 "+$renderfarm_f+" "+$shots_rc+" \"\" ");
+//			menuItem -label "Check Checked Shots' Frames" -ecr 0 -c ("SMRFCheckShotFrames 1 "+$renderfarm_f+" "+$shots_rc+" \"checked\" ");
+//			menuItem -label "Check All Shots' Frames"	 -ecr 0 -c ("SMRFCheckShotFrames 1 "+$renderfarm_f+" "+$shots_rc+" \"all\" ");
+//			menuItem -divider true;
+//			menuItem -label "Check Frames by Folder"	 -ecr 0 -c ("SMRFCheckShotFrames "+$renderfarm_f+" "+$shots_rc+" \"folder\" ");
+		}		
+	setParent -m ..;
+	menu -label "Save" SMRFSaveMenu;
+//		menuItem -sm true -label "Submit";
+//			menuItem -label "Save Current to Shell Script" -ecr 0 -c ("SMRenderFarmShellScript "+$renderfarm_f+" "+$shots_rc+" current true");
+//			menuItem -label "Save Checked to Shell Script" -ecr 0 -c ("SMRenderFarmShellScript "+$renderfarm_f+" "+$shots_rc+" checked true");
+//			menuItem -label "Save All to Shell Script" -ecr 0 -c ("SMRenderFarmShellScript "+$renderfarm_f+" "+$shots_rc+" all true");
+//		setParent -m ..;
+//		menuItem -divider true;
+		menuItem -label "Print Submit Command"		-ecr 0 -c ("SMRenderFarmPrintCommand 0");
+		menuItem -label "Print Shell Submit Command" -ecr 0 -c ("SMRenderFarmPrintCommand 1");
+		menuItem -divider true;
+//		menuItem -sm true -label "Local Batch";
+//			menuItem -label "Save Current as Local Batch Shell Script" -ecr 0 -c ("SMRenderFarmShellScript "+$renderfarm_f+" "+$shots_rc+" current false");
+//			menuItem -label "Save Checked as Local Batch Shell Script" -ecr 0 -c ("SMRenderFarmShellScript "+$renderfarm_f+" "+$shots_rc+" checked false");
+//			menuItem -label "Save All as Local Batch Shell Script" -ecr 0 -c ("SMRenderFarmShellScript "+$renderfarm_f+" "+$shots_rc+" all false");
+//		setParent -m ..;
+		menuItem -divider true;
+		menuItem -label "Print Local Batch Command" -ecr 0 -c ("assembleLocalBatchCmd");
+		menuItem -label ("Open "+((`about -mac`)?"Terminal":"Command")+" Window") -ecr 0 -c "SMRF_OpenCommandWindow";
+	setParent -m ..;
+	menu -label "Settings" -pmc ("SMRF_SettingsMenu \"" + $farm + "\"" ) SMRFSettingsMenu ;
+	setParent -m ..;
+	menu -label "Help" ;
+		menuItem -label "Help Webpage" -ecr 0 -c "showHelp -absolute \"https://sites.google.com/site/shotlistmanager/\"";
+		menuItem -divider true;
+		menuItem -label "Shotlist Manager Google Group Webpage" -ecr 0 -c "showHelp -absolute \"http://groups.google.com/group/shotlistmanager\"";
+	setParent -m ..;
+
+	return $mbl;
+}
+
+global proc SMRF_SettingsMenu(string $farm)
+{
+	menu -e -dai SMRFSettingsMenu;
+	setParent -m SMRFSettingsMenu;
+	menuItem -label "Render Farm" -sm true;
+	//here we will query for the most up to date farm using optionVars
+	if ( !`optionVar -ex "SM_RenderFarm"` )
+	{
+		optionVar -sv "SM_RenderFarm" $farm ;
+	}
+	
+	$farm = `optionVar -q "SM_RenderFarm"` ;
+	
+	radioMenuItemCollection;
+		for($type in {"Local Batch Script", "Deadline", "RenderPal", "Backburner"})
+		{
+			menuItem -l $type -ecr 0 -rb ($type==$farm) -c ("optionVar -sv \"SM_RenderFarm\" \""+$type+"\";  button -e -label (\"Submit to "+$type+"\") ShotlistManagerSubmitButton; SMSFSwitchRenderFarm \""+$type+"\"");
+		}	
+	setParent -m ..;
+	menuItem -divider true;
+	menuItem -divider true;
+	
+	if ( !`optionVar -ex"SMRF_UseNameNumberExtension"` ) //Create some defaults.
+	{
+		optionVar 
+			-sv "SMRF_UseNameNumberExtension" 0 
+			-sv "SMRF_CheckFileOnSharedDrive" 0 
+			-sv "SMRF_SeparateLayers" 0 ;
+	}
+	
+	menuItem -label "Set Image Format to Name.#.ext"   -ecr false -cb `optionVar -q SMRF_UseNameNumberExtension` -c "optionVar -iv \"SMRF_UseNameNumberExtension\" (!`optionVar -q SMRF_UseNameNumberExtension`)";
+
+	menuItem -label "Check if File is on Shared Drive" -ecr false -cb `optionVar -q SMRF_CheckFileOnSharedDrive` -c "optionVar -iv \"SMRF_CheckFileOnSharedDrive\" (!`optionVar -q SMRF_CheckFileOnSharedDrive`)";
+	menuItem -label "Submit RenderLayers Separately"   -ecr false -cb `optionVar -q SMRF_SeparateLayers`	    -c "optionVar -iv \"SMRF_SeparateLayers\" (!`optionVar -q SMRF_SeparateLayers`)";
+	//menuItem -label "Use Vray Flags"   -ecr false -cb `optionVar -q SMRF_UseVrayFlags`	    -c "optionVar -iv \"SMRF_SeparateLayers\" (!`optionVar -q SMRF_SeparateLayers`)";
+	
+	menuItem -divider true;
+	menuItem -divider true;
+
+	menuItem -label "Set Shared Network Drive"			-ann `optionVar -q "SMRF_SharedDrive"`			-ecr 0 -c "SMRFSetOptionVar \"SMRF_SharedDrive\"";
+//	menuItem -label "Set Shared Images Drive"				-ann `optionVar -q "SMRF_ImagesDrive"`			-ecr 0 -c "SMRFSetOptionVar \"SMRF_ImagesDrive\"";
+	if(`about -mac`)
+	{
+		menuItem -label "Update RenderPal Mac to Server Shared Path Map"	-ann `optionVar -q "SMRP_MacConvertSharedDrivePath"` -ecr 0 -c "SMRFSetOptionVar \"SMRP_MacConvertSharedDrivePath\"";
+//		menuItem -label "Update RenderPal Mac to Server Images Path Map"	-ann `optionVar -q "SMRP_MacConvertImagesDrivePath"` -ecr 0 -c "SMRFSetOptionVar \"SMRP_MacConvertImagesDrivePath\"";
+	}
+	if($farm == "RenderPal")
+	{
+		menuItem -label " - RenderPal - ";
+		menuItem -divider true;
+		menuItem -divider true;
+		menuItem -label "Update RenderPal Pools List"													-ecr 0 -c "SMRFPoolsOrRenderers PoolNames ";
+		menuItem -label "Update RenderPal Renderers List"													-ecr 0 -c "SMRFPoolsOrRenderers Renderers " ;
+		menuItem -divider true;
+		menuItem -divider true;
+		menuItem -divider true;
+		menuItem -divider true;
+		menuItem -label "Set RenderPal Remote Controller Path"	-ann `optionVar -q "SMRP_RemoteControllerPath"`	-ecr 0 -c ("SMRFSetOptionVar \"SMRP_RemoteControllerPath\"");
+		menuItem -label "Set RenderPal Remote Controller Login"	-ann `optionVar -q "SMRP_Login"`				-ecr 0 -c ("SMRFSetOptionVar \"SMRP_Login\"");
+		menuItem -divider true;
+		menuItem -divider true;
+		menuItem -label "Update RenderPal Remote Controller"		-ann "This command forces the submitter executable to update via the Server" -ecr 0 -c ("print `system \"\\\""+`optionVar -q "SMRP_RemoteControllerPath"`+"\\\" -listpools\"`");  // forces the command line controller to update
+	}
+}
+//--------------------------------------------------------------------------------------------
+global proc SMRFInitiate()
+{
+	string $renderfarm_f =				"SMRenderFarmForm";
+	string $shots_rc =					"SMRenderFarmShotsRC";
+//	string $submit_rows =				`RFGetSublayout "submit_rows" $renderfarm_f`;
+	setParent $renderfarm_f;
+
+	SMLoadShotsRenderFarm $renderfarm_f $shots_rc;	
+
+	// update the list of layers in the window
+	string $layers_rl =				`getRenderFarmControl "layers"`;
+	string $row_children[] =			`layout -q -ca $layers_rl`;
+	string $frame_children[] =		`layout -q -ca $row_children[1]`;
+	string $sub_children[] =			`layout -q -ca $frame_children[0]`;
+	string $lr_check_cl =				$sub_children[0];
+	if(`layout -q -nch $lr_check_cl`>0)
+		deleteUI `layout -q -ca $lr_check_cl`;
+	int $rl_i =					0;
+	for($rl in `getRenderLayers`)			
+	{
+		checkBox -label $rl -en false -p $lr_check_cl;
+			popupMenu ;
+				menuItem -l "Select Only" -ecr 0  -c ( "SMRenderLayersCheck \"only\" "+$rl_i+" " +$lr_check_cl);
+				menuItem -l "Select Inverse" -ecr 0 -c ("SMRenderLayersCheck \"inverse\" "+$rl_i+" " +$lr_check_cl);
+				menuItem -divider true;
+				menuItem -l "Select All"     -ecr 0 -c ("SMRenderLayersCheck \"all\" " +   $rl_i+" " +$lr_check_cl);
+				menuItem -l "Select None"    -ecr 0 -c ("SMRenderLayersCheck \"none\" "+   $rl_i+" " +$lr_check_cl);
+				menuItem -divider true;
+				menuItem -l "Select Above"   -ecr 0 -c ("SMRenderLayersCheck \"above\" " + $rl_i+" " +$lr_check_cl);
+				menuItem -l "Select Below"   -ecr 0 -c ("SMRenderLayersCheck \"below\" " + $rl_i+" " +$lr_check_cl);
+				
+			setParent -m ..;
+		$rl_i++;
+	}
+
+	selectFirstShotRenderFarm $shots_rc;
+	SMLoadFileInfoRenderFarm ;
+	SMRFUpdateRenderFarmSubmitWindow $renderfarm_f $shots_rc;
+	SMUpdateImagePath `optionVar -q SMRF_ImagePathTemplate`;
+
+	if(`optionVar -q "SMRF_UseNameNumberExtension"`)
+	{
+		setMayaSoftwareFrameExt("name.#.ext", 0);
+	}
+}
+
+

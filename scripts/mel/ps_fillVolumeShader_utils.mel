@@ -1,0 +1,109 @@
+// this mel is meant to add spheres to the fillVolumeShader
+/* 
+[X] add a uniqe name/attribute to the renderspheres for checking purposes 
+[X] name renderSpheres them nicely "proxSphere#"
+[X] C:\Program Files\Autodesk\Maya2012\scripts\AETemplates\AEnewEnum.mel (AEreplaceEnum.mel) 
+    possibly holds the key to making enum attrs
+    [X] workflow would go like this:
+    [X] enum attr and shader attrs start with the same value, 0
+    [X] when user changes value of enum, the hidden int value will change too cuz of the AEenum-attached $cmd 
+[X] separate AE into different sections for colors and modes
+[X] find a way to delete attrs from shaders that need it
+[X] add scale checking in the add-sphere functions
+[X] add option to rig the sphere to the transform on creation
+[X] make is so you don't need to select the shader, just click the button in the AE
+[X] make the buttons perform a "repeatLast -ac "" for the hotkey "g"
+[ ] when running the addSpheres() proc, check if the object is already a renderSphere and 
+hook it up instead of creating a new sphere
+[ ] (maybe) make spheres individually responsible for each of their falloffs
+    [ ] this would include a switch for an (individual v. universal) override 
+*/
+proc ps_hybridProximalAddSpheres(string $nodeName, string $scale_or_noscale) {
+    string $cmdStg = "select -r ";
+    string $hyProxShader[] = `ls -sl -type "fillVolumeShader"`;
+    string $transforms[] = `ls -sl -long -type "transform"`;    
+    //if(size($hyProxShader) != 1 ){
+        //global string $gPS_hyProxShdrNodeName;
+        //$hyProxShader[0] = $gPS_hyProxShdrNodeName;
+        //headsUpMessage -verticalOffset 100 -time 2.0 "!! Please Select 1 \"fillVolumeShader\" node !!";
+        //warning "// !! Please Select 1 \"fillVolumeShader\" node !!"; }
+    global string $gPS_hyProxShdrNodeName;
+    $hyProxShader[0] = $gPS_hyProxShdrNodeName;    
+    string $sphGrp;
+    if( `objExists "hybridProxShader_SphGroups"` ) {/* do nothing cuz it already exists */} 
+    else { group -em -name "hybridProxShader_SphGroups";} 
+    if( `objExists ($hyProxShader[0] + "_SphGrp")` ) {/* do nothing cuz it already exists */} 
+    else { group -em -parent "hybridProxShader_SphGroups" -n ($hyProxShader[0] + "_SphGrp");}    
+    string $hyConns[] = `listConnections -connections 1 -destination 0 -plugs 1
+        -skipConversionNodes 1 -source 1 -type "transform" $hyProxShader[0]`; 
+    string $plugsUsed[];
+    int $plus1 = 0;
+    for($i=0;$i<(size($hyConns))*.25;$i=$i+2) {        
+        string $tokens[];
+        tokenize($hyConns[$i], "[]", $tokens);
+        stringArrayInsertAtIndex($plus1, $plugsUsed, $tokens[1]);
+        $plus1++;}
+    $plus1 = 0;//reset counter
+    int $plugNums[] = {};
+    int $truey = 0;
+    while($truey < (size($transforms))){
+        string $conv = $plus1;// int to string conversion
+        string $ma = `match $plugsUsed[$plus1] $conv`;// compare to intended value 
+        if($ma == $conv){ $plus1++; }  
+        else{
+            $plugNums[$truey] = $plus1;
+            $plus1++;
+            $truey++; }}
+    $plus1 = 0;
+    for($eachTrans in $transforms){                               
+        string $proxSphShape = `createNode renderSphere`;
+        string $proxSph[] = `listRelatives -parent $proxSphShape`; 
+        $proxSph[0] = `rename $proxSph[0] ($hyProxShader[0] + "_sphere#")`;
+        $proxSph = `parent ($proxSph[0]) ($hyProxShader[0] + "_SphGrp")`;
+        $cmdStg += ($proxSph[0] + " ");
+        vector $posS = `xform -q -a -t $transforms[$plus1]`;
+        xform -a -t ($posS.x) ($posS.y) ($posS.z) $proxSph; 
+        if($scale_or_noscale == "scale"){
+            vector $scaleX = `xform -q -r -s $transforms[$plus1]`;
+            xform -s ($scaleX.x) ($scaleX.x) ($scaleX.x) $proxSph;}    
+        global int $gPS_rigProxSphCheckBox;
+        if($gPS_rigProxSphCheckBox == 1 && $scale_or_noscale == "scale"){
+            pointConstraint -offset 0 0 0 -weight 1 $transforms[$plus1] $proxSph[0];
+            scaleConstraint -offset 1 1 1 -weight 1 $transforms[$plus1] $proxSph[0];}
+        if ($gPS_rigProxSphCheckBox == 1 && $scale_or_noscale == "noscale"){
+            pointConstraint -offset 0 0 0 -weight 1 $transforms[$plus1] $proxSph[0];}
+        if(catchQuiet(`connectAttr ($proxSph[0] +".translateX") 
+            ($hyProxShader[0] + ".centersX[" + $plugNums[$plus1] + "]" )`)){ }
+        else{
+            connectAttr -f ($proxSph[0] + ".translateY") ($hyProxShader[0] + ".centersY[" + $plugNums[$plus1] + "]" );
+            connectAttr -f ($proxSph[0] + ".translateZ") ($hyProxShader[0] + ".centersZ[" + $plugNums[$plus1] + "]" );
+            connectAttr -f ($proxSph[0] + ".scaleX")     ($hyProxShader[0] + ".radii["    + $plugNums[$plus1] + "]");}
+        $plus1++; }  
+    if(size($transforms)==0) {
+        string $proxSphShape = `createNode renderSphere`;// make a sphere
+        string $proxSph[] = `listRelatives -parent $proxSphShape`; // select the transform
+        $proxSph[0] = `rename $proxSph[0] ($hyProxShader[0] + "_sphere#")`;
+        $proxSph = `parent ($proxSph[0]) ($hyProxShader[0] + "_SphGrp")`;
+        $cmdStg += ($proxSph[0] + " ");
+        int $catchCall = 0; // meant for checking attr inputs
+        $plus1 = 0; // reset counter
+        while($catchCall == 0 && $plus1 < 99999){
+            if(catchQuiet(`connectAttr ($proxSph[0] +".translateX") ($hyProxShader[0] + ".centersX[" + $plus1 + "]" )`)){  
+                $plus1++; }
+            else{
+                connectAttr -f ($proxSph[0] +".translateY") ($hyProxShader[0] + ".centersY[" + $plus1 + "]" );
+                connectAttr -f ($proxSph[0] +".translateZ") ($hyProxShader[0] + ".centersZ[" + $plus1 + "]" );
+                connectAttr -f ($proxSph[0] +".scaleX") ($hyProxShader[0]+".radii["+ $plus1 +"]");
+                $catchCall = 1;}}
+        select -r $hyProxShader[0];}
+    else{
+        $cmdStg += ($hyProxShader[0] + " ");
+        eval($cmdStg); } }
+
+global proc ps_addSpheres() { 
+    global string $gPS_hyProxShdrNodeName;
+    ps_hybridProximalAddSpheres($gPS_hyProxShdrNodeName, "noscale"); }
+
+global proc ps_addSpheresScaled() { 
+    global string $gPS_hyProxShdrNodeName;
+    ps_hybridProximalAddSpheres($gPS_hyProxShdrNodeName, "scale"); }

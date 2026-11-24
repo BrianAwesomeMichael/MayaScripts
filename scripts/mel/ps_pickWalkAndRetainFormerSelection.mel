@@ -1,0 +1,44 @@
+
+
+
+// the purpose of this is to select the parent object(s)
+// while retaining the former selection(s)
+proc ps_pickWalkUpAndRetainFormerSelection()
+{
+    string $sel[] = `ls -sl -l`;
+    string $storage[];
+    string $pickWalkedItems[];
+    for($each in $sel)
+    {
+        $pickWalkedItems = `pickWalk -d up $each`;
+		//print $pickWalkedItems;
+		appendStringArray( $storage, $pickWalkedItems, ( size ( $pickWalkedItems ) ) );
+    }   
+	select -r $sel;
+	select -add $storage;
+}
+
+
+// the purpose of this is to select the next child object(s)
+// while retaining the former selection(s)
+proc ps_pickWalkDownAndRetainFormerSelection()
+{
+    string $sel[] = `ls -sl -l`;
+    string $storage[];
+    string $pickWalkedItems[];
+    for($each in $sel)
+    {
+        $pickWalkedItems = `pickWalk -d down $each`;
+		//print $pickWalkedItems;
+		appendStringArray( $storage, $pickWalkedItems, ( size ( $pickWalkedItems ) ) );
+    }   
+	select -r $sel;
+	select -add $storage;
+}
+
+
+global proc ps_pickWalkAndRetainFormerSelection( string $direction )	// $direction expects: "up" or "down" values
+{
+	if( $direction == "up")	ps_pickWalkUpAndRetainFormerSelection;
+	if( $direction == "down")	ps_pickWalkDownAndRetainFormerSelection;
+}	

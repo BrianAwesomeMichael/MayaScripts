@@ -1,0 +1,50 @@
+
+
+global proc MatchVertex  () {
+	
+    global string $gMainProgressBar;  // This is defined on maya startup
+    
+    float $vertWorldSpace[];
+
+	string $TempStart = "";
+	string $TempFinal = "";
+
+	string $VertexMatch[] = `ls -sl`;
+	int $numberVertex[] = `polyEvaluate -v $VertexMatch[0]` ;
+
+	//print $numberVertex; 
+    
+    progressBar -edit
+        -beginProgress
+        -isInterruptable true
+        -status "Working your stuff ..."
+        -maxValue $numberVertex[0]
+        $gMainProgressBar;
+	
+	for ($y = 0; $y < $numberVertex[0]; $y++)
+		{
+            if (`progressBar -query -isCancelled $gMainProgressBar`) 
+			{
+				break;
+			};
+
+            
+			$TempStart = ($VertexMatch[0] +".vtx["+$y+"]");
+			$TempFinal = ($VertexMatch[1] +".vtx["+$y+"]");
+			
+			
+			$vertWorldSpace = `xform -q -t $TempStart` ;
+			
+			xform  -t $vertWorldSpace[0] $vertWorldSpace[1] $vertWorldSpace[2] $TempFinal ;
+		
+            progressBar -edit
+				-step 1 $gMainProgressBar;
+        
+        
+        };
+
+    progressBar -edit
+			-endProgress
+			$gMainProgressBar;
+
+};

@@ -1,0 +1,73 @@
+global proc RandomCurve () {
+
+  if (`window -exists GenerateRandomCurveWindow` ) {
+		deleteUI -window GenerateRandomCurveWindow;
+	}
+
+string $GRCwindow = `window -title "Generate_Random_Curve" -wh 500 250 GenerateRandomCurveWindow`;
+formLayout -numberOfDivisions 100 myForm;
+
+intSliderGrp -v 3 -minValue 3 -maxValue 15000 -label "Number Of Points" -
+field true Number;
+
+floatSliderGrp -v 5 -minValue 5.0 -maxValue 100.00 -label "Width" -
+field true X;
+floatSliderGrp -v 5 -minValue 5.0 -maxValue 100.0 -label "Height" -
+field true Y;
+floatSliderGrp -v 5 -minValue 5.0 -maxValue 100.0 -label "Length" -
+field true Z;
+
+button -label "Generate" -c "GenerateCurve" Run; 
+
+
+formLayout -edit
+     -attachControl Number "bottom" 40 X
+     -attachPosition Number "left" -25 0
+     -attachPosition Number "right" 50 100
+
+     -attachControl X "bottom" 10 Y
+     -attachPosition X "left" -90 0
+     -attachPosition X "right" 50 100
+     -attachControl Y "bottom" 10 Z
+     -attachPosition Y "left" -90 0
+     -attachPosition Y "right" 50 100
+     -attachControl Z "bottom" 10 Run
+     -attachPosition Z "left" -90 0
+     -attachPosition Z "right" 50 100
+
+     -attachPosition Run "bottom" 0 100
+     -attachPosition Run "left" 0 0
+     -attachPosition Run "right" 0 100
+     -attachPosition Run "top" -50 100
+    
+   myForm;
+
+showWindow $GRCwindow;
+}
+global proc GenerateCurve () {
+int $Npoints = 0;
+string $Cc = "curve -d 3";
+
+int $pointV = `intSliderGrp -q -v Number`;
+float $rX = `floatSliderGrp -q -v X`;
+float $rY = `floatSliderGrp -q -v Y`;
+float $rZ = `floatSliderGrp -q -v Z`;
+
+
+int $randDate = `date -f hhmmss`;
+
+seed $randDate;
+
+while ( $Npoints <= $pointV ) {
+    float $X = rand ( $rX * 2 ) - $rX;
+    float $Y = rand ( $rY * 2 ) - $rY;
+    float $Z = rand ( $rZ * 2 ) - $rZ;
+   
+    $Cc += " " + "-p" + " " + $X +" "+ $Y +" "+ $Z;
+    $Npoints++;
+    
+}
+$Cc += ";";
+evalEcho $Cc;
+select -d curve1 ;
+}

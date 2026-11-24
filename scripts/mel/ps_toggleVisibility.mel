@@ -1,0 +1,2 @@
+global proc ps_toggleVisibility () 
+{	string $selected[] = `ls -sl`;	for ($obj in $selected )	{		int $der = `getAttr ($obj + ".v")`;		setAttr ($obj  + ".visibility")  (!$der); 	}}

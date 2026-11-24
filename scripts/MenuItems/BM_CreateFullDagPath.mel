@@ -1,0 +1,37 @@
+global proc string BM_CreateFullDagPath(string $dagPath)
+{
+    string $buffer[];
+    int $tokens = `tokenize $dagPath "|" $buffer`;
+    print $buffer;
+    string $currentGroup;
+    string $ns = "" ;
+
+    if ( `namespace -exists "Render"` )
+    {
+        $ns = "Render:";
+    }
+
+    for ( $i = 0; $i < $tokens; $i++)
+    {
+        string $currentName = ($ns + $buffer[$i]) ;
+        if ( `objExists $currentName` )
+		{
+            $currentGroup = $currentName + "|" ;
+        }
+        else
+		{
+            if ($i != 0)
+            {
+                $currentGroup = `group -em -n $buffer[$i] -p $currentGroup` ; 
+            }
+            else
+            {
+			    $currentGroup = `group -em -n $buffer[$i]` ;   
+            }
+		}
+    }
+
+    string $fullPath[] = `ls -l $currentGroup`;
+
+    return $fullPath[0] ;
+}

@@ -1,0 +1,44 @@
+
+
+
+global proc AEjsRBF_particleNodeTemplate( string $nodeName )
+{
+    
+    editorTemplate -beginScrollLayout;
+    {
+		editorTemplate -addControl "enable";
+        // initialization
+        editorTemplate -beginLayout "setup" -collapse false;
+        {
+			editorTemplate -addSeparator;
+			editorTemplate -addControl "mode"; 
+            editorTemplate -addControl  "distance" ; 
+    		editorTemplate -beginLayout "advanced" -collapse true;
+			{
+	            AEaddRampControl( $nodeName + ".curveRamp" );
+			}
+			editorTemplate -endLayout;  
+            
+        }
+        editorTemplate -endLayout; 
+		
+		editorTemplate -beginLayout "inputs" -collapse true;
+		{
+			editorTemplate -addControl "inputDriverPoses";   
+			editorTemplate -label "positions" -addControl "input_PP";
+			editorTemplate -label "values" -addControl "input_PV";
+        }
+        editorTemplate -endLayout;     
+
+	//Remove extraAttribute
+	editorTemplate -addExtraControls ;  
+
+    
+    }
+
+    editorTemplate -endScrollLayout;
+
+
+    
+
+}

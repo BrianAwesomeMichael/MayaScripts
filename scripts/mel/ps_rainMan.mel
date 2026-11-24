@@ -1,0 +1,9 @@
+//mel that counts how many items/components you have selected
+//Rainman: There are definitely, definitely ## components!
+global proc ps_rainMan ()
+{
+	string $bih[] = `ls -fl -sl`;
+	int $dih = `size($bih)`;
+	print ("There's definitely, definitely,    \""+($dih)+"\"    of them!");
+	headsUpMessage -time 0.7 -verticalOffset -40 -horizontalOffset 0 ("There's definitely, definitely,    \""+($dih)+"\"    of them!");
+}

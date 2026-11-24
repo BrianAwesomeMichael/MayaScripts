@@ -1,0 +1,20 @@
+global proc ps_selectMaskFace()
+{
+	//global string $gSelect; setToolTo $gSelect;
+	//if((`selectType -q -polymeshEdge`==1)||(`selectType -q -puv`==1)||(`selectType -q -polymeshVertex`==1)||(`selectType -q -cv`==1)||(`selectType -q -latticePoint`==1)||(`selectMode -q -object`==1))
+	//{
+		hilite;
+        selectMode -component;
+		selectType -allComponents 0;
+		selectType -facet 1;
+		headsUpMessage -verticalOffset 100 -time 1.0 "Select Type: Face Mask";
+		print "// Select Type: Face Mask\n";
+	//}
+	//else 
+	//{
+		//selectMode -object;
+		//setObjectPickMask "All" 1;
+		//headsUpMessage -verticalOffset 100 -time 1.0 "Select Type: Objects";
+		//print "// Select Type: Objects\n";
+	//}
+}

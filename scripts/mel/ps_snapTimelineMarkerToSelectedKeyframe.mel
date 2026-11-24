@@ -1,0 +1,1 @@
+global proc ps_snapTimelineMarkerToSelectedKeyframe(){	float $selectedKeys[] = `keyframe -query -selected`;	float $sortedKeys[] = `sort $selectedKeys`;	float $firstKey = $sortedKeys[0];	currentTime $firstKey;}

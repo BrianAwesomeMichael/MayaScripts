@@ -1,0 +1,167 @@
+
+global proc BM_OrbitalTranslateCameraBuild ( string $name )
+{
+    string $cammy[] = `camera 
+							-centerOfInterest 5 
+							-focalLength 35 
+							-lensSqueezeRatio 1 
+							-cameraScale 1 
+							-horizontalFilmAperture 1.4173 
+							-horizontalFilmOffset 0 
+							-verticalFilmAperture 0.9449 
+							-verticalFilmOffset 0 
+							-filmFit Fill -overscan 1 
+							-motionBlur 0 -shutterAngle 144 
+							-nearClipPlane 0.1 -farClipPlane 10000 
+							-orthographic 0 -orthographicWidth 30 
+							-panZoomEnabled 0 -horizontalPan 0 
+							-verticalPan 0 -zoom 1`;
+
+	$cammy[0] = `rename $cammy[0] ( $name )` ; //+ "#"
+	cameraMakeNode 3 "";
+
+	string $cameraBase = $cammy[0] + "_group";
+	string $cameraName = $cammy[0] ;
+	string $cameraAim = $cammy[0]+"_aim" ;
+	string $cameraUp = $cammy[0]+"_up" ;
+	string $cameraShape[] = `listRelatives -s -path $cameraName` ;
+	
+    string $cameraCircle[] = `circle -c 0 0 0 -nr 0 1 0 -sw 360 -r 10 -d 3 -ut 0 -tol 0.01 -s 8 -ch 1-n ($name+"_ControlNode")` ;
+
+    setAttr ($cameraAim + ".tz") 0 ;
+    select -r $cameraName $cameraUp ;
+
+    string $cameraAnimation = `group -name ($cameraName+"_CamZoomNode")` ;
+	xform -os -piv 0 0 0 ;
+
+////Add Attributes!!
+    addAttr -ln "OrbitY"  -at double -dv 0  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".OrbitY" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".OrbitY" ) ( $cameraBase + ".rx" ) ;
+
+    addAttr -ln "OrbitX"  -at double -dv 0  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".OrbitX" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".OrbitX" ) ( $cameraCircle[0] + ".ry" ) ;
+
+    addAttr -ln "OrbitZ"  -at double -dv 0  $cameraCircle[0] ;
+	setAttr -e -lock true -keyable true ( $cameraCircle[0] +".OrbitZ" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".OrbitZ" ) ( $cameraCircle[0] + ".rz" ) ;
+
+    addAttr -ln "Track"  -at double  -min 0 -dv 500  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".Track" ) ;
+	string $connection = `createNode unitConversion`;
+	setAttr ( $connection + ".conversionFactor" ) .1;
+	//setAttr ( $connection + ".operation" ) 2;
+	connectAttr -f ( $cameraCircle[0] + ".Track" )  ( $connection + ".input" ) ;
+	connectAttr -f ( $connection + ".output" )  ( $cameraAnimation + ".tz" ) ;
+
+    addAttr -ln "PanX"  -at double -dv 0  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".PanX" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".PanX" ) ( $cameraBase + ".offsetX" ) ;
+
+    addAttr -ln "PanY"  -at double -dv 0  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".PanY" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".PanY" ) ( $cameraBase + ".offsetY" ) ;
+
+    addAttr -ln "Tilt"  -at double -dv 0  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".Tilt" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".Tilt" ) ( $cameraBase + ".twist" ) ;
+
+    addAttr -ln "Zoom"  -at double  -min 0 -dv 35  $cameraCircle[0] ;
+	setAttr -e -keyable true ( $cameraCircle[0] +".Zoom" ) ;
+	connectAttr -f ( $cameraCircle[0] + ".Zoom" ) ( $cameraShape[0] + ".focalLength" ) ;
+
+		
+	//////Set attributes
+    setAttr  -keyable false -channelBox false ( $cameraCircle[0] + ".rx" ) ;
+	setAttr  -keyable false -channelBox false ( $cameraCircle[0] + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraCircle[0] + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraCircle[0] + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraCircle[0] + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraCircle[0] + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraCircle[0] + ".v" ) ;
+
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".tx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".ty" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".tz" ) ;
+    
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".v" ) ;
+	
+	setAttr -lock true ( $cameraName + ".tx" ) ;
+	setAttr -lock true ( $cameraName + ".ty" ) ;
+	setAttr -lock true ( $cameraName + ".tz" ) ;
+	setAttr -lock true ( $cameraName + ".rx" ) ;
+	setAttr -lock true ( $cameraName + ".ry" ) ;
+	setAttr -lock true ( $cameraName + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".v" ) ;
+	
+    setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".tx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".ty" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".tz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".rx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".v" ) ;
+
+    setAttr -lock true ( $cameraUp + ".tx" ) ;
+	setAttr -lock true ( $cameraUp + ".ty" ) ;
+	setAttr -lock true ( $cameraUp + ".tz" ) ;
+	setAttr -lock true ( $cameraUp + ".rx" ) ;
+	setAttr -lock true ( $cameraUp + ".ry" ) ;
+	setAttr -lock true ( $cameraUp + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".v" ) ;
+
+	//Attach Depth of field locator
+	string $distance = `createNode distanceDimShape -n ($cameraName+"_DistanceCalc")`;
+	string $worldMatrix = `createNode "decomposeMatrix"` ;
+	string $worldMatrix2 = `createNode "decomposeMatrix"` ;
+	string $focusPoint[] = `spaceLocator -n ($cameraName+"_FocusPoint")`;
+
+	connectAttr -f ($cameraName+ ".worldMatrix[0]" ) ($worldMatrix + ".inputMatrix" ) ; 
+	connectAttr -f ($focusPoint[0]+ ".worldMatrix[0]" ) ($worldMatrix2 + ".inputMatrix" ) ; 
+	connectAttr -f ($worldMatrix + ".outputTranslate" ) ($distance + ".startPoint" ) ; 
+	connectAttr -f ($worldMatrix2 + ".outputTranslate" ) ($distance + ".endPoint" ) ; 
+	connectAttr -f ($distance + ".distance" ) ($cameraShape[0] + ".focusDistance" ) ; 
+
+	string $distanceNode[] = `listRelatives -p  $distance` ;
+	parent $distanceNode[0] $cameraCircle[0] ;
+	parent $focusPoint[0] $cameraAim ;
+
+	source BM_CreateFullDagPath.mel; 
+	string $fullPath = `BM_CreateFullDagPath("Scene|Cameras")`;
+	
+    parent $cameraBase $cameraCircle[0]  ;
+	parent $cameraCircle[0] $fullPath  ;
+
+	select $cameraAnimation ;
+}
+
+global proc BM_OrbitalTranslateCamera ( )
+{
+	string $result = `promptDialog 
+			-title "Create a Orbital Translate camera"
+			-message "Enter Name Of your New Camera"
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $cameraText = `promptDialog -query -text`;
+		BM_OrbitalTranslateCameraBuild( $cameraText );
+	}
+}

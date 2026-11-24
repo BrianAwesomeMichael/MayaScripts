@@ -1,0 +1,27 @@
+global proc ps_toggleHybridVolume()
+{
+	/**Declare local variables*/
+	string $noiseNodes[] = `ls -type "hybridVolume"`;			//holds all of the noise nodes in the scene
+	int $state;													//holds the nodes state	
+	//loop through all of the nodes
+	for($i = 0; $i < `size($noiseNodes)`; $i++)
+    {
+		//find the state of the current node
+		$state = `getAttr ($noiseNodes[$i] + ".nodeState")`;
+		
+		//determine the action to take
+		switch($state){
+			case 0:
+				//noise is enabled, so disable it
+				setAttr ($noiseNodes[$i] + ".nodeState") 1;
+				break;
+			case 1:
+				//noise is disables, so enable it
+				setAttr ($noiseNodes[$i] + ".nodeState") 0;
+			default:
+				//nodes is not enabled so enable it
+				setAttr ($noiseNodes[$i] + ".nodeState") 0;			
+		}//end switch					
+	}//end for
+	
+}

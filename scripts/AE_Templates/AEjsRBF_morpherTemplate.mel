@@ -1,0 +1,84 @@
+global proc jsRBF_morpherCreateInputOutput ( string $nodeName ) 
+{
+	source AEnewNonNumericMulti;
+	string $arrayAttr[] = {"input_nP","input_M","input_C","input_F"};
+
+	for( $i=0; $i<size($arrayAttr); ++$i )
+			{
+				string $size = `getAttr -size ($nodeName+"."+$arrayAttr[$i])`;
+				getAttr -type ($nodeName+"."+$arrayAttr[$i]+"["+$size+"]");
+			}
+}
+
+
+global proc AEinitjsRBF_morpherTemplate( string $nodeAttr )
+{
+    string $buffer[];
+    $numTokens = `tokenize $nodeAttr "." $buffer`;
+    button -w 50 -h 50 -bgc 0.165 0.165 0.165 -label "add Input" -c ("jsRBF_morpherCreateInputOutput "+$buffer[0]) initjsRBF_morpherAEButton;
+}
+
+global proc AEinitjsRBF_morpherTemplateReplace( string $nodeAttr )
+{
+    string $buffer[];
+    $numTokens = `tokenize $nodeAttr "." $buffer`;
+    button -w 50 -h 50 -bgc 0.165 0.165 0.165 -e -c ("jsRBF_morpherCreateInputOutput "+$buffer[0]) initjsRBF_morpherAEButton;
+}
+
+
+global proc AEjsRBF_morpherTemplate( string $nodeName )
+{
+    
+    editorTemplate -beginScrollLayout;
+    {
+		editorTemplate -addControl "enable";
+    	editorTemplate -bn;
+		editorTemplate -label "deform" -addControl "enableDeformation";
+		editorTemplate -label "colorSet" -addControl "enableColor";
+		editorTemplate -en;
+        // initialization
+        editorTemplate -beginLayout "setup" -collapse false;
+        {
+			editorTemplate -addSeparator;
+			editorTemplate -addControl "mode"; 
+            editorTemplate  -addControl  "distance" ; 
+    		editorTemplate -beginLayout "advanced" -collapse true;
+			{
+	            AEaddRampControl( $nodeName + ".curveRamp" );
+			}
+			editorTemplate -endLayout;  
+    		editorTemplate -beginLayout "Deformer Attributes" -collapse true;
+			{
+				editorTemplate -addControl "envelope"; 
+			}
+			editorTemplate -endLayout;  
+    		editorTemplate -beginLayout "inputs" -collapse true;
+			{
+				editorTemplate -callCustom "AEinitjsRBF_morpherTemplate" "AEinitjsRBF_morpherTemplateReplace" "initjsRBF_morpher";
+				editorTemplate -label "positions" -addControl "input_nP"; 
+				editorTemplate -label "meshes" 	  -addControl "input_M"; 	
+				editorTemplate -label "colors" 	  -addControl "input_C"; 	
+				editorTemplate -label "factor" 	  -addControl "input_F"; 	
+			}
+			editorTemplate -endLayout;  
+        }
+        editorTemplate -endLayout;  
+        	
+    editorTemplate -addExtraControls;
+    
+    }
+
+    editorTemplate -endScrollLayout;
+    editorTemplate -suppress "original_M";
+    editorTemplate -suppress "map64BitIndices";
+    editorTemplate -suppress "nodeState";
+    editorTemplate -suppress "frozen";
+    editorTemplate -suppress "caching";
+    editorTemplate -suppress "weightList";
+    editorTemplate -suppress "input";
+    editorTemplate -suppress "rbfWeightsList";
+    editorTemplate -suppress "rbfWeightsList";
+
+    
+
+}

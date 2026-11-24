@@ -1,0 +1,34 @@
+/**********************************************************************************************
+Procedure: mh_wildcardSel()
+Version: 1.1
+Date: 12-22-08
+Description: This procedure selects objects that contain the string entered into the prompt
+dialog.
+**********************************************************************************************/
+
+
+global proc mh_wildcardSel() {		
+	string $heroName;
+	string $result = `promptDialog
+							-title "MH WildCard Quickie                      "
+							-message "Look for objects containing this string:\t\t\t\t"
+							-button "\t\tOK\t\t"
+							-button "\t\tCancel\t\t"
+							-defaultButton "\t\tOK\t\t"
+							-cancelButton "\t\tCancel\t\t"
+							-dismissString "\t\tCancel\t\t"`;							
+	if ($result == "\t\tOK\t\t"){				
+		select -cl;		
+		$heroName = `promptDialog -query`;
+		select ("*" + $heroName + "*");		
+		string $wildcardSelection[] = `ls -sl`;		
+		if (size ($wildcardSelection)== 0){
+			print "No String Found";
+		}
+		else{
+			print "WildCard Objects Selected.\r";
+		}
+	}				
+}
+	
+	

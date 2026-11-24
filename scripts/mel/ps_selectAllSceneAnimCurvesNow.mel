@@ -1,0 +1,3 @@
+global proc ps_selectAllSceneAnimCurvesNow() {
+	    select -r `ls -type animCurveTL`;	select -add `ls -type animCurveTA`;	select -add `ls -type animCurveTU`;	select -add `ls -type animCurveTT`;	doReload graphEditor1OutlineEd;
+}

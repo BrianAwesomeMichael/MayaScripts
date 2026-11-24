@@ -1,0 +1,67 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<templates>
+	<using package='maya'/>
+	<template name='LERedshiftDomeLight'>
+		<!-- 
+		Declaration of the attributes that should be visible for this light type in the Light Editor.
+		-->
+		<attribute name='gamma0' type='maya.float'>
+			<label>Gamma</label>
+		</attribute>		
+		<attribute name='exposure0' type='maya.float'>
+			<label>Exposure</label>
+		</attribute>		
+		<attribute name='hue0' type='maya.float'>
+			<label>Hue</label>
+		</attribute>		
+		<attribute name='saturation0' type='maya.float'>
+			<label>Saturation</label>
+		</attribute>		
+		<attribute name='color' type='maya.float3'>
+			<label>Tint</label>
+		</attribute>
+		<attribute name='samples' type='maya.long'>
+			<label>Samples</label>
+		</attribute>		
+		<attribute name='viewportVisibility' type='maya.float'>
+			<label>Preview Visibility</label>
+		</attribute>		
+		<attribute name='viewportExposure' type='maya.long'>
+			<label>Preview Exposure</label>
+		</attribute>	
+		<attribute name='affectsDiffuse' type='maya.bool'>
+			<label>Affects Diffuse</label>
+		</attribute>		
+		<attribute name='affectsSpecular' type='maya.bool'>
+			<label>Affects Specular</label>
+		</attribute>		
+
+		
+		<!-- Custom icon bitmap to be used for button in Light Editor -->
+		<attribute name='LEicon' type='maya.string'>
+			<description language="cb">LE_redshiftDomeLight.png</description>
+		</attribute>
+	</template>
+	<view name='LEDefault' template='LERedshiftDomeLight'>
+	
+	
+		<!-- 
+		The template view used by the Light Editor.
+		Should list all the attributes above, including LEcreateCmd and LEicon.
+		-->
+		
+		<description>View used by Light Editor</description>
+		<property name='gamma0'/>
+		<property name='exposure0'/>
+		<property name='hue0'/>
+		<property name='saturation0'/>
+		<property name='color'/>
+		<property name='samples'/>
+		<property name='viewportVisibility'/>
+		<property name='viewportExposure'/>
+		<property name='affectsDiffuse'/>
+		<property name='affectsSpecular'/>
+		<property name='LEicon'/>
+		
+	</view>
+</templates>

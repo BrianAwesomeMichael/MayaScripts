@@ -1,0 +1,215 @@
+{
+  "renderSetup": {
+    "name": "renderSetup", 
+    "renderLayers": [
+      {
+        "renderSetupLayer": {
+          "collections": [
+            {
+              "collection": {
+                "children": [
+                  {
+                    "collection": {
+                      "children": [
+                        {
+                          "shaderOverride": {
+                            "attribute": "", 
+                            "connectionStr": "Matte_Red.outColor", 
+                            "localRender": false, 
+                            "name": "RedOverride", 
+                            "selfEnabled": true
+                          }
+                        }
+                      ], 
+                      "isolateSelected": false, 
+                      "name": "Red_shadingEngines", 
+                      "selector": {
+                        "simpleSelector": {
+                          "customFilterValue": "", 
+                          "pattern": "*", 
+                          "previousPattern": "", 
+                          "staticSelection": "", 
+                          "typeFilter": 11
+                        }
+                      }, 
+                      "selfEnabled": true
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "Red", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "", 
+                    "typeFilter": 1
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }, 
+            {
+              "collection": {
+                "children": [
+                  {
+                    "collection": {
+                      "children": [
+                        {
+                          "shaderOverride": {
+                            "attribute": "", 
+                            "connectionStr": "Matte_Green.outColor", 
+                            "localRender": false, 
+                            "name": "GreenOverride", 
+                            "selfEnabled": true
+                          }
+                        }
+                      ], 
+                      "isolateSelected": false, 
+                      "name": "Green_shadingEngines", 
+                      "selector": {
+                        "simpleSelector": {
+                          "customFilterValue": "", 
+                          "pattern": "*", 
+                          "previousPattern": "", 
+                          "staticSelection": "", 
+                          "typeFilter": 11
+                        }
+                      }, 
+                      "selfEnabled": true
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "Green", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "", 
+                    "typeFilter": 1
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }, 
+            {
+              "collection": {
+                "children": [
+                  {
+                    "collection": {
+                      "children": [
+                        {
+                          "shaderOverride": {
+                            "attribute": "", 
+                            "connectionStr": "Matte_Blue.outColor", 
+                            "localRender": false, 
+                            "name": "BlueOverride", 
+                            "selfEnabled": true
+                          }
+                        }
+                      ], 
+                      "isolateSelected": false, 
+                      "name": "Blue_shadingEngines", 
+                      "selector": {
+                        "simpleSelector": {
+                          "customFilterValue": "", 
+                          "pattern": "*", 
+                          "previousPattern": "", 
+                          "staticSelection": "", 
+                          "typeFilter": 11
+                        }
+                      }, 
+                      "selfEnabled": true
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "Blue", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "", 
+                    "typeFilter": 1
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }, 
+            {
+              "collection": {
+                "children": [
+                  {
+                    "collection": {
+                      "children": [
+                        {
+                          "shaderOverride": {
+                            "attribute": "", 
+                            "connectionStr": "Matte_BlackHole.outColor", 
+                            "localRender": false, 
+                            "name": "BlackHoleOverride", 
+                            "selfEnabled": true
+                          }
+                        }
+                      ], 
+                      "isolateSelected": false, 
+                      "name": "Blackhole_shadingEngines", 
+                      "selector": {
+                        "simpleSelector": {
+                          "customFilterValue": "", 
+                          "pattern": "*", 
+                          "previousPattern": "*", 
+                          "staticSelection": "", 
+                          "typeFilter": 11
+                        }
+                      }, 
+                      "selfEnabled": true
+                    }
+                  }
+                ], 
+                "expandedState": false, 
+                "isolateSelected": false, 
+                "name": "Blackhole", 
+                "selector": {
+                  "simpleSelector": {
+                    "customFilterValue": "", 
+                    "pattern": "", 
+                    "previousPattern": "", 
+                    "staticSelection": "", 
+                    "typeFilter": 1
+                  }
+                }, 
+                "selfEnabled": true
+              }
+            }
+          ], 
+          "name": "Matte", 
+          "renderable": true
+        }
+      }
+    ]
+  }, 
+  "sceneLightEditor": {
+    "lightEditor": {
+      "name": "lightEditor"
+    }, 
+    "lightGroupProperties": {
+      "lightEditor": [
+        true, 
+        false, 
+        "None"
+      ]
+    }, 
+    "lightGroupToChildren": {
+      "lightEditor": []
+    }, 
+    "lightItemToParent": {}
+  }
+}

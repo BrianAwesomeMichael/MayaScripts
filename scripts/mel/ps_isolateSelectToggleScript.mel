@@ -1,0 +1,3 @@
+global proc ps_isolateSelectToggleScript()
+{	string $usedPanel = `getPanel -wf`;		if (!`isolateSelect -q -state $usedPanel`)	{		enableIsolateSelect $usedPanel 1;		setIsolateSelectAutoAdd $usedPanel true;
+				isolateSelect -addSelected $usedPanel;	}	else	{		enableIsolateSelect $usedPanel 0;		setIsolateSelectAutoAdd $usedPanel false;	}}

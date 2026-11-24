@@ -1,0 +1,300 @@
+/*
+ps_ikSplineWireRig.mel
+wire deformer cluster ikSpline rig process:
+
+1.  [ ] position mesh to lie along the X axis
+2.  [ ] starting at little past distal and ending far proximal of mesh, create mainCrv that is roughly twice the length of your mesh (keep it perfectly linear and its cvs homogeneously spaced )
+3.  [ ] (mainCrv) "rebuild" mainCrv to roughly have 100-200 cvs 
+4.  [ ] select all of the cvs on mainCrv 
+5.  [ ] run mel procedure: ps_CVToClusterLocal (provided below)
+6.  [ ] (mainCrvClustsGrp) group the resulting clusters 
+7.  [ ] (ikSplineJoints) select all clusters again and use script below to "create a joint chain along the length of the clusters" 
+8.  [ ] (wireCrv_clusteredByJointsPosCrv) duplicate and delete history of mainCrv 
+9.  [ ] select all of the cvs on the wireCrv_clusteredByJointsPos 
+10. [ ] run mel procedure: ps_CVToClusterLocal (provided below)
+11. [ ] (clustsConstrainedToIkSplineJntsGrp) group the resulting clusters
+12. [ ] (ikSplineHandle)create ikSpline using the "ikSplineJoints" with the mainCrv as their driver 
+13. [ ] select all of the ikSplineJoints and then select all of the clusters inside "constrainedToIkSplineJoints" group
+14. [ ] run the pointConstraint script that is below
+15. [ ] wireDeform the mesh(es) to the "wireCrv_clusteredByJointsPos" curve 
+16. [ ] set the Dropoff Distance to something very high (5000, for example)
+17. [ ] hide, ikHandle, constrainedToIkSplineJoints, wireCrv_clusteredByJointsPos, ikSplineJoints 
+18. [ ] transforms above the mesh: translateX and rotateX perform funcions of twist and offset
+19. [ ] for scale and transform rigGrp functionality: turn off "inheritsTransforms" for :: mainCrv, wireCrv_clusteredByJointsPos, (along with anything else that interferes with double-transforms)  
+20. [ ] link up the mainRigGrp scaleX (or Y, or Z) to the wireDeformer's .scale[0] attribute
+*/
+
+/*
+wire splineIK  spline ik wire deformer wire rig non-stretching no stretch without stretching 
+this rig:
+	* won't stretch the meshes along the length of the wireDeformation
+	* runs faster than conventional motionPath techniques
+	* the distal tip of the rig stays in position despite (optional) cv animation/positioning
+	* has variable density possible for curve resolution along length (the cvs could be more densely clustered near the distal tip, if necessary) (apparently so did motionPath, but nonetheless so does this technique)
+	* mesh deformation behavior is predictable and desirable once it travels beyond the boundaries of the joint/wire (no need for extremely long curves that are much longer than your mesh)
+*/
+
+// Description: This script will create a cluster for each CV user has selected.
+//
+// usage: select CV(s), run script:  source ps_CVToClusterLocal; ps_CVToClusterLocal;
+proc string[] ps_CVToClusterLocal(string $cvs[], string $clustName)
+{
+    string $return[];
+    string $obj; 
+    string $clustResults[];
+    for ($obj in $cvs)
+    {
+        $clustResults = `cluster -n $clustName $obj`;
+        stringArrayInsertAtIndex( (size($return)), $return, $clustResults[1]); // building array of the names of the clusterHandles
+    }
+    return $return;
+}
+
+
+// create a joint chain along the length of the clusters
+//
+// for each object that is selected
+// create a joint located where each object is located
+// in this case the objects are clusterDeformers and the attr
+// that is queried is it's .rotationPivot inside the transform
+proc string[] ps_createJointsLocal(string $mainCrvClusts[])
+{
+    float $posCvs[];
+    string $joints[];
+    select -cl;
+    string $jointName;
+    for($i=0; $i<`size $mainCrvClusts`;$i++)
+    {
+        $posCvs = `xform -q -rp $mainCrvClusts[$i]`;       
+        $jointName = `joint -n "ikSplineJoint#" -p $posCvs[0] $posCvs[1] $posCvs[2] `;
+        //parent $mainCrvClusts[$i] $jointName;
+        stringArrayInsertAtIndex((size($joints)), $joints, $jointName);
+        select -r $jointName;
+    }
+    select -cl;
+    return $joints;
+}
+
+
+
+
+// pointConstraint version
+//
+// mel script for making any number of objects be pointConstrained to exactly the same number of objects
+//
+// step 1) select parent object(s)
+// step 2) select the same exact number of child(ren) object(s)
+//
+proc ps_pointConstriaintLocal(string $joints[], string $clustsConstToIKSplineJnts[])
+{
+    string $objs[] = `stringArrayCatenate $joints $clustsConstToIKSplineJnts`;
+    float $evenCheck = size($objs)%2;
+    //print $evenCheck;
+    if($evenCheck == 1)
+    {
+        ps_talkToUser "#  of parentObjectSelection   !=   #  of childrenObjectSelection";
+    }
+    int $numOfParents = ( size($objs)/2 );
+    for ($i=0; $i<$numOfParents; $i++   )
+    {   
+        pointConstraint -mo -weight 1 $objs[$i] $objs[($i + $numOfParents)]; // change the name of what's in quotes
+    }
+}
+
+
+proc string[] ps_getCurveCvs( string $curve )
+{
+     string $cvs[];
+     //	attach a curve info node to the curve
+    string $infoNode = `createNode curveInfo`;
+    connectAttr ($curve +".worldSpace")  ($infoNode+".inputCurve");        
+    // Curve Degree
+    int $degree = eval("getAttr " + $curve + ".degree");
+    // Curve Spans
+    int $spans = eval("getAttr "+$curve+".spans");
+    //	output the cv count
+    int $numCVs = $spans + $degree;
+    //print ("numCVs = "+$numCVs+"\n");
+    //	output all cvs 
+    for($i=0;$i<$numCVs;$i++)
+    {
+        stringArrayInsertAtIndex((size($cvs)), $cvs,  ($curve + ".cv["+$i+"]" ));
+    }
+    // delete the curve info node
+    delete $infoNode;
+    return $cvs;
+}
+
+
+proc ps_talkToUserLocal(string $messageToUser)
+{
+    int $inViewMessExists = `optionVar -exists "inViewMessageEnable"`;
+    int $inViewMessState;
+    if($inViewMessExists)
+    {
+        $inViewMessState = `optionVar -q "inViewMessageEnable"`;
+        catchQuiet(`optionVar -iv inViewMessageEnable true`);
+    }
+    print ( $messageToUser );
+    catchQuiet(`inViewMessage -smg ( $messageToUser ) -pos "topCenter" -bkc 0x00000000 -fade`);
+    headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( $messageToUser );
+
+    if($inViewMessExists)
+    {
+        catchQuiet(`optionVar -iv inViewMessageEnable $inViewMessState`);
+    }
+}
+
+
+proc ps_deleteHistory(string $objs[])
+{
+    // this is ideal for deleting extra shape nodes and history under transforms
+    //
+    // 1) select any number of transforms
+    // 3) run this script:
+    //           import ps_deleteHistory            
+    //           reload (ps_deleteHistory)          
+    //           ps_deleteHistory.ps_deleteHistory()
+    //        
+    //        
+    //string $objs[] = `ls -sl -fl -type "transform"`;
+    int $size_ = `size($objs)`;   
+    if($size_ != 0)
+    {        
+        delete -constructionHistory $objs;
+        string $ios[] = `ls -intermediateObjects -dag $objs`;
+        int $size_ios = `size($ios)`;
+        if($size_ios > 0)
+        {    
+            delete $ios;
+        }
+    }
+}
+
+
+global proc ps_ikSplineWireRig()
+{
+    //1.  [ ] position mesh to lie along the X axis
+    //2.  [ ] starting at little past distal and ending far proximal of mesh, 
+    //        create mainCrv that is roughly twice the length of your mesh 
+    //        (keep it perfectly linear and its cvs homogeneously spaced )
+    //3.  [ ] (mainCrv) "rebuild" mainCrv to roughly have 100-200 cvs 
+    //4.  [ ] select all of the cvs on mainCrv 
+    string $type;
+    string $child[];
+    string $cvs[];
+    string $selObjs[] = `ls -fl -sl`;
+    string $mainCrvClusts[];
+    string $crvMsg1 = "Select 1  \"nurbsCurve\"  transform.  Then select any number of  \"mesh\"  transform nodes.";
+    if((size($selObjs)) >= 2)
+    {
+        int $meshCheckError = 0;
+        string $meshes[];
+        for($i=1; $i<(size($selObjs)); $i++) // cycle through all of the meshes
+        {                        
+            $child = `listRelatives -c $selObjs[$i] `;// get mesh shape(s)
+            if(size($child) > 0)
+            {
+                $type = `nodeType $child[0]`;                        
+                if($type == "mesh")
+                {
+                    stringArrayInsertAtIndex((size($meshes)), $meshes, $selObjs[$i]);
+                }
+                else
+                {
+                    $meshCheckError = 1;
+                    break;
+                }
+            }
+            else // There are no shapes under the selected transform.
+            {          
+                ps_talkToUserLocal ("A transform without a meshShape has been found!!!    " + $crvMsg1);
+                $meshCheckError = 1;
+                return;
+            }
+        }
+        if($meshCheckError == 0) // if all that is selected (besides the 1st nurbsCruve) is meshes 
+        {
+            $child = `listRelatives -c $selObjs[0] `;// get nurbsCurve shape
+            if(size($child) > 0)
+            {
+                $type = `nodeType $child[0]`;
+                if($type == "nurbsCurve") // if the user has selected a curve object, build rig
+                {
+                    $cvs = `ps_getCurveCvs( $selObjs[0] )`;
+                    //5.  [ ] run mel procedure: ps_CVToClusterLocal 
+                    $mainCrvClusts = `ps_CVToClusterLocal $cvs "mainCrvClust#"`;
+                    //6.  [ ] (mainCrvClustsGrp) group the resulting clusters 
+                    select -cl;
+                    string $mainCrvClustsGrp = `group -n "mainCrvClustsGrp#" $mainCrvClusts`;
+                    //7.  [ ] (ikSplineJoints) select all clusters again and use script below to "create a joint chain along the length of the clusters"                 
+                    string $joints[] = `ps_createJointsLocal $mainCrvClusts`;
+                    //8.  [ ] (wireCrv_clusteredByJointsPosCrv) duplicate and delete history of mainCrv 
+                    string $dup[] = `duplicate -rr -n "wireCrv_clusteredByJointsPosCrv#" $selObjs[0]`;
+                    select -cl;
+                    ps_deleteHistory({$dup[0]}); // proc only accepts = string $arrays[]
+                    //9.  [ ] select all of the cvs on the wireCrv_clusteredByJointsPos 
+                    //selectCurveCV "all" $dup[0];
+                    $cvs = `ps_getCurveCvs( $dup[0] )`;
+                    //10. [ ] run mel procedure: ps_CVToClusterLocal 
+                    $clustsConstToIKSplineJnts = `ps_CVToClusterLocal $cvs "clustConstrainedToIkSplineJnts#"`;
+                    //11. [ ] (clustsConstrainedToIkSplineJntsGrp) group the resulting clusters
+                    string $clustsConstrainedToIkSplineJntsGrp = `group -n "clustsConstrainedToIkSplineJntsGrp#" $clustsConstToIKSplineJnts`;
+                    //12. [ ] (ikSplineHandle)create ikSpline using the "ikSplineJoints" with the mainCrv as their driver 
+                    string $handleAndEffector[] = `ikHandle -sol ikSplineSolver 
+                                                            -ccv false 
+                                                            -pcv false  
+                                                            -sj $joints[0] 
+                                                            -ee $joints[((size($joints)) - 1)] 
+                                                            -c $selObjs[0]`;
+                    //13. [ ] select all of the ikSplineJoints and then select all of the clusters inside "constrainedToIkSplineJoints" group
+                    //14. [ ] run the pointConstraint script
+                    ps_pointConstriaintLocal($joints, $clustsConstToIKSplineJnts);
+                    //15. [ ] wireDeform the mesh(es) to the "wireCrv_clusteredByJointsPos" curve 
+                    //16. [ ] set the Dropoff Distance to something very high (5000, for example)
+                    // $wireNodes[] = wireDeformer, mainCrv
+                    string $wireNodes[] = `wire -gw false -dds 0 9999999999999 -en 1.000000 -ce 0.000000 -li 0.000000 -w $dup[0] $meshes`;                   
+                    //17. [ ] hide: ikHandle, constrainedToIkSplineJoints, wireCrv_clusteredByJointsPos, ikSplineJoints 
+                    hide $handleAndEffector[0] $clustsConstrainedToIkSplineJntsGrp $dup[0] $joints[0];                    
+                    //18. [ ] transforms above the mesh: translateX (or Y or Z) and rotateX (or Y or Z) perform funcions of offset and twist
+                    //19. [ ] for scale and transform rigGrp functionality: turn off "inheritsTransforms" for :: mainCrv, wireCrv_clusteredByJointsPos, 
+                    //        (along with anything else that interferes with double-transforms)  
+                    setAttr ($selObjs[0] + ".inheritsTransform") 0;
+                    setAttr ($dup[0] + ".inheritsTransform") 0;
+                    string $baseWire[] =`listConnections -d off -s on ($wireNodes[0] + ".baseWire[0]")`;
+                    string $mainRigGrp = `group -n "mainIKSplineWireRigGrp#"    $selObjs[0] 
+                                                                                $meshes 
+                                                                                $mainCrvClustsGrp
+                                                                                $joints[0]
+                                                                                $dup[0]
+                                                                                $clustsConstrainedToIkSplineJntsGrp 
+                                                                                $handleAndEffector[0]
+                                                                                $baseWire[0]
+                                                                                `;
+                    //20. [ ] link up the mainRigGrp scaleX (or Y, or Z) to the wireDeformer's .scale[0] attribute
+                    //connectAttr -f ($mainRigGrp + ".scaleX") ($wireNodes[0] + ".scale[0]");
+                }
+                else // User has not selected a curve object.
+                {
+                    ps_talkToUserLocal ("User has not selected a nurbsCurve object first!!!    " + $crvMsg1);
+                    return;
+                }
+            }
+            else // There are no shapes under the selected transform.
+            {          
+                ps_talkToUserLocal ("There are no nurbsCurve shapes under the 1st selected node!!!    " + $crvMsg1);
+                return;
+            }
+        }
+        else // Selection (1-n) includes non-mesh objects.
+        {
+            ps_talkToUserLocal ("Selection(s) (besides the 1st object) includes non-mesh objects.!!!    " + $crvMsg1);
+            return;
+        }
+    }
+    else // User has nothing selected.
+    {
+        ps_talkToUserLocal ("User selected too few nodes!!!    " + $crvMsg1);
+        return;
+    }    
+}

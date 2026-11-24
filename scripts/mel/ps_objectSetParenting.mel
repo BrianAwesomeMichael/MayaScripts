@@ -1,0 +1,30 @@
+global proc ps_objectSetParenting()
+{
+    // this will perform "parenting" behavior with regard to selection sets (objectsSets)
+    //
+    // 1) first select your object(s) you want to be parented
+    // 2) then select an objectSet you'd like to "parent" them to
+    //
+    // then run this script
+    //
+    // the last item selected MUST be an objectSet!
+    //
+    {
+        string $sel[] = `ls -fl -l -sl`;// get the selection of nodes ()
+        string $selectionSet = $sel[(size($sel))-1];// grab the last item selected
+        string $children[] = $sel;// copy the selection set
+        stringArrayRemoveAtIndex(((size($children))-1), $children);// grab all of the rest of the objects besides the last one
+        string $nodeType = `nodeType $selectionSet`;// get the nodeType of the last item so we can make sure it's an objectSet
+        //print $nodeType;
+        if($nodeType == "objectSet")//  is the last item an objectSet?
+        {
+            sets -in $selectionSet $children;
+            ps_talkToUser ((size($children)) + " Object(s) Assigned to: \"" + $selectionSet+"\"");// yes the last item IS an objectSet
+        }
+        else // no the last item is not an objectSet
+        {
+            ps_talkToUser "The last item slected needs to be an \"objectSet\".";
+        }
+        
+    }
+}

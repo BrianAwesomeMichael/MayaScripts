@@ -1,0 +1,6 @@
+//melScript for advancing timeline ahead a set num of frames
+global proc ps_moveTimelineNFrames(int $num)
+{
+	int $currT = `currentTime -query`;
+	evalDeferred("currentTime ("+$currT+" + "+ $num+")");
+}

@@ -1,0 +1,121 @@
+// Attribute Editor layout for vesselBridge (two vessel meshes, their tips joined by tubes, as one mesh)
+
+// ---- the vessel meshes it joins
+global proc AEvesselBridgeInputsNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2;
+        rowLayout -numberOfColumns 2 -columnWidth2 145 250 -columnAttach2 "right" "left" -columnOffset2 4 0;
+            text -label "Vessels (first = black)";
+            textScrollList -numberOfRows 4 -allowMultiSelection 1 -width 245
+                -annotation "The vessel meshes whose tips are joined (tips on different meshes only). In the bridge colour set each tube runs black at the earlier vessel in this list to white at the later one."
+                AEvbList;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 145 90 100 60;
+            text -label "";
+            button -label "Add Selected" -annotation "Join the selected vessel meshes too" AEvbAddBtn;
+            button -label "Remove Picked" -annotation "Stop joining the vessels picked in the list" AEvbRemoveBtn;
+            button -label "Select" -annotation "Select the vessels picked in the list (all if none)" AEvbSelBtn;
+        setParent ..;
+    setParent ..;
+    AEvesselBridgeInputsReplace $plug;
+}
+
+global proc AEvesselBridgeInputsReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    textScrollList -e -removeAll AEvbList;
+    string $m[] = python("import tag_mesh_ops as tmo; tmo.vessel_bridge_meshers('" + $node + "')");
+    for ($x in $m) textScrollList -e -append $x AEvbList;
+    button -e -command ("AEvesselBridgeEditVessels " + $node + " 1") AEvbAddBtn;
+    button -e -command ("AEvesselBridgeEditVessels " + $node + " 0") AEvbRemoveBtn;
+    button -e -command ("AEvesselBridgeSelVessels " + $node) AEvbSelBtn;
+}
+
+global proc AEvesselBridgeEditVessels(string $node, int $add)
+{
+    string $items[];
+    if ($add) {
+        $items = `ls -sl -o`;
+        if (!size($items)) { warning "Select vessel meshes first."; return; }
+    } else {
+        $items = `textScrollList -q -selectItem AEvbList`;
+        if (!size($items)) { warning "Pick vessels in the list first."; return; }
+    }
+    python("import tag_mesh_ops as tmo; tmo." + ($add ? "vessel_bridge_add_vessels" : "vessel_bridge_remove_vessels")
+           + "('" + $node + "', ['" + stringArrayToString($items, "', '") + "'])");
+    AEvesselBridgeInputsReplace ($node + ".vessel");
+}
+
+global proc AEvesselBridgeSelVessels(string $node)
+{
+    string $items[] = `textScrollList -q -selectItem AEvbList`;
+    if (!size($items)) $items = `textScrollList -q -allItems AEvbList`;
+    if (size($items)) select $items;
+}
+
+// ---- guide curves: the shape of the tube between the tips nearest each one's ends
+global proc AEvesselBridgeGuidesNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2;
+        rowLayout -numberOfColumns 2 -columnWidth2 145 250;
+            text -label "Guide Curves";
+            text -align "left" AEvbGuideCount;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 145 90 100 70;
+            text -label "";
+            button -label "Add Selected" -annotation "Each selected curve shapes the tube between the tip of A nearest one end and the tip of B nearest the other" AEvbGuideAdd;
+            button -label "Remove Selected" AEvbGuideRemove;
+            button -label "Select" AEvbGuideSel;
+        setParent ..;
+    setParent ..;
+    AEvesselBridgeGuidesReplace $plug;
+}
+
+global proc AEvesselBridgeGuidesReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    int $n = python("import tag_mesh_ops as tmo; len(tmo.vessel_bridge_guides('" + $node + "'))");
+    text -e -label ($n + " curve" + ($n == 1 ? "" : "s") + " (the other tips: Auto Pair)") AEvbGuideCount;
+    button -e -command ("AEvesselBridgeGuideEdit " + $node + " 1") AEvbGuideAdd;
+    button -e -command ("AEvesselBridgeGuideEdit " + $node + " 0") AEvbGuideRemove;
+    button -e -command ("python(\"import tag_mesh_ops as tmo; tmo.cmds.select(list(tmo.vessel_bridge_guides('"
+                        + $node + "').values()))\")") AEvbGuideSel;
+}
+
+global proc AEvesselBridgeGuideEdit(string $node, int $add)
+{
+    string $sel[] = `ls -sl -o`;
+    if (!size($sel)) { warning "Select curves first."; return; }
+    python("import tag_mesh_ops as tmo; tmo." + ($add ? "vessel_bridge_add_guides" : "vessel_bridge_remove_guides")
+           + "('" + $node + "', ['" + stringArrayToString($sel, "', '") + "'])");
+    AEvesselBridgeGuidesReplace ($node + ".guide");
+}
+
+global proc AEvesselBridgeTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Vessels" -collapse 0;
+        editorTemplate -callCustom "AEvesselBridgeInputsNew" "AEvesselBridgeInputsReplace" "vessel";
+        editorTemplate -label "Output" -addControl "outputMode";
+        editorTemplate -label "Tubes Made" -addControl "pairs";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Pairing" -collapse 0;
+        editorTemplate -callCustom "AEvesselBridgeGuidesNew" "AEvesselBridgeGuidesReplace" "guide";
+        editorTemplate -label "Auto Pair" -addControl "autoPair";
+        editorTemplate -label "Max Distance (0: any)" -addControl "maxDistance";
+        editorTemplate -label "Max Connections" -addControl "maxConnections";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Tube" -collapse 0;
+        editorTemplate -addControl "divisions";
+        editorTemplate -label "Tension" -addControl "tension";
+        editorTemplate -label "Guide Blend" -addControl "guideBlend";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 0;
+        editorTemplate -addControl "tagPrefix";
+    editorTemplate -endLayout;
+    string $hide[] = {"vessel", "guide", "outMesh"};
+    for ($h in $hide) editorTemplate -suppress $h;
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

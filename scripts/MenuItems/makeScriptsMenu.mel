@@ -1,0 +1,664 @@
+// Create main menu item Scripts for executing custom scripts.
+
+// create edit scriptsMenu script--akin to projectlist
+// add script to extension ui
+
+
+
+
+global proc createMeditechShaderSubmenu ( )
+{
+	menuItem -divider true -dl "Organize" ;
+		menuItem -label "Rename Shaders" -ann "Smartly renames selected shaders, or all shaders if none is selected." 
+				-c "source MaterialBuilder.mel; renameMeditechShaders;";
+
+		menuItem -label "Default Shaders" -ann "Create the default set of Shaders." 
+				-c "source MaterialBuilder.mel ; createAllMeditechShaders()";
+
+	menuItem -divider true -dl "Matte's" ;
+		menuItem -label "Matte Blackhole" -ann "Creates a surface shader that is matted out." 
+				-c "source MaterialBuilder.mel; createMeditechBlackHoleShader;";
+			menuItem -optionBox true -c "source MaterialBuilder.mel; meditechShadersOptionBox;";
+
+		menuItem -label "Matte Red" -ann "Red Surface Shader"
+			-c "source MaterialBuilder.mel; createMeditechMatteRedShader;";
+			menuItem -optionBox true -c "source MaterialBuilder.mel; meditechShadersOptionBox;";
+			
+		menuItem -label "Matte Green" -ann "Green Surface Shader"
+			-c "source MaterialBuilder.mel; createMeditechMatteGreenShader;";
+			menuItem -optionBox true -c "source MaterialBuilder.mel; meditechShadersOptionBox;";
+			
+		menuItem -label "Matte Blue" -ann "Blue Surface Shader"
+			-c "source MaterialBuilder.mel; createMeditechMatteBlueShader;";
+			menuItem -optionBox true -c "source MaterialBuilder.mel; meditechShadersOptionBox;";
+
+		menuItem -label "Matte Alpha" -ann "Alpha Surface Shader"
+			-c "source MaterialBuilder.mel; createMeditechMatteAlphaShader;";
+	
+	menuItem -divider true -dl "Presets" ; 
+		menuItem -label "Diffuse Shader" -ann "Material Diffuse Shader"
+			-c "source MaterialBuilder.mel; createMeditechDiffuseShader;";
+
+		menuItem -label "SSS Shader" -ann "Material SSS Shader"
+			-c "source MaterialBuilder.mel; createMeditechSSS_Shader;";
+
+		menuItem -label "Reflection Shader" -ann "Material Reflection"
+			-c "source MaterialBuilder.mel; createMeditechReflectShader;";
+
+		menuItem -label "Fresnel Shader" -ann "Fresnel Surface Shader"
+			-c "source MaterialBuilder.mel; createMeditechFresnelShader;"; 
+			
+		menuItem -label "Dirt (AO) Shader" -ann "Create Ambient Occlusion"
+			-c "source MaterialBuilder.mel; createMeditechDirtShader;";
+			
+		menuItem -label "Luminance Depth" -ann "Create Luminance Depth Pass"
+			-c "source MaterialBuilder.mel; createMeditechLuminceShader;";
+			
+		menuItem -label "UV Map " -ann "UV Map Surface Shader for retexture in after effects"
+			-c "source MaterialBuilder.mel; createMeditechUV_MapShader;";
+}
+
+
+global proc createMeditechRenderSetupSubmenu ( )
+{
+	menuItem -subMenu true -label "RenderSetup Overrides" -to true;
+		menuItem -divider true -dl "Transform Overrides" ;
+			menuItem -label "Light Visibility Groups" -ann "Overrides visiblity on objects. (default is off)" 
+				-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createLightOverrides()\");";
+
+			menuItem -label "Visibility" -ann "Overrides visiblity on objects. (default is off)" 
+				-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createTransformOverrides('TransformOverrides','visibility',0)\");";
+
+		menuItem -divider true -dl "Shape Overrides" ;	
+			menuItem -label "Primary Visibility" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','primaryVisibility',0)\");";
+			
+			menuItem -label "Cast Shadows" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','castsShadows',0)\");";
+			
+			menuItem -label "Recieve Shadows" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','receiveShadows',0)\");";
+	
+			menuItem -label "Visible in Reflections" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','visibleInReflections',0)\");";
+	
+			menuItem -label "Visible in Refractions" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','visibleInRefractions',0)\");";
+	
+			menuItem -label "Double Sided" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','doubleSided',0)\");";
+	
+			menuItem -label "Opposite" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','opposite',0)\");";
+	
+			menuItem -label "Smooth Shading" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','smoothShading',0)\");";
+	
+			menuItem -label "Motion Blur" -ann "Overrides" 
+					-c "python(\"import BM_CreateRenderSetupLayers\");python(\"BM_CreateRenderSetupLayers.createShapeOverrides('ShapeOverrides','motionBlur',0)\");";
+	
+		setParent -menu ..;
+}
+
+global proc BuildScriptsMenu ( )
+{
+	global string $gMainWindow;
+	string $window = $gMainWindow;
+	
+	if ( `window -q -menuBar $window` )
+	{
+		// Set current parent to the window
+		setParent $window;
+		string $ver = `about -version`;
+		int $verNum = `substring $ver 1 4` ;
+		
+
+		if (`menu -ex scriptsMenu`) deleteUI scriptsMenu;
+		
+
+		// Add the menu
+		menu -label "Scripts" -aob true -mn "i" -tearOff true scriptsMenu;
+
+		// Create a menuItem
+		// The command for the menu is built using the path returned by the `menu` command above
+//		menuItem -label "Open Project Folder" -c "openFolder(`workspace -q -fn`)";
+//		menuItem -divider true;
+
+	//---------------------------------------------------------------------------------------------
+		menuItem -divider true -dl "Render Farm Scripts" ;
+		menuItem -label "Shotlist Manager" -ann "uhhh.. the shotlist manager...." 
+				-c "source shotlistManager.mel; shotlistManager;";
+		
+		menuItem -label "Asset Manager" -ann "Manages Meditech's Assets." 
+					-c "source autoSetProject.mel; autoSetProject;python(\"import PublishAssets\");python(\"PublishAssets.main()\");";
+			
+		menuItem -label "SetRelLoc and copy" -ann "Sets your file texture nodes to current project." 
+				-c "python(\"import SetRelLock as SRL\");python(\"SRL.CheckFiles()\");";
+				
+				menuItem -ob true  -ann "Set what files types you want to look for." 
+						-c "python(\"import SetRelLock as SRL\");python(\"SRL.createOptionBox()\");";
+				
+		menuItem -label "Auto Project Set" -ann "Sets your project to the location of the file." 
+				-c "source autoSetProject.mel; autoSetProject;";
+		
+		menuItem -label "Mass Rename GUI" 
+						-ann "A renaming utility." 
+						-c "source ps_wp_rename.mel; ps_wp_rename;";
+
+		menuItem -divider true -dl "Meditech Scripts" ;
+		menuItem -subMenu true -label "Pipeline Scripts" -to true;
+			menuItem -label "Create Organization" -ann "Creates Group nodes to place your stuff." 
+				-c "source brianUtilities.mel ; createMeditechFileNew ;";
+			
+			menuItem -label "Create Redshift Defaults" -ann "Sets up Redshift to our default state." 
+				-c "source brianUtilities.mel ; setupVrayMeditechDefaults ;";
+			
+			menuItem -d true;
+
+			menuItem -label "Rename Shaders" -ann "Smartly renames selected shaders, or all shaders if none is selected." 
+				-c "source MaterialBuilder.mel; renameMeditechShaders;";
+			
+			menuItem -label "Move textures into Subfolder." -ann "Moves textures into a new subfolder inside of sourceImages, must have file nodes selected." 
+				-c "python(\"import SetRelLock as SRL\");python(\"SRL.addSubFolderToSelectedTexture()\")";
+
+			menuItem -d true;
+
+
+			menuItem -label "Add Meditech File Manager" -ann "Makes it so that external companies cant open our files - easily." 
+					-c "source brianUtilities.mel; BlowUpMayaWithUslessNodes";
+			/* menuItem -divider true -dl "Experiemental Scripts" ;
+				these where temporary
+				menuItem -label "Import Character Creator" -ann "Select all objects (top to bottom in outliner), and then run after importing A character from charactor creator 3." 
+					-c "python(\"import CharacterCreatorImport as CCI\");python(\"CCI.StartConversion()\");";
+
+				menuItem -label "Add shader switch" -ann "After importing material to character creator, this adds a shader switch to redshift material blender." 
+					-c "python(\"import CharacterCreatorImport as CCI\");python(\"CCI.AddSwitchShaderToNetwork(cmds.ls(type='RedshiftMaterialBlender'))\");";
+			*/
+			setParent -menu ..;
+
+		menuItem -subMenu true -label "Selection Tools" -to true -allowOptionBoxes true;
+				menuItem -label "Fix backface not selecting" -ann "fixes all things that would prevent backface selection"
+					-c "python(\"import vertex_select_doctor as vsd\");python(\"vsd.show()\");";
+				menuItem -d true;
+
+				menuItem -label "Clusters-----Selection Mask Toggle" 
+                         -ann "Toggle between \"Clusters\" and Object Selection Mask Mode" 
+                         -ecr true
+                         -ec true 
+                         -c " source ps_toggleSelectOnlyClusters.mel; ps_toggleSelectOnlyClusters;";
+				menuItem -label "Verts--------Selection Mask Toggle"
+                         -ann "Toggle between \"Verts\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskVertex.mel; ps_toggleSelectMaskVertex;";
+				menuItem -label "Edge---------Selection Mask Toggle" 
+                         -ann "Toggle between \"Edge\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskEdge.mel; ps_toggleSelectMaskEdge;";
+				menuItem -label "Face---------Selection Mask Toggle"
+                         -ann "Toggle between \"Face\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskFace.mel; ps_toggleSelectMaskFace;";
+				/*menuItem -label "UVs----------Selection Mask Toggle" 
+                         -ann "Toggle between \"UVs\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskUV.mel; ps_toggleSelectMaskUV;";
+				menuItem -label "Nurbs CV-----Seleciton Mask Toggle" 
+                         -ann "Toggle between \"Nurbs CV\" and Object Selection Mask Mode" 
+                         -ecr true  
+                         -ec true 
+                         -c " source ps_selectMaskPoints.mel; ps_toggleSelectMaskPoints;";*/
+
+				menuItem -d true;
+
+				menuItem -label "Camera Based Selection Toggle"
+                         -ann "Toggle 'select-through'. Turn OFF to marquee-select objects hidden behind others (selectPref -useDepth)."
+                         -ecr true
+                         -ec true
+                         -c " source bm_toggleCameraBasedSelection.mel; bm_toggleCameraBasedSelection;";
+
+			menuItem -divider true -dl "Quick Selection" ;
+			menuItem -label "Quick Select Floater" -ann "Button based interface to quick select sets."
+				-c "source quickSelectSetsFloater.mel; quickSelectSetsFloater";
+			menuItem -divider true -dl "Utility Selection Tools" ;
+			
+				menuItem -label "Hold Selection" -c "source holdSelection.mel; holdSelection;";
+				menuItem -label "Load Selection" -c "source holdSelection.mel; loadSelection;";
+
+				menuItem -d true;
+			
+				menuItem	-label "Show Type of Selected" 
+						-ann "Show the type of the selected object in the viewport." 
+						-ecr true
+						-c "source showTypeOfSelected.mel;showTypeOfSelected;";
+
+				menuItem -d true;
+
+				menuItem -label "Invert Component Selection" 
+						-ann "Invert the current component selection." 
+						-ecr true
+						-c "invertSelection;";
+
+				menuItem -label "Select Add Lattice Base" 
+						-ann "Adds the lattice base node for the currently selected lattice" 
+						-ecr true
+						-c "source selectAddLatticeBase.mel; selectAddLatticeBase;";
+
+				menuItem -label "Select Group Contents" 
+						-ann "Changes the selection from the group to its contents." 
+						-ecr true
+						-c "source selectGroupContents.mel; selectGroupContents(0);";
+			setParent -menu ..;
+			
+
+		menuItem -subMenu true -label "Import/Export" -to true;
+				menuItem -label "Import Alembic with Colorsets" -ann "Imports alembic color sets"
+						-c "python(\"import abc_import_colorsets as aics\");python(\"aics.abc_import_with_colorsets()\");";
+				menuItem -label "Obj Sequence Exporter" -ann "Exports a an obj sequence."
+						-c "python(\"import ObjSequenceExport as objs\");python(\"objs.show_obj_sequence_export_tool()\");";
+				menuItem -label "Convert to AE" -ann "Sends selected to compatible After effects .ma file." 
+					-c "source convertToAE.mel; convertToAE";
+			setParent -menu ..;
+					
+		menuItem -subMenu true -label "Create Things" -to true; 
+			menuItem -divider true -dividerLabel "Cameras";
+				menuItem -label "Create Gimbal Rotational Camera" -ann "Creates a camera rig that Brian Likes." 
+					-c "source bm_gimbalRotationalCamera.mel; bm_gimbalRotationalCamera";
+				
+				menuItem -label "Create Orbital Translate Camera" -ann "Creates a camera rig that Jason Likes." 
+					-c "source BM_OrbitalTranslateCamera.mel; BM_OrbitalTranslateCamera";
+
+				menuItem -label "Create Gimbal Free Camera" -ann "Create a gimbal free camera that Patrick made." 
+					-c "source bm_gimbalCam.mel; bm_gimbalCamWithName";
+				
+			menuItem -divider true -dividerLabel "Light Setups";
+				menuItem -label "Dome Light" 
+                        -ann ("A default dome light setup with texture and a transform." )
+                        -ecr true 
+                        -ec true 
+                        -c "source BM_LightSetups.mel; BM_CreateDefaultLightsWithDialog(\"DomeLights\");";	
+                menuItem -label "Key light" 
+                        -ann ("Default Keylight setup" )
+                        -ecr true 
+                        -ec true 
+                        -c "source BM_LightSetups.mel; BM_CreateDefaultLightsWithDialog(\"KeyLight\");";
+                menuItem -label "3 point lights" 
+                        -ann ("Will be a default 3 light setup." )
+                        -ecr true 
+                        -ec true 
+                        -c "source BM_LightSetups.mel; BM_CreateDefaultLightsWithDialog(\"3PointLights\");";
+                menuItem -label "4 point lights" 
+                        -ann ("Will be a default 4 light setup." )
+                        -ecr true 
+                        -ec true 
+                        -c "source BM_LightSetups.mel; BM_CreateDefaultLightsWithDialog(\"4PointLights\");";
+                menuItem -label "Specular Dome lights" 
+                        -ann ("An arrangement of dome specular lights" )
+                        -ecr true 
+                        -ec true 
+                        -c "source BM_LightSetups.mel; BM_CreateDefaultLightsWithDialog(\"SpecularDome\");";
+                menuItem -label "SSS back light" 
+                        -ann ("Will be a SSS light setup." )
+                        -ecr true 
+                        -ec true 
+                        -c "source BM_LightSetups.mel; BM_CreateDefaultLightsWithDialog(\"SSSLights\");";
+			
+			menuItem -divider true -dividerLabel "Shapes";
+			menuItem -subMenu true -label "Curve Shapes" -to true; 
+				menuItem -label ("plus") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"plus\"); ") -ann ("Makes a plus.") ;
+				menuItem -label ("circleX") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"circleX\"); ") -ann ("Makes a circleX.") ;
+				menuItem -label ("circleY") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"circleY\"); ") -ann ("Makes a circleY.") ;
+				menuItem -label ("circleZ") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"circleZ\"); ") -ann ("Makes a circleZ.") ;
+				menuItem -label ("square") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"square\"); ") -ann ("Makes a square.") ;
+				menuItem -label ("cube") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"cube\"); ") -ann ("Makes a cube.") ;
+				menuItem -label ("sphere") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"sphere\"); ") -ann ("Makes a sphere.") ;
+				menuItem -label ("arrow") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"arrow\"); ") -ann ("Makes an arrow.") ;
+				menuItem -label ("cross") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"cross\"); ") -ann ("Makes a cross.") ;
+				menuItem -label ("orient") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"orient\"); ") -ann ("Makes an orient.") ;
+				menuItem -label ("bulb") -ecr true -ec true -c ("source \"ps_wireShape.mel\"; ps_wireShape(\"bulb\"); ") -ann ("Makes a bulb.") ;
+				setParent -menu ..;
+			setParent -menu ..;
+		string $parent = `menuItem -subMenu true -label "Meditech Assets" -to true "MeditechAssetsMenu"` ;
+				
+			python("import BM_CreateFolderMenu");
+			string $pythonCommand = "BM_CreateFolderMenu.AddFilePathToMenu( \"" + $parent + "\" )";
+			python $pythonCommand;
+			setParent -menu ..;
+			//BM_lightCreateDefaultDomeLight(string $name)
+		menuItem -subMenu true -label "Animation Tools" -to true;
+			menuItem -divider true -dl "AnimCurves utilities" ;
+			menuItem -label "Select Time AnimCurves" -c "select -r `ls -type animCurveTL -type animCurveTA -type animCurveTT -type animCurveTU`;";
+			
+			menuItem -label "Change animation to driven" -ann "Converts selected time curves into driven keys. Select Anim Curve Nodes then the driver object." 
+				-c "source timeToDriveCurves.mel; timeToDriveCurves";
+			
+			menuItem -label "Convert Anim Curve To Driven GUI"
+                             -ann "This will take your animation and make its curves \"Driven Keys\" under an attribute of your choosing."
+                             -ecr true
+                             -ec true
+                             -c " source ps_convertAnimCurveToDriven.mel; ps_convertAnimCurveToDriven;";
+							 
+			/*menuItem -label ("Proximity Falloff Driver GUI")
+                         -ecr true
+                         -ec true
+                         -c ("source ps_proximityDistanceDriver;ps_proximityDistanceDriverGUI;")
+                         -ann ("Animation of driven-attributes using driver-transforms' proximity to a falloff locator.");    */
+
+			menuItem -label "Offset Animation" -ann "Offsets all objects."
+					-c "python(\"import BM_OffsetAnimation as beoa\");python(\"beoa.createOffset_ui()\");";
+
+			menuItem -label "Randomly Offset Animation" -ann "Randomly offsets all objects."
+					-c "python(\"import BM_OffsetAnimation as beoa\");python(\"beoa.createRandom_ui()\");";
+			
+			menuItem -label "Copy group of animation and positioning" -ann "Copies all the animation, and position values on a group of objects." 
+				-c "python(\"import BM_MayaAnimTransfer\");python(\"BM_MayaAnimTransfer.Save_Animations_Json()\");";
+		
+			menuItem -label "Paste group of animation and positioning" -ann "Pastes all the animation, and position values on a group of objects." 
+				-c "python(\"import BM_MayaAnimTransfer\");python(\"BM_MayaAnimTransfer.restore_in_order()\");";
+
+
+			menuItem -label "Smart Key" -ann "Keys Only Keyed channels. If no channel keyed, keys all. best if add to hotkey." 
+					-c "source setSmartKeyframe.mel; setSmartKeyframe";
+					
+			menuItem -label "Add group with Animations" -ann "Puts selected transform, into a group, and reconnects the animation nodes to the parent group." 
+					-c "source brianUtilities.mel; addParentTransformWithConnections";
+					
+			menuItem -label "Duplicate To Target" -ann "Duplicates first Object, and moves its transform to the second." 
+					-c "source brianUtilities.mel; duplicateAndTransformToTarget";
+					
+			/*menuItem -divider true -dl "HUD Utilities" ;
+			menuItem -label "HUD Watch Attributes" -ann "Adds a Heads up display to show selected attributes in the channel box. This is additive." 
+				-c "source brianUtilities.mel; createWatchlistHeadsUpDisplay() ;";
+				
+			menuItem -label "Clear HUD Watch Attributes" -ann "Clears out the HUD that watches your attributes." 
+				-c "source brianUtilities.mel; clearWatchlistHeadsUpDisplay() ;";*/
+					
+			setParent -menu ..;
+			
+		menuItem -subMenu true -label "Modeling/UV Tools" -to true;
+			menuItem -divider true -dl "Modeling Toolset" ;
+
+			menuItem -label "Convert Object to Flatten UV view" 
+                         -ecr true 
+                         -ec true 
+                         -c ("source brianUtilities.mel; convertPolygonToUVSpace(10); ") 
+                         -ann ("Connects the shape nodes so that it is \"instanced\"."); 
+			
+			menuItem -label "Old Scupt Brush Tool" -ann "This is the old sculpt brush tool. Use on skinned/deformed meshes." 
+					-c "SculptGeometryTool;";
+					
+			menuItem -label "Component Noise" -ann "Random tranlations applied to components."
+				-c "source componentNoise.mel; componentNoiseOptions";
+				
+			menuItem -label "Smart Extract" -ann "Extract and separate only the selected faces."
+				-c "source smartExtract.mel; smartExtract";
+				
+			setParent -menu ..;
+			
+		menuItem -subMenu true -label "Shading" -to true;
+			createMeditechShaderSubmenu ( ) ;
+			setParent -menu ..;
+			
+		
+
+		menuItem -subMenu true -label "Rigging Tools" -to true ;
+			menuItem -divider true -dl "Deformers Toolset" ;
+			
+			menuItem -subMenu true -label "FallOff Deformer Tools" -to true ;
+				menuItem -label "Falloff Deformer" -ann "A deformer to blend between two deformations." 
+					-c "catchQuiet(`loadPlugin briansPlugins.mll`); source briansPlugins.mel; createFallOffDeformer";
+
+				menuItem -label "Add to Falloff Deformer" -ann "Select Falloff deformer, then objects to add it to that deformer." 
+					-c "catchQuiet(`loadPlugin briansPlugins.mll`); source briansPlugins.mel; AddToFallOffDeformer";
+				
+				menuItem -label "Move input up a level" -ann "Select Falloff deformer, and this will attemp to move the inputs up a level." 
+					-c "catchQuiet(`loadPlugin briansPlugins.mll`); source briansPlugins.mel; MoveFallOffInputUpALevel";
+					
+				menuItem -label "Move input down a level" -ann "Select Falloff deformer, and this will attempt to move the inputs down a level." 
+					-c "catchQuiet(`loadPlugin briansPlugins.mll`); source briansPlugins.mel; MoveFallOffInputDownALevel";
+
+				setParent -menu ..;
+				
+			menuItem -subMenu true -label "Meditech Noise Deformers" -to true ;
+				menuItem -label "Meditech Volume Deformer" -ann "This is a deformer for adding animated noise to poly meshes. Preferred Method." 
+					-c "catchQuiet(`loadPlugin briansPlugins.mll`);deformer -type meditechVolume";
+
+				menuItem -label "-- Basic Perlin Deformer" -ann "This is a deformer for adding animated noise to poly meshes." 
+					-c "catchQuiet(`loadPlugin basicPerlinDeformer`);deformer -type basicPerlinDeformer";
+			setParent -menu ..;
+
+			menuItem -subMenu true -label "Meditech Curve Aim Deformer" -to true ;
+				menuItem -label "Meditech Curve Aim Deformer" -ann "This is a deformer for adding objects to a curve. Select objects, then the curve." 
+					-c "catchQuiet(`loadPlugin briansPlugins.mll`);source briansPlugins.mel; curveAimConnectSetup";
+			setParent -menu ..;	
+			
+
+			menuItem -subMenu true -label "Meditech Blendshape Helpers" -to true ;
+				menuItem -label "Copy Mesh Positions to Target Mesh" -ann "Copies a mesh vertex positions to another mesh. Select your two meshes to get it to work."
+						-c "python(\"import copyVerticiesOnMesh as cvm\");python(\"cvm.copy_mesh_positions()\");";
+				
+				menuItem -label "Copy Vertex Position to Target Mesh" -ann "Copy selected verticies to the verticies on the target mesh. Select verticies, and then select target mesh"
+						-c "python(\"import copyVerticiesOnMesh as cvm\");python(\"cvm.copy_mesh_vertex_positions()\");";
+
+				menuItem -label "Update Blendshapes" -ann "Select Vertex and it will transfer to all blend shapes."
+						-c "catchQuiet(`loadPlugin briansPlugins.mll`); updateBlendShapes";
+				
+				menuItem -label "Reset Blendshape Target" -ann "Select Vertex on a targeted blendshape and run to have it revert to default position."
+						-c "python(\"import resetBlendShape as rbs\");python(\"rbs.ResetBlendshapeTarget()\");";
+			setParent -menu ..;
+
+			menuItem -label "Brian's Peak" -ann "A deformer that imitates SOuP's Peak Node." 
+				-c "catchQuiet(`loadPlugin briansPlugins.mll`); source briansPlugins.mel; deformer -type bPeak";
+
+			menuItem -divider true -dl "Build Rig's" ;
+				menuItem
+					-label "Create simple basewire."
+					-annotation "Creates a simple wire with 25 control points."
+					-c "source BuildWireRig; createSimpleCurve( );" ;
+				
+				menuItem
+					-label "Curve Warp Wire Rig"
+					-annotation "Select a wire, and then click to create a rig using the curve warp."
+					-c "source BuildWireRig; CreateCurveWarpRig;" ;
+
+				menuItem
+					-label "Joint Wire Rig"
+					-annotation "Select a wire, and then click to create a rig using Joints."
+					-c "source BuildWireRig; CreateWireRig;" ;
+									
+			menuItem -divider true -dividerLabel "Rig Helpers";
+				menuItem
+					-label "Cluster Curves"
+					-annotation "Select a wire, and then click to create Clusters connected to a blendshape."
+					-c "source BuildWireRig; ClusterWorldCurves;" ;
+
+				menuItem
+					-label "Grab Control Items"
+					-annotation "This is store control items so you can set them below."
+					-c "source brianUtilities; Set_Group_A;" ;
+
+				menuItem
+					-label "Set Controlled Items"
+					-annotation "This sets controlled items to what has been grabbed."
+					-c "source brianUtilities; Connect_Transformations;" ;
+
+
+				menuItem
+					-label "Soft Mod Rig"
+					-annotation "Creates a softmod rig."
+					-c "source ps_softMod; ps_softMod;" ;
+
+			menuItem -divider true -dividerLabel "Shape Modifiers";
+                menuItem -label "Shape Instanced Mesh" 
+                         -ecr true 
+                         -ec true 
+                         -c ("source brianUtilities.mel; createEditablePolyInstance(1); ") 
+                         -ann ("Connects the shape nodes so that it is \"instanced\"."); 
+					menuItem -optionBox true -c "source brianUtilities.mel; shapeInstanceMeshWindow;";
+					
+				menuItem -label "Change Shapes Parent" -ann "Copies the shape node to a target transform node. Select source and then target, and run."
+						-c "python(\"import copyVerticiesOnMesh as cvm\");python(\"cvm.change_shape_parent()\");";
+
+				menuItem -label "Clean Shape Node" -ann "Replaces the first selected shape node with a clean version."
+						-c "python(\"import copyVerticiesOnMesh as cvm\");python(\"cvm.cleanUpShapeNode()\");";
+
+				menuItem -label "Remove Unconnected Shapes" -ann "Cleans up the transform node from un-used shape nodes."
+						-c "python(\"import copyVerticiesOnMesh as cvm\");python(\"cvm.clean_up_selected_objects()\");";
+
+					
+
+			menuItem -divider true -dl "Random Build Toolset" ;
+			menuItem -label "Make Random Curve" -ann "Creates a randomize curve" 
+					-c "source RandomCurve.mel; RandomCurve";
+			
+			menuItem -label "Build Joints" -ann "Select an Object to create the joint chain in first" 
+					-c "source BuildJoints.mel; BuildJoints";
+					
+			menuItem -label "Randomly Duplicate" -ann "Select what you would like to duplicate" 
+					-c "source RandomDuplicate.mel; RandomDuplicate";
+			
+			menuItem -label "Vert Stick" -ann "Select the vertices that you want locators to follow through out your timeline"
+					-c "source Vert_stick.mel; Vert_stick";
+					
+			menuItem -label "Match Vertex" -ann "Select base shape, transfer vertex position to effector shape."
+					-c "source MatchVertex; MatchVertex;";
+
+			setParent -menu ..;
+
+		menuItem -subMenu true -label "Dynamics Tools" -to true;
+			menuItem -label "nFlowCurve" -ann "Select Nurbs curve then run the script." 
+				-c "source ps_nParticleCurveFlow; ps_nParticleCurveFlow;";
+
+			menuItem -label "nFlowSurface" -ann "Select poly surface and then run script" 
+				-c "source ps_nParticleCurveFlow; ps_nParticleEmit_surface;";
+
+			menuItem -label "nFlow Floaty Bits" -ann "Create nParticle sim that makes floaties." 
+				-c "source ps_nParticleCurveFlow; ps_nParticleEmit_bits;";
+			
+			setParent -menu ..;
+			
+		menuItem -subMenu true -label "Rendering Tools" -to true;
+		//menuItem -subMenu true -label "RenderSetup" -to true;
+			menuItem -divider true -dl "RenderSetup Tools" ;
+			menuItem -label "Create Redshift Defaults" -ann "Sets up Redshift to our default state." 
+				-c "source brianUtilities.mel ; setupVrayMeditechDefaults ;";
+			
+			menuItem -label "Default Shaders" -ann "Create the default set of Shaders." 
+				-c "source MaterialBuilder.mel ; createAllMeditechShaders()";
+			
+			menuItem -label "Redshift Toon Shader" -ann "Opens a Redshift Toon Shader." 
+				-c "python(\"import GNC_RS_Toon_Shader_Tool\");python(\"GNC_RS_Toon_Shader_Tool.Toon_Setup()\");";
+
+
+			createMeditechRenderSetupSubmenu ( ) ;
+			//setParent -menu ..;
+			menuItem -divider true -dl "Render Reference Tools" ;
+			menuItem -label "Fix Referenced Shader" -ann "Select an object and run this to revert the shader to the referenced file."
+					-c "python(\"import FixShaderNodes as fsn\");python(\"fsn.FixReferencedShaderNodes()\");";
+
+			menuItem -divider true -dl "Rendering Misc Tools" ;
+
+			menuItem -label "Vray to Redshift Converter" -ann "Converts the project to Redshift from vray." 
+				-c "python(\"import ConvertVrayToRedshift as CVR\");python(\"CVR.convertToRedshift()\");";
+
+			menuItem -label "Set Selected File Textures to RAW" -ann "Sets Selected File Textures to RAW" 
+					-c "source brianUtilities.mel ; setFileColorSpaceTextures ( \"Raw\" )";
+			menuItem -label  "Set Selected File Textures to sRGB"  -ann "Sets Selected File Textures to sRGB"  
+					-c "source brianUtilities.mel ; setFileColorSpaceTextures ( \"sRGB\" )";
+			
+			menuItem -label "Update Render Visibility Overrides" -ann "Select your objects to update all layer visibility overrides to this layers" 
+					-c "source brianUtilities.mel ; removeAllDisplayVisiblityOverrides()";
+			
+			setParent -menu ..;
+				
+		menuItem -subMenu true -label "Utilities Tools" -to true;
+			menuItem -label "Rename All Deformer Sets" -ann "Matches Deformer sets to their deformer name." 
+				-c "source ps_renameDeformerSet.mel; ps_renameAllDeformerSet;";
+
+			menuItem -label "Remove reference edits on selection" -ann "Removes reference edits on selections.  Requires a reference node, and as the first selection." 
+				-c "python(\"import removeReferenceEdits\");python(\"removeReferenceEdits.removeSelectedReferences()\");";
+		
+			menuItem -label "Copy group of animation and positioning" -ann "Copies all the animation, and position values on a group of objects." 
+				-c "python(\"import BM_MayaAnimTransfer\");python(\"BM_MayaAnimTransfer.Save_Animations_Json()\");";
+		
+			menuItem -label "Paste group of animation and positioning" -ann "Pastes all the animation, and position values on a group of objects." 
+				-c "python(\"import BM_MayaAnimTransfer\");python(\"BM_MayaAnimTransfer.restore_in_order()\");";
+
+			menuItem -label "Fix Hypershade Window" -ann "Fixes Hypershade if broken." 
+				-c "deleteUI hyperShadePanel1Window;";
+				
+			menuItem -label "Thumbnail Updates" -ann "Turns on and off thumbnail updates." 
+					-c "source brianUtilities.mel; toggleThumbnailUpdates";
+
+			menuItem -label "Vray to Redshift Converter" -ann "Converts the project to Redshift from vray." 
+				-c "python(\"import ConvertVrayToRedshift as CVR\");python(\"CVR.convertToRedshift()\");";
+				
+			menuItem -label "Remove Vray Plugin" -ann "Removes vray nodes from the scene" 
+				-c "source brianUtilities.mel; removePlugins(\"vrayformaya\");";
+
+			menuItem -label "Fix RenderSetup layers" -ann "Attempts to fix Render Setup if broken."
+				-c "FixRenderSetupNode";
+				
+			menuItem -label "Kill All Script Jobs" -ann "Kills all script Jobs that could be interfering with your referencing file." 
+				-c "scriptJob -ka;";
+						 
+			menuItem -label "Delete Unknown Nodes" -ann "Deletes unknown nodes, including the mental ray requirement." 
+				-c "python(\"from PA_Assets import PA_Core\");python(\"PA_Core.removeMentalRayandUnknownNodes()\");";
+				
+			menuItem -label "Delete unused blendshapes" -ann "unused blendshapes crash maya." 
+				-c "source brianUtilities.mel; removeUnusedBlendshapes";
+				
+			menuItem -label "Bake and Export Unity" -ann "Bakes first selection, deletes the rest, and exports." 
+				-c "source bakeAndExportToUnity.mel; bakeAndExportToUnity";
+				
+			setParent -menu ..;
+			
+				
+		setParent -menu ..;
+		
+	//---------------------------------------------------------------------------------------------
+				
+		
+		switch(`substring $ver 1 4`)
+		{
+			case "2016":
+			case "2015":
+			case "2014":
+			case "2013":
+			case "2012":
+			case "2011":
+				menuItem -subMenu true -label "Transform Tools" -to true;
+					menuItem -label "Move Pivot" -ann "Default: Set the pivot to the XYZ minimum." 
+							-c "source movePivot.mel; movePivot;";
+					menuItem -optionBox true -c "source movePivot.mel; movePivotOptions";
+
+					menuItem -label "Match Transform" -ann "UI for matching the translate, rotation, and/or scale of one object to another(+)." 
+							-c "source matchTransform.mel; matchTransform;";
+					menuItem -optionBox true -c "source matchTransform.mel; matchTransformOptions";
+					
+					menuItem -label "Tool Parade Utilities" -c "source toolParadeUtilities.mel;toolParadeUtilities 0;";
+					
+					menuItem -subMenu true -label "        > " ;
+						menuItem -label "Match Translate"	-c "source matchTransform.mel; matchTransformGroup translate;";
+						menuItem -label "Match Rotate"	-c "source matchTransform.mel; matchTransformGroup rotate;";
+						menuItem -label "Match Scale"		-c "source matchTransform.mel; matchTransformGroup scale;";
+
+					setParent -menu ..;
+				break ;
+		}
+		setParent -menu ..;
+		
+		//menuItem -divider true -dl "Common Tools" ;
+	//---------------------------------------------------------------------------------------------
+		
+
+	//---------------------------------------------------------------------------------------------
+		
+
+	setParent ..;
+  }
+}
+

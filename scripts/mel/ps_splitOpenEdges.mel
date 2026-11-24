@@ -1,0 +1,549 @@
+// to do 
+// add move back to original position option
+
+// -------------done----------------
+// border edge split -- fix for trace
+// option box for percent and merge tolerance
+//    
+// what if not quad at border?  the split will produce more than two v's
+//	they will need to be merged
+//	
+//	write isNeighbor proc for vertex
+//
+// smooth edge normals for merged v's
+//-----------------------------------
+
+
+
+/*
+		splitOpenEdges
+		
+	Usage: Automates the vertex splitting and merging, splitting open a mesh along edges.
+
+	Process:		*Select edge path*
+				-vertex to split is found between
+				-split
+				-those vertices neighboring off path vertices are then moved 
+				-merge
+
+*/
+
+proc continuePrompt()
+{
+	string $answer = `confirmDialog	-title "Split Open Edges" 
+								-message ("Continue?")
+								-button "Yes" 
+								-button "No" 
+								-defaultButton "Yes"
+								-cancelButton "No" 
+								-dismissString "No"`;
+	if ($answer == "No") 
+	{
+		error("Script Stopped");
+	}		
+
+}
+
+//=============================================================================================
+
+proc string[] stringArrayIntersection(string $a1[], string $a2[])
+{
+	string $intersector =		`stringArrayIntersector`;
+	stringArrayIntersector -e -i $a1 $intersector;
+	stringArrayIntersector -e -i $a2 $intersector;
+	string $intersection[] =		`stringArrayIntersector -q $intersector`;
+	deleteUI $intersector;
+
+	return $intersection;
+}
+
+//=============================================================================================
+
+proc string[] findSharedAndPathVertices(string $e1, string $e2)
+{
+	if($e1 == "" || $e2 == "") 
+		error("Need two edges to find shared vertex: " + $e1+" "+ $e2+"\n");
+	string $shared;
+	string $on_path_vs[];
+	string $ve1[] =			`polyListComponentConversion -fe -tv $e1`;
+	$ve1 =					`ls -fl $ve1`;
+	string $ve2[] =			`polyListComponentConversion -fe -tv $e2`;
+	$ve2	 =					`ls -fl $ve2`;
+	string $path_vs[] =			{$ve1[0], $ve1[1], $ve2[0], $ve2[1]};
+
+	int $fail;
+	if ($ve1[0] == $ve2[0] || $ve1[0] == $ve2[1])
+	{
+		$shared = $ve1[0];
+		$on_path_vs =		($ve1[0] == $ve2[0]) ? {$ve1[1],$ve2[1]} : {$ve1[1],$ve2[0]};
+		$fail = 0;
+	}else if ($ve1[1] == $ve2[0] || $ve1[1] == $ve2[1]) 
+	{
+		$shared = $ve1[1];
+		$on_path_vs =		($ve1[1] == $ve2[0]) ? {$ve1[0],$ve2[1]} : {$ve1[0],$ve2[0]};
+		$fail = 0;
+	}else 
+	{
+		select -r $e1 $e2;
+		error("No vertex shared between selected edges: " + $e1 +" "+ $e2);
+	}
+	string $return[3] = {$shared, $on_path_vs[0], $on_path_vs[1]};
+
+	return $return;
+}
+
+//=============================================================================================
+
+proc moveVertices(string $toward[], string $merge_vs[], float $percent)
+{
+	int $n_toward =		`size $toward`;
+	if($n_toward > 0 && $percent > 0)
+	{
+		float $pos1[] ;		
+		for($v in $toward)
+		{
+			float $pos[] =		`pointPosition -w $v`;
+			$pos1[0] +=		$pos[0];
+			$pos1[1] +=		$pos[1];
+			$pos1[2] +=		$pos[2];
+		}
+		$pos1[0] /=		$n_toward;
+		$pos1[1] /=		$n_toward;
+		$pos1[2] /=		$n_toward;
+
+		float $pos2[] =		`pointPosition -w $merge_vs[0]`;
+
+		float $dist[] =		{($pos1[0] - $pos2[0]), ($pos1[1] - $pos2[1]), ($pos1[2] - $pos2[2])};
+
+//print ("\nmove\t"+`size $merge_vs`+"\t"+`stringArrayToString $merge_vs " "`+ "\n");
+//print ("toward:\t" +`stringArrayToString $toward " "`+ "\n");
+
+		move -r -os -wd ($dist[0]*$percent) ($dist[1]*$percent) ($dist[2]*$percent) $merge_vs;
+//		polyMergeVertex -d .01 $merge_vs;
+	}
+}
+
+//=============================================================================================
+proc int stringArrayIsMember(string $str, string $array[])
+{
+	for($member in $array) if ($member == $str) return 1;
+	return 0;
+}
+
+//=============================================================================================
+
+proc string[] traceMergeGroup(string $first_v, string $on_start, string $end_vs[], string $split_vs[], string $off_path_vs[])
+{
+	string $return[];
+	string $curr =		$first_v;
+	string $old =		$on_start;
+	for($i=0;$i<(`size $split_vs`);$i++)		//won't need to iterate more than the number of split vertices 
+	{
+		if (! `stringArrayIsMember $curr $off_path_vs`) $return[`size $return`] = $curr;
+		string $edges[2] =		`polyListComponentConversion -fv -te $curr`;
+		string $verts[3] =		`polyListComponentConversion -fe -tv $edges`;
+		$verts =				`ls -fl $verts`;
+		string $next_off[1] =	`stringArrayRemove {$curr, $old} $verts`;
+						// have off path v
+//print ("old:  " + $old + "\n");
+//print ("curr: " + $curr + "\n");
+//print ("next: " + $next_off[0] + "\n");print $next_off;
+		if(`stringArrayIsMember $next_off[0] $end_vs` || $next_off[0] == "") 
+		{
+//print "Busting out\n";
+			break;	// made it to the other side or it was a border split
+		}
+			// 
+		string $splits_minus[] =	`stringArrayRemove {$curr} $split_vs`;
+		string $edges[2] =		`polyListComponentConversion -fv -te -in $next_off[0] $splits_minus`;
+		string $verts[3] =		`polyListComponentConversion -fe -tv $edges`;
+		$verts =				`ls -fl $verts`;
+		string $next_merge[] =	`stringArrayRemove {$next_off[0]} $verts`;
+//print ("removing: " + $next_off[0]+"\n");print $verts;print "result ";print $next_merge;print "\n";
+if(`size $next_merge` > 1) error "wtf";
+
+		$old =			$next_off[0];
+		$curr =			$next_merge[0];
+		if($curr == "") break;				// for border edges there is no end v
+//print ("\nreturn: \n"); print $return;print "---------\n";
+	}
+//print ("\ntrace found "+`size $return`+" vertices \n");print $return;
+	return $return;
+}
+
+//=============================================================================================
+// find edges between the vertices in two string arrays
+//  will avoid edges that exist between vertices in array 2
+
+proc string[] getEdgesBetween (string $va1[], string $va2[])  
+{
+	string $return[];
+	for($v in $va2)
+	{
+		string $edges[] =		`polyListComponentConversion -fv -te -in $v $va1`;
+		$edges =				`ls -fl $edges`;
+		if (`size $edges`) $return = `stringArrayCatenate $return $edges`;
+	}
+	return $return;
+}
+
+//=============================================================================================
+
+proc string[] splitAndMove(string $full_path_vs[], float $percent)
+{
+//print "on: ";print $full_path_vs; print "\n";
+//print $edges_temp; print "================\n";
+	string $shared =			$full_path_vs[0];
+	string $merge_vs[];
+
+	string $shareds_edges[] =	`polyListComponentConversion -fv -te $shared`;
+	$shareds_edges =			`ls -fl $shareds_edges`;
+	select -r $shareds_edges;
+	polySelectConstraint -t 0x8000 -m 2 -w 2;		// only want interior edges 
+	resetPolySelectConstraint;
+
+	string $edges_temp[] =		`ls -sl -fl`;
+	string $vertices_temp[] =	`polyListComponentConversion -fe -tv $edges_temp`;
+	string $border_vs[] =		`filterExpand -ex 1 -sm 31 $vertices_temp`;
+	string $off_path_vs[] =		`stringArrayRemove $full_path_vs $border_vs`;
+
+	string $border_edges[] =		`stringArrayRemove $edges_temp $shareds_edges`;
+	string $border_vs[] =		`polyListComponentConversion -fe -tv $border_edges`;
+	$border_vs =				`ls -fl $border_vs`;
+	$border_vs =				`stringArrayRemove {$shared} $border_vs`;
+	if(`size $border_vs` > 3) 
+		error("more than 3 border v's: " + `stringArrayToString $border_edges " "`+"\n");
+	string $end_vs[] =			(`size $full_path_vs` == 2)? $border_vs : {$full_path_vs[2]};
+
+	polySplitVertex $shared;
+	string $split_vs[] =		`filterExpand -ex 1 -sm 31`;
+	string $spoke_es[] =		`polyListComponentConversion -fv -te $split_vs`;
+	$spoke_es =				`filterExpand -ex 1 -sm 32 $spoke_es`;
+
+//continuePrompt;
+
+	string $start_es[] =		`polyListComponentConversion -fv -te -in $full_path_vs[1] $split_vs`; 
+	string $v_temp[] =			`polyListComponentConversion -fe -tv $start_es`;
+	$v_temp =					`ls -fl $v_temp`;
+	string $start_vs[] =		`stringArrayRemove {$full_path_vs[1]} $v_temp`; 
+
+	for($first_v in $start_vs)
+	{
+//print (" \ntracing... \nstart:\t"+$first_v+" | \nback:\t"+ $full_path_vs[1]+" | \nends:\t"+ `stringArrayToString $end_vs " "`+ " \n"); 
+//print ("off:\t" + `stringArrayToString $off_path_vs " "` + "\n");
+		string $merge_vs_tmp[] =	`traceMergeGroup $first_v $full_path_vs[1] $end_vs $split_vs $off_path_vs`;
+		string $e_temp[] =		`getEdgesBetween $merge_vs_tmp $off_path_vs`;
+		string $v_temp[] =		`polyListComponentConversion -fe -tv $e_temp`;
+		$v_temp =				`ls -fl $v_temp`;
+		string $toward_vs[] =	`stringArrayRemove $merge_vs_tmp $v_temp`;
+
+		if(`size $toward_vs` ==0)
+		{
+			warning ("No off vertices to move\n\t" +`stringArrayToString $merge_vs_tmp " "`+"\n toward.\nThis is normal if on a corner." );
+			string $e_temp[] =		`polyListComponentConversion -fv -te $merge_vs_tmp`;
+			if(`size $e_temp` != 2) error(`stringArrayToString $merge_vs_tmp " "` + " is not on a corner.");
+			string $v_temp[] =		`polyListComponentConversion -fe -tv -bo $e_temp`;
+			$toward_vs =			`ls -fl $v_temp`;
+			if(`size $toward_vs` ==0) error ("Toward vertices not found: neighbors");
+		}
+		moveVertices $toward_vs $merge_vs_tmp $percent;
+		$merge_vs =				`stringArrayCatenate $merge_vs $merge_vs_tmp`;
+	}
+
+	return $merge_vs;
+}
+
+//=============================================================================================
+
+proc string[] findBorderVertices(string $path_vs[])
+{
+	select -r $path_vs;
+	polySelectConstraint -t 0x0001 -m 2 -w 1;		//select on border
+	resetPolySelectConstraint;
+	string $selections[] =	`ls -sl -fl`;
+	return $selections;
+}
+
+//=============================================================================================
+proc int isNeighborVertex(string $v1, string $v2)
+{
+	string $possible_edge[] = `polyListComponentConversion -fv -te -in $v1 $v2`;
+	if(`size $possible_edge` != 0) return true;
+	else return false;
+}
+proc string findNeighborVertex (string $from_v, string $va[])
+{
+	string $return;
+	int	$result;
+	for($v in $va)
+	{
+		if(`isNeighborVertex $v $from_v`)
+		{
+			if($result) error($from_v +" is neighbor to more than one vertex in " + `stringArrayToString $va " "`);
+			$result = true;
+			$return = $v;
+		}
+	}
+	return $return;
+}
+
+//=============================================================================================
+
+proc string[] doBorderVertices(string $border_vs[], string $merge_vs[], float $percent)		//if a path v is on the border, split and move toward vs not in merge_vs
+{
+									// find the two vertices that connect the border v to the split
+									// us them as the start points for the trace and move
+	string $return[];
+	if(`size $border_vs` != 0)
+	{
+//print ("\nborder: \n"); print $border_vs;
+
+		for($bv in $border_vs)
+		{
+			string $edges_temp[] =		`polyListComponentConversion -fv -te $bv`;
+			string $neighbor_vs[] =		`polyListComponentConversion -fe -tv -bo $edges_temp`; // bo for border v's
+			$neighbor_vs =				`ls -fl $neighbor_vs`;
+//print " merge_vs\n";print $merge_vs; 
+//print " neighbor_vs\n";print $neighbor_vs; 
+
+			string $start_vs[] =		`stringArrayIntersection $merge_vs $neighbor_vs`;
+			string $per_border_vs[] =	`findBorderVertices $neighbor_vs`;
+			string $end_vs[] =			{};
+			string $off_path_vs[] =		`stringArrayRemove $start_vs $neighbor_vs`;
+//print " per_border_vs\n";print $per_border_vs; 
+//print " start_vs\n";print $start_vs; 
+//print " end_vs\n";print $end_vs; 
+//print " off_path_vs\n";print $off_path_vs; 
+//print "\n";
+			polySplitVertex $bv;
+			string $split_vs[] =		`filterExpand -ex 1 -sm 31`;  // grab selection
+//print (" split: "); print $split_vs;
+			for($start in $start_vs)
+			{
+				string $first_v =		`findNeighborVertex $start $split_vs`;
+									//trace first v to do; one back; possible end v's; split v's; neighbors;
+				string $loc_merge[] =	`traceMergeGroup $first_v $start $end_vs $split_vs $off_path_vs`;
+//print (" loc_merge: \t"+ `stringArrayToString $loc_merge " "`+"\n");
+//print "\n";
+				string $e_temp[] =		`getEdgesBetween $loc_merge $off_path_vs`;
+				string $v_temp[] =		`polyListComponentConversion -fe -tv $e_temp`;
+				$v_temp =				`ls -fl $v_temp`;
+				string $toward_vs[] =	`stringArrayRemove $loc_merge $v_temp`;
+
+				if(`size $toward_vs` ==0) warning ("No off vertices to move\n\t" +`stringArrayToString $merge_vs " "`+"\n toward\n" );
+				moveVertices $toward_vs $loc_merge $percent;
+				
+				$return =				`stringArrayCatenate $return $loc_merge`;
+			}
+//			for($sv in $split_vs)
+//			{
+//				string $edges_temp[] =		`polyListComponentConversion -fv -te $sv`;
+//				string $vertices_temp[] =	`polyListComponentConversion -fe -tv $edges_temp`;
+//				string $neighbor_vs[] =		`ls -fl $vertices_temp`;
+//				string $not_path_vs[] =		`stringArrayRemove $merge_vs $neighbor_vs`;
+//				$not_path_vs =				`stringArrayRemove {$sv} $not_path_vs`;
+//				moveVertices $not_path_vs {$sv} $percent;
+//print("Moving b: " + $not_path_vs[0] +" toward "+ $sv +"\n"); 
+//			}
+		}
+	}
+	return $return;
+}
+
+//=============================================================================================
+
+proc string[] stringArrayReverse(string $a[])
+{
+	string $return[];
+	int $size =		`size $a`;
+	for($i=0;$i<$size;$i++)
+	{
+		$return[$i] =		$a[($size-1)-$i];
+	}
+	return $return;
+}
+
+//-------------------------------------------------------------------------
+
+proc string[] findEdgePath(string $start, string $start_v, string $edges[])
+{
+	string $path_edges[];
+
+	string $curr_e =			$start;
+	string $curr_v =			$start_v;
+	for($i=0;$i<`size $edges`;$i++)
+	{
+		string $neighbor_es[] =		`polyListComponentConversion -fv -te $curr_v`;
+		$neighbor_es =				`ls -fl $neighbor_es`;
+
+		string $neighbors_on_path[] =	`stringArrayIntersection $edges $neighbor_es`;
+		if(`size $neighbors_on_path`>2) error("Found non-quad face: " + `stringArrayToString $neighbors_on_path " "`);
+		if(`size $neighbors_on_path`<2) break;
+
+		string $next_e =		($neighbors_on_path[0] == $curr_e) ? $neighbors_on_path[1] : $neighbors_on_path[0];
+		$path_edges =				`stringArrayCatenate $path_edges {$next_e}`;
+
+		string $verts[] =		`polyListComponentConversion -fe -tv $next_e`;
+		$verts =				`ls -fl $verts`;
+		string $next_v =		($verts[0] == $curr_v) ? $verts[1] : $verts[0];
+
+		$curr_e =				$next_e;
+		$curr_v =				$next_v;
+	}
+	
+	return $path_edges;
+}
+
+//-------------------------------------------------------------------------
+// find the path common to the edges 
+proc string[] edgesToPathOrder (string $edges[])
+{
+	string $ordered_edges[];
+	string $forward[];
+	string $backward[];
+	string $start =		$edges[0];
+	string $start_vs[] =	`polyListComponentConversion -fe -tv $start`;
+	$start_vs =			`ls -fl $start_vs`;
+	$forward =			`findEdgePath $start $start_vs[1] $edges`;
+	if(`size $forward` == (`size $edges`-1))				// all the edges are accounted for
+	{
+		$ordered_edges = `stringArrayCatenate {$start} $forward`;
+	}else 
+	{
+		$backward =			`findEdgePath $start $start_vs[0] $edges`;
+		$backward =			`stringArrayReverse $backward`;
+		$ordered_edges =		`stringArrayCatenate $backward {$start}`;
+		$ordered_edges =		`stringArrayCatenate $ordered_edges $forward`;
+	}
+	return $ordered_edges;
+}
+
+//=============================================================================================
+
+global proc splitOpenEdges(float $percent, float $merge_dist)
+{
+	//simple case:  one vertex
+	string $selected_edges[] =	`filterExpand -ex 1 -sm 32`;
+	int $num_edges =			`size $selected_edges`;
+	if($num_edges == 0)			
+		error("No edges selected");
+	string $ordered_es[] =		`edgesToPathOrder $selected_edges`;
+	if(`size $ordered_es` != `size $selected_edges`) 
+		error ("Ordered edges did not match number of selected edges.\n //Selected " + `size $selected_edges` +"\n" + `stringArrayToString $selected_edges " "` + "\n Ordered " + `size $ordered_es` +"\n" + `stringArrayToString $ordered_es " "` + "\n");
+
+	string $shared;
+	string $on_path_vs[];
+	string $edges_temp[];
+	string $merge_vs[];
+	string $border_vs[];
+	string $old_path_vs[];
+
+	if($num_edges >= 2)			//start with two edges; make hole
+	{
+		string $path_vs[] =			`findSharedAndPathVertices $ordered_es[0] $ordered_es[1]`;
+		$shared =					$path_vs[0];
+		$on_path_vs =				{$path_vs[1], $path_vs[2]};
+		$border_vs =				`findBorderVertices $on_path_vs`;
+		$merge_vs =				`splitAndMove {$shared, $on_path_vs[0], $on_path_vs[1]} $percent`;
+
+		clear $old_path_vs;
+		$old_path_vs =				$on_path_vs;
+		string $from_border[] =		`doBorderVertices $border_vs $merge_vs $percent`;
+		$merge_vs =				`stringArrayCatenate $merge_vs $from_border`;
+	}
+
+	if($num_edges > 2 || $num_edges == 1)		//continue down the path; edge must terminate at border
+	{
+		int $start = ($num_edges == 1) ? 0 : 2;
+		for($i=$start;$i<$num_edges;$i++)
+		{
+				/* 
+					old path is the last edge's v's
+					so we grab the next edge's v's 
+					and make sure the two edges meet
+					then we have our shared v
+				*/
+			$old_path_vs =				$on_path_vs;
+			$on_path_vs =				`polyListComponentConversion -fe -tv $ordered_es[$i]`;
+			$on_path_vs =				`ls -fl $on_path_vs`;
+			string $intersection[] =		`stringArrayIntersection $old_path_vs $on_path_vs `;
+			if (`size $intersection` == 0) 
+				error ("Edges were not in order");
+			$shared =					$intersection[0];
+
+			$on_path_vs =				`stringArrayRemove {$shared} $on_path_vs`;
+			$border_vs =				`findBorderVertices $on_path_vs`;
+
+			string $merge[] =			`splitAndMove {$shared, $on_path_vs[0]} $percent`;
+			$merge_vs =				`stringArrayCatenate $merge_vs $merge`;
+			string $from_border[] =		`doBorderVertices $border_vs $merge_vs $percent`;
+			$merge_vs =				`stringArrayCatenate $merge_vs $from_border`;
+
+			clear $old_path_vs;
+			$old_path_vs =				$on_path_vs;
+		}
+	}
+	if (`size $merge_vs`) 
+	{
+		polyMergeVertex -d $merge_dist $merge_vs;
+		string $merged[] =			`ls -sl`;
+		select `polyListComponentConversion -fv -te`;
+		polySoftEdge -a 180 -ch 1 ;
+		select -r $merged;
+	}
+	else error "No vertices to merge";
+}
+
+
+
+
+global proc ps_splitOpenEdgesOptions()
+{
+	if(`window -ex splitOpenEdgesOptionsWindow`) deleteUI splitOpenEdgesOptionsWindow;
+	window -title "Split Open Edges Options" -h 300 -w 500 splitOpenEdgesOptionsWindow;
+
+	string $form = `formLayout -nd 100`;
+	
+	string $move_isg =		`intSliderGrp	-label "Move Percentage" 
+									-field true
+									-min 1 -max 99
+									-value 25 
+									-cw 3 250 -ad3 3`;
+
+	string $sep =			`separator -style "single"`;
+
+	string $merge_fsg =		`floatSliderGrp	-label "Merge Vertex Tolerance" 
+										-field true 
+										-pre 4 
+										-min 0 -max 1 
+										-fmn 0 -fmx 10 
+										-cw 3 250 -adj 3 
+										-v .0001 `;
+
+	string $apply_b =		`button -label "Apply" -h 30 `;
+	string $close_b =		`button -label "Close" -h 30 -c "deleteUI splitOpenEdgesOptionsWindow"`;
+
+	formLayout -e
+			-attachPosition	$move_isg		"top"	0	20
+
+			-attachControl		$sep			"top"	25	$move_isg
+			-attachPosition	$sep			"left"	0	10
+			-attachPosition	$sep			"right"	0	90
+
+			-attachControl		$merge_fsg	"top"	25	$sep
+
+			-attachPosition	$apply_b		"bottom"	5	100
+			-attachPosition	$apply_b		"left"	3	0
+			-attachPosition	$apply_b		"right"	3	50
+
+			-attachPosition	$close_b		"bottom"	5	100
+			-attachPosition	$close_b		"left"	3	50
+			-attachPosition	$close_b		"right"	5	100
+		$form;
+
+	button -e -c ("splitOpenEdges  (`intSliderGrp -q -v " + $move_isg + "` / 100.0) " + 
+							"`floatSliderGrp -q -v " + $merge_fsg + "` " + 
+							";") $apply_b;
+
+	showWindow splitOpenEdgesOptionsWindow;
+}

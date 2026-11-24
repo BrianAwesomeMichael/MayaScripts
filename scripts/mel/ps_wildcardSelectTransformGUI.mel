@@ -1,0 +1,48 @@
+
+// USAGE:
+/*
+source ps_wildcardSelectTransformGUI; 
+ps_wildcardSelectTransformGUI;
+*/ 
+
+global proc ps_wildcardSelectTransformGUI()
+{
+    if (`window -ex "ps_wildcardSelectTransformWdw"`==true)
+    {
+        deleteUI -window "ps_wildcardSelectTransformWdw";
+    }    
+    string $window = `window -title "Select Transform By Wildcard" "ps_wildcardSelectTransformWdw"`;
+    columnLayout;        
+        string $wcs = `textFieldButtonGrp -label "Wildcard" -text "" -cc "ps_selectTransformByWildcard" -bc "ps_selectTransformByWildcard" -buttonLabel "Select Wildcard(s)" "ps_wcs_tfbg"`;
+    showWindow $window;
+    
+}
+
+global proc ps_selectTransformByWildcard()
+{
+    // this assumes that you might have namespaces involved
+    // this assumes that you have multipe objects with similar names in scene
+    // this will replace selection with the name you have inputed
+    {
+        select -cl;
+        string $nodeType;
+        string $output[];
+        string $text = `textFieldButtonGrp -q -text "ps_wcs_tfbg"`;
+        string $name = $text;
+        string $nodes1[] = `ls ("*:*"+$name+"*")`;
+        for($i=0; $i<size($nodes1); $i++)
+        {
+            $nodeType = `nodeType $nodes1[$i]`;
+            if($nodeType == "transform") stringArrayInsertAtIndex((size($output)), $output, $nodes1[$i]);
+        }
+        string $nodes2[] = `ls ("*"+$name+"*")`;
+        for($j=0; $j<size($nodes2); $j++)
+        {
+            $nodeType = `nodeType $nodes2[$j]`;
+            if($nodeType == "transform") stringArrayInsertAtIndex((size($output)), $output, $nodes2[$j]);
+        }
+        select -r $output;
+
+    }
+
+}

@@ -1,0 +1,441 @@
+/*
+    // This is created to steamline some functionality
+    // for playblasting--it's specific to how Hybrid prefers 
+    // playblasts to be rendered.
+    //
+    // The top global proc is the actual GUI part 
+    // The bottom "run" proc is processing the data within the window.
+
+
+    // this is the newest form of playblast command, per the conversation
+    // with Neil Hagre
+
+
+
+//////////////////////////////////
+
+
+
+
+
+/*
+playblast  -format image 
+-filename "K:/VitaminB/ComPost/Footage/playblasts/aaaaaa/defaultRenderLayer/fdafds" 
+-sequenceTime 0 
+-clearCache 1 
+-viewer 1 
+-showOrnaments 0 
+-offScreen  
+-fp 4 
+-percent 100 
+-compression "png" 
+-quality 70 
+-widthHeight 960 540;
+
+
+*/
+
+
+/*
+
+
+setAttr "defaultRenderGlobals.imageFormat" 0;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 1;// set to Softimage (pic)
+setAttr "defaultRenderGlobals.imageFormat" 2;// set to Wavefront (rla)
+setAttr "defaultRenderGlobals.imageFormat" 3;// set to TIFF (tif)
+setAttr "defaultRenderGlobals.imageFormat" 4;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 5;// set to SGI (rgb)
+setAttr "defaultRenderGlobals.imageFormat" 6;// set to Alias PIX (als)
+setAttr "defaultRenderGlobals.imageFormat" 7;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 8;// set to JPEG (jpg)
+setAttr "defaultRenderGlobals.imageFormat" 9;// set to EPS (eps)
+setAttr "defaultRenderGlobals.imageFormat" 10;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 11;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 12;// set to Quantel PAL (yuv)
+setAttr "defaultRenderGlobals.imageFormat" 13;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 14;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 15;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 16;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 17;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 18;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 19;// set to Targa (tga)
+setAttr "defaultRenderGlobals.imageFormat" 20;// set to Windows Bitmap (bmp)
+setAttr "defaultRenderGlobals.imageFormat" 21;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 22;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 23;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 24;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 25;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 26;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 27;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 28;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 29;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 30;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 31;// set to PSD
+setAttr "defaultRenderGlobals.imageFormat" 32;// set to PNG (png)
+setAttr "defaultRenderGlobals.imageFormat" 33;// set to set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 31;// set to PSD
+setAttr "defaultRenderGlobals.imageFormat" 34;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 35;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 36;// set to PSD Layered (psd)
+setAttr "defaultRenderGlobals.imageFormat" 37;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 38;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 39;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 40;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 41;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 42;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 43;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 44;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 45;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 46;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 47;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 48;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 49;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 50;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 51;// set to Targa (tga)
+setAttr "defaultRenderGlobals.imageFormat" 52;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 53;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 54;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 55;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 56;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 57;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 58;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 59;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 60;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 61;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 62;// set to Maya IFF (iff)
+setAttr "defaultRenderGlobals.imageFormat" 63;// set to Maya IFF (iff)
+
+
+
+
+
+
+
+*/
+global proc string ps_formatOptionMenuChangedForPlayblastHelper()
+{
+    int $formatOptionSel = `optionMenu -query -select "fileFormat_comboBox"`;
+    string $returnVal = "";
+    global string $g_ps_typeOfPlayblastCompression;
+    switch ($formatOptionSel)
+    {
+        case 1:
+            //command
+            $formatOfFile = 32;// set to PNG
+            //setAttr "defaultRenderGlobals.imageFormat" 32;// set to PNG (png)
+            $g_ps_typeOfPlayblastCompression = "png";
+            $returnVal = "set to PNG (png)";
+            break;
+        case 2:
+            //command
+            $formatOfFile = 3;// set to TIFF
+            //setAttr "defaultRenderGlobals.imageFormat" 3;// set to TIFF (tif)
+            $g_ps_typeOfPlayblastCompression = "tif";
+            $returnVal = "set to TIFF (tif)";
+            break;
+        case 3:
+            //command
+            $formatOfFile = 8;// set to JPEG
+            //setAttr "defaultRenderGlobals.imageFormat" 8;// set to JPEG (jpg)
+            $returnVal = "set to JPEG (jpg)";
+            $g_ps_typeOfPlayblastCompression = "jpg";
+            break;
+        case 4:
+            //command
+            $formatOfFile = 31;// set to PSD
+            //setAttr "defaultRenderGlobals.imageFormat" 31;// set to PSD
+            $g_ps_typeOfPlayblastCompression = "psd";
+            $returnVal = "set to PSD";
+            break;
+        case 5:
+            //command
+            $formatOfFile = 0;// set to IFF
+            //setAttr "defaultRenderGlobals.imageFormat" 0;// set to Maya IFF (iff)
+            $g_ps_typeOfPlayblastCompression = "maya";
+            $returnVal = "set to Maya IFF (iff)";
+            break;
+        default:
+            //command
+            $formatOfFile = 32;// set to PNG
+            //setAttr "defaultRenderGlobals.imageFormat" 32;// set to PNG (png)
+            $g_ps_typeOfPlayblastCompression = "png";
+            $returnVal = "set to PNG (png)";
+            break;
+    }
+    return $returnVal;
+}
+
+proc ps_folderCreator(string $ps_workSp) 
+{   
+    //$currentFilePath = `ps_workspaceQuery`;
+    //print $currentFilePath;
+    //print "\n";
+    $folder = ($ps_workSp);
+    //print $folder;
+    //print "\n";    
+    sysFile -makeDir $folder ;
+}
+
+global proc ps_playblastHelper() 
+{
+    // this part will load the QT UI file 
+    if (`window -ex ps_playblastHelper_window`==true) 
+    {
+                deleteUI -window ps_playblastHelper_window;
+    }
+    int $formatOfFile;
+    if  (`optionMenu -q -exists "fileFormat_comboBox"`) 
+    {
+        optionMenu -e -cc "ps_formatOptionMenuChangedForPlayblastHelper;" "fileFormat_comboBox";  
+        int $formatOptionSel = `optionMenu -query -select "fileFormat_comboBox"`;
+        ps_formatOptionMenuChangedForPlayblastHelper;      
+    }   
+    RenderLayerEditorWindow;       
+    // will turn whatIs file-result from .mel to .ui
+    // makes working with Qt a bit more convenient
+    string $ps_resultSelf = `whatIs ps_playblastHelper.mel`; //query mel file
+    string $ps_resultPieces[] = stringToStringArray($ps_resultSelf, "/");//get path to mel file  
+    string $ps_breakApartFront[] = stringToStringArray($ps_resultPieces[0], " ");
+    stringArrayRemoveAtIndex(0, $ps_resultPieces);  
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);  
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);
+    string $ps_match = `match ":" $ps_breakApartFront[0]`  ;
+    if( $ps_match == ":") 
+    {
+        // in this case, the format is likely C:/folder/folder/folder/file.mel
+        // therefore, no action is needed
+    }   
+    else 
+    {
+        // in this case, the format is likely //drivename/folder/folder/file.mel
+        $ps_breakApartFront[0] =  ("/"+ $ps_breakApartFront[0]);
+    }
+    stringArrayInsertAtIndex(0, $ps_resultPieces, $ps_breakApartFront[0]);
+    string $corePath = stringArrayToString($ps_resultPieces, "/");
+    // snip off ending file to be replaced with ui file
+    string $ps_wasMel_now_UIArray[] = stringToStringArray($corePath, ".");// snip off .mel
+    string  $ps_wasMel_now_UI = ($ps_wasMel_now_UIArray[0] + ".ui"); // add on .ui
+    // now load the .ui file
+    $uiName = `loadUI -uiFile $ps_wasMel_now_UI`;
+    showWindow $uiName;
+    //
+    // this part will edit some controls
+    if(`menuItem -q -exists "refreshWindow_menuItem"`) 
+    {
+        menuItem -e -c "source ps_playblastHelper;ps_playblastHelper;" "refreshWindow_menuItem";
+    }
+    if(`text -q -exists "folderWarning_label"`) 
+    {
+        text -edit -visible 0 "folderWarning_label";
+    }
+    if(`button -q -exists "beginPlayblasting_button"`) 
+    {
+        button -edit -command "ps_runPlayblastHelper();" "beginPlayblasting_button";
+    }
+    if(`button -q -exists "folder_button"`) 
+    {
+        button -edit -command "ps_openFolder(`ps_workspaceQuery`);" "folder_button";
+    }
+    if  (`optionMenu -q -exists "fileFormat_comboBox"`) 
+    {
+        optionMenu -e -cc "ps_formatOptionMenuChangedForPlayblastHelper;" "fileFormat_comboBox";  
+        int $formatOptionSel = `optionMenu -query -select "fileFormat_comboBox"`;
+        ps_formatOptionMenuChangedForPlayblastHelper;      
+    }  
+    string $ps_workSp = `ps_workspaceQuery`;
+    textField -e -text $ps_workSp "outputDir_inputField";
+    int $defaultwidth = `getAttr defaultResolution.width`;
+    int $defaultheight = `getAttr defaultResolution.height`;
+    textField -e -text $defaultwidth "width_inputField";
+    textField -e -text $defaultheight "height_inputField";
+    // create a job that updates the project inputFields
+    int $workspaceChangedID = `scriptJob -event workspaceChanged "ps_workspaceQuery" -parent "ps_playblastHelper_window"`;
+    // create a job that updates the height/width inputFields
+    int $ps_jobNumW = `scriptJob -ac "defaultResolution.width" "ps_scriptJobHeightWidth;" -parent "ps_playblastHelper_window"`;
+    int $ps_jobNumH = `scriptJob -ac "defaultResolution.height" "ps_scriptJobHeightWidth;" -parent "ps_playblastHelper_window"`;
+}
+
+global proc string ps_workspaceQuery() 
+{
+    string $ps_workSp = `workspace -q -fullName`;
+    string $ps_tokenWork[];
+    tokenize $ps_workSp "/" $ps_tokenWork;
+    stringArrayRemoveAtIndex((size($ps_tokenWork)-1), $ps_tokenWork);
+    string $ps_snipWork = stringArrayToString($ps_tokenWork, "/");
+    $ps_workSp = ($ps_snipWork+"/ComPost/Footage/playblasts");
+    textField -e -text $ps_workSp "outputDir_inputField";
+    ps_folderCreator( $ps_workSp);
+    return $ps_workSp;
+}
+
+global proc ps_scriptJobHeightWidth() 
+{
+    int $defaultwidth = `getAttr defaultResolution.width`;
+    int $defaultheight = `getAttr defaultResolution.height`;
+    textField -e -text $defaultwidth "width_inputField";
+    textField -e -text $defaultheight "height_inputField";
+}
+
+//PLAYBLAST HELPER SCRIPT 2012
+global proc ps_runPlayblastHelper() 
+{
+    //
+    // define the variables we'll be using    
+    string $parentFolderNameVal;
+    string $widthVal;
+    string $heightVal;
+    string $startFrameVal;
+    string $endFrameVal;
+    int $defaultwidth = `getAttr defaultResolution.width`;
+    int $defaultheight = `getAttr defaultResolution.height`;
+    textField -e -text $defaultwidth "width_inputField";
+    textField -e -text $defaultheight "height_inputField";
+    // this part will query the values from the QT UI file
+    if  (`textField -q -exists "parentFolderNameHidden_inputField"`) 
+    {
+        $parentFolderNameVal = `textField -query -text "parentFolderNameHidden_inputField"`;
+    }
+    if  (`textField -q -exists "width_inputField"`) 
+    {
+        $widthVal = `textField -query -text "width_inputField"`;
+    }
+    if  (`textField -q -exists "height_inputField"`) 
+    {
+        $heightVal = `textField -query -text "height_inputField"`;
+    }
+    int $formatOfFile;
+    if  (`optionMenu -q -exists "fileFormat_comboBox"`) 
+    {
+        optionMenu -e -cc "ps_formatOptionMenuChangedForPlayblastHelper;" "fileFormat_comboBox";  
+        int $formatOptionSel = `optionMenu -query -select "fileFormat_comboBox"`;
+        ps_formatOptionMenuChangedForPlayblastHelper;      
+    } 
+    // this part processes the info
+    if ($parentFolderNameVal == "") 
+    {
+        text -edit -visible 1 "folderWarning_label";
+        print "This procedure needs a \"Parent Folder\" name!";
+        headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( "This procedure needs a \"Parent Folder\" name!" );
+        return;
+    }
+    // re-assign strings to int's
+    int $resolutionw = $widthVal;
+    int $resolutionH = $heightVal;       
+    setAttr "defaultRenderGlobals.animation" 1; // enable multi-frame rendering     
+    setAttr "defaultRenderGlobals.putFrameBeforeExt" 1; // enable frame padding
+    //setAttr "defaultRenderGlobals.imageFormat" $formatOfFile;// set to PSD
+    setAttr "defaultRenderGlobals.outFormatControl" 0;// ??
+    setAttr "defaultRenderGlobals.periodInExt" 1;// add a period to the ext (1 = yes)
+    setAttr "defaultRenderGlobals.extensionPadding" 4; // padding of 4 
+    string $res[] = `ls -type renderLayer`;
+    int $sizeRes = (size($res));
+	RenderLayerEditorWindow;
+    // create a confirm dialog with a yes and no button. Specif
+    $response = `confirmDialog -title "Confirm"
+        -message ("1) Enabled renderLayers "+
+        "will playblast, disabled renderLayers will not playblast."+
+        "\n\n"+     
+        "2) Did you set up your \""+$sizeRes+
+        "\" renderLayer(s) properly for playblasting?")
+        -button "Yes"
+        -button "No"
+        -defaultButton "Yes"
+        -cancelButton "No"
+        -dismissString "No"`;
+    // check response      
+    if( $response == "Yes" ) 
+    {        
+        for($eachRL in $res) 
+        {
+            int $renderable = `getAttr ($eachRL+".renderable")`;
+            if($renderable == 0) 
+            {
+                // nothing happens (in this case,
+                // we don't want to render disabled layers)                   
+            }
+            else 
+            {               
+                //print("User says yes\n");
+                //send them off to be playblasted
+                print ("SETTING UP Render Layer: "+ $eachRL+"\n");
+				headsUpMessage -time 0.5 -verticalOffset 20 ("SETTING UP Render Layer: "+ $eachRL);
+                text -edit -visible 0 "folderWarning_label";
+				refresh -force;
+                $isNameSpace = `match ":" $eachRL`;
+                string $bufferRL[];
+                global string $g_ps_typeOfPlayblastCompression;
+                if($isNameSpace != "") 
+                {
+                    tokenize  $eachRL ":" $bufferRL;
+                    editRenderLayerGlobals -currentRenderLayer
+                    $bufferRL[(size($isNameSpace)-1)];
+                    
+                    //playblast 
+                        //-format iff
+                        //-filename ((`ps_workspaceQuery`)+"/"+
+                        //$parentFolderNameVal+"/"+
+                        //$bufferRL[(size($isNameSpace)-1)]+"/"+
+                        //$bufferRL[(size($isNameSpace)-1)])
+                        //-sequenceTime 0 
+                        //-clearCache 1 
+                        //-viewer 0 
+                        //-offScreen 
+                        //-showOrnaments 0
+                        //-fp 4 
+                        //-percent 100 
+                        //-compression $g_ps_typeOfPlayblastCompression;
+                        //-quality 70 
+                        //-widthHeight $resolutionw $resolutionH;    
+
+                    playblast  -format image 
+                        -filename ((`ps_workspaceQuery`)+"/"+
+                        $parentFolderNameVal+"/"+
+                        $bufferRL[(size($isNameSpace)-1)]+"/"+
+                        $bufferRL[(size($isNameSpace)-1)])
+                        -sequenceTime 0 
+                        -clearCache 1 
+                        -viewer 0 
+                        -showOrnaments 0 
+                        -offScreen  
+                        -fp 4 
+                        -percent 100 
+                        -compression $g_ps_typeOfPlayblastCompression
+                        -quality 70 
+                        -widthHeight $resolutionw $resolutionH; 
+
+
+
+                }
+                else 
+                {
+                    editRenderLayerGlobals -currentRenderLayer $eachRL;  
+                    text -edit -visible 0 "folderWarning_label";
+                    playblast 
+                    -format image
+                    -filename ((`ps_workspaceQuery`)+"/"+
+                    $parentFolderNameVal+
+                    "/"+$eachRL+"/"+$eachRL)
+                    -sequenceTime 0 
+                    -clearCache 1 
+                    -viewer 0 
+                    -offScreen 
+                    -showOrnaments 0
+                    -fp 4 
+                    -percent 100 
+                    -compression $g_ps_typeOfPlayblastCompression
+                    -quality 70 
+                    -widthHeight $resolutionw $resolutionH;    
+                }                                       
+            }  
+        }
+        print ("Done Playblasting.\n");
+        headsUpMessage -time 0.5 -verticalOffset 20 ("Done Playblasting.");
+    }
+    else if( $response == "No" ) 
+    {
+        print("User says \"No playblasts for me, thanks!\"\n");
+        headsUpMessage -time 0.5 -verticalOffset 20 ("User says \"No playblasts for me, thanks!\"");
+    }
+}
+

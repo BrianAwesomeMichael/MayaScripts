@@ -1,0 +1,13 @@
+
+global proc ps_openFolder(string $path)
+{
+	if(`about -mac`)
+	{
+	print $path;
+		system("open "+$path);
+	}else
+	{
+		$path = `substituteAllString $path "/" "\\\\"`;  
+		eval ("system \"explorer.exe /n,/e," + $path + "\"");
+	}
+}

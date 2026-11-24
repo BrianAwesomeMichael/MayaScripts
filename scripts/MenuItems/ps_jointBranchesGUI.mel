@@ -1,0 +1,662 @@
+/*
+What's left to do:
+[X] confirmDialog for the moreBranches proc
+[X] alert for min/max size min>max error
+[ ] (maybe) create controls for altering after the joints are drawn
+*/
+global proc ps_jointBranchesGUI()
+{
+    if (`window -exists "ps_jointBranchesGUI"`)deleteUI -window "ps_jointBranchesGUI";
+    //$uiName = `loadUI -uiFile "J:/ps_qtDesigns/ps_jointBranchesGUI/ps_jointBranchesGUI.ui"`;
+    //$uiName = `loadUI -uiFile "R:/_Maya_Resources/scripts/2012/ps_jointBranchesGUI.ui"`;
+        
+    // will turn whatIs file-result from .mel to .ui
+    // makes working with Qt a bit more convenient
+    string $ps_resultSelf = `whatIs ps_jointBranchesGUI.mel`; //query mel file
+    string $ps_resultPieces[] = stringToStringArray($ps_resultSelf, "/");//get path to mel file  
+    string $ps_breakApartFront[] = stringToStringArray($ps_resultPieces[0], " ");
+
+    stringArrayRemoveAtIndex(0, $ps_resultPieces);  
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);  
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);
+    stringArrayRemoveAtIndex(0, $ps_breakApartFront);
+    
+    string $ps_match = `match ":" $ps_breakApartFront[0]`  ;
+    if( $ps_match == ":")
+    {
+        // in this case, the format is likely C:/folder/folder/folder/file.mel
+        // therefore, no action is needed
+    }   
+    else
+    {
+        // in this case, the format is likely //drivename/folder/folder/file.mel
+        $ps_breakApartFront[0] =  ("/"+ $ps_breakApartFront[0]);
+    }
+
+    stringArrayInsertAtIndex(0, $ps_resultPieces, $ps_breakApartFront[0]);
+
+    string $corePath = stringArrayToString($ps_resultPieces, "/");
+
+    // snip off ending file to be replaced with ui file
+    string $ps_wasMel_now_UIArray[] = stringToStringArray($corePath, ".");// snip off .mel
+    string  $ps_wasMel_now_UI = ($ps_wasMel_now_UIArray[0] + ".ui"); // add on .ui
+
+    // now load the .ui file
+    $uiName = `loadUI -uiFile $ps_wasMel_now_UI`;
+    showWindow $uiName;
+
+
+    // initialize some UI elements
+    menuItem -e -c "ps_jointBranchesGUI;" "refreshWindow_menuItem";
+    menuItem -e -c "ps_curveRigAllJointBranchesBelow(0);" "jointToCurve_menuItem";
+    menuItem -e -c "ps_curveRigAllJointBranchesBelow(1);" "jointToRiggedCurve_menuItem";
+    text -e -visible 0 "increaseSegment_text";
+    text -e -visible 0 "increaseJoint_text";
+    button -e -c "ps_initJtBranches; repeatLast -ac ps_initJtBranches;" "initialBranch_button";
+    button -e -c "ps_initMoreBranches; repeatLast -ac ps_initMoreBranches;" "moreBranches_button";
+    if(`optionVar -exists "ps_branch_length_warn"`)
+    { 
+        //do nothing
+    }    
+    else
+    {
+        optionVar -iv "ps_branch_length_warn" 1;
+    }   
+    int $ps_warn_timeline_cb = `optionVar -q "ps_branch_length_warn"`;
+    menuItem -e -checkBox $ps_warn_timeline_cb -c "ps_checkTogg" "warnTime_menuItem";
+}
+
+
+global proc ps_initJtBranches()
+{
+    select -cl;
+    float $start = `playbackOptions -q -min`;
+    
+    if ($start != 1)
+    {
+        playbackOptions -e -min 1;
+        warning "Playback minimum value had been edited to a value of 1.";
+    }
+    float $end = `playbackOptions -q -max`; 
+    int $ps_warn_timeline_cb = `optionVar -q "ps_branch_length_warn"`;
+    if(($end > 300) && ($ps_warn_timeline_cb == 1))
+    {
+        // create a confirm dialog with a yes and no button. Specif
+        $response = `confirmDialog -title "Confirm"
+            -message ("Timeline is over 300 frames long."+
+            "Do you want to create over 300 joints?"+
+            "\n\n"+     
+            "If so, click \"Yes\"")
+            -button "Yes"
+            -button "No"
+            -defaultButton "Yes"
+            -cancelButton "No"
+            -dismissString "No"`;
+        // check response      
+        if( $response == "Yes" )
+        {
+            ps_processInitJtBranches;   
+        }
+        else if( $response == "No" )
+        {
+            print("User says \"No branches, thanks!\"\n");
+        }
+    }
+    else // if timeline length is >= 300
+    {
+        ps_processInitJtBranches;
+    }
+}
+
+global proc ps_processInitJtBranches()
+{
+    
+    int $ps_modeRot = `radioButton -q -select "editRot_radioButton"`;
+    int $ps_modeOri = `radioButton -q -select "editOri_radioButton"`;
+    float $sizeMulti = `textField -q -text "sizeMulti_textField"`;
+    float $start = `playbackOptions -q -min`;
+    float $end = `playbackOptions -q -max`; 
+    float $randomness1 = `textField -q -text "randomAngle_textField"`;      
+    float $lengthMax = `textField -q -text "maxLength_textField"`;
+    float $lengthMin = `textField -q -text "minLength_textField"`;
+    if ($lengthMax<$lengthMin)
+    {
+        text -e -visible 1 "increaseSegment_text";
+        return;
+    }
+    else
+    {
+        text -e -visible 0 "increaseSegment_text";
+    }
+    float $maxRad = `textField -q -text "maxRadius_textField"`;
+    float $minRad = `textField -q -text "minRadius_textField"`;
+    if ($maxRad<$minRad)
+    {
+        text -e -visible 1 "increaseJoint_text";
+        return;
+    }
+    else
+    {
+        text -e -visible 0 "increaseJoint_text";
+    }
+    
+
+    float $lengthMax = $lengthMax*$sizeMulti;
+    float $lengthMin = $lengthMin*$sizeMulti;
+    float $maxRad = $maxRad*$sizeMulti;
+    float $minRad = $minRad*$sizeMulti;
+
+    float $diff = $maxRad - $minRad;
+    float $lenDiff = $lengthMax - $lengthMin;
+    float $incr = $diff / ($end-$start);
+    float $incrLen = $lenDiff / ($end - $start);
+    float $currFrameRad = $maxRad;
+    float $randyX = `rand (0-$randomness1) (0+$randomness1)`;
+    float $randyY = `rand (0-$randomness1*3) (0+$randomness1*3)`;
+    float $randyZ = `rand (0-$randomness1) (0+$randomness1)`; 
+    joint -r 
+        -position  $lengthMax $lengthMax $lengthMax 
+        -angleX ($randyX*.01) 
+        -angleY ($randyY*.01) 
+        -angleZ ($randyZ*.01) 
+        -radius $currFrameRad;   
+
+    int $i = 0;
+    for($i = $start; $i<$end+1; $i++)
+    {
+        float $randyX = `rand (0-$randomness1) (0+$randomness1)`;
+        float $randyY = `rand (0-$randomness1*3) (0+$randomness1*3)`;
+        float $randyZ = `rand (0-$randomness1) (0+$randomness1)`;  
+        currentTime -e $i;     
+        $currFrameRad = $maxRad - ($incr * ($i-1));
+        $currFrameLen = $lengthMax - ($incrLen * ($i-1));      
+       
+        if ($currFrameLen < $currFrameRad)
+        {
+            $currFrameLen = $currFrameRad;
+        }
+        // this section is for ensuring the first
+        // several joints aren't too random
+        if($i == 2)
+        {
+            joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*.01*$ps_modeRot) 
+                -angleY ($randyY*.01*$ps_modeRot) 
+                -angleZ ($randyZ*.01*$ps_modeRot) 
+                -orientation ($randyX*.01*$ps_modeOri) 
+                             ($randyY*.01*$ps_modeOri) 
+                             ($randyZ*.01*$ps_modeOri)
+                -radius $currFrameRad;                  
+        }
+        if($i == 3)
+        {
+            joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*.25*$ps_modeRot) 
+                -angleY ($randyY*.25*$ps_modeRot) 
+                -angleZ ($randyZ*.25*$ps_modeRot) 
+                -orientation ($randyX*.25*$ps_modeOri) 
+                             ($randyY*.25*$ps_modeOri) 
+                             ($randyZ*.25*$ps_modeOri)
+                -radius $currFrameRad;                  
+        }
+        if($i == 4)
+        {
+            joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*0.5*$ps_modeRot) 
+                -angleY ($randyY*0.5*$ps_modeRot) 
+                -angleZ ($randyZ*0.5*$ps_modeRot) 
+                -orientation ($randyX*0.5*$ps_modeOri)  
+                             ($randyY*0.5*$ps_modeOri)  
+                             ($randyZ*0.5*$ps_modeOri)
+                -radius $currFrameRad;                  
+        }
+        if($i == 5)
+        {
+            joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*.75*$ps_modeRot) 
+                -angleY ($randyY*.75*$ps_modeRot) 
+                -angleZ ($randyZ*.75*$ps_modeRot) 
+                -orientation ($randyX*.75*$ps_modeOri)  
+                             ($randyY*.75*$ps_modeOri)  
+                             ($randyZ*.75*$ps_modeOri) 
+                -radius $currFrameRad;                  
+        }
+        else
+        {
+            joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*$ps_modeRot) -angleY ($randyY*$ps_modeRot) -angleZ ($randyZ*$ps_modeRot) 
+                -orientation ($randyX*$ps_modeOri)  
+                             ($randyY*$ps_modeOri)  
+                             ($randyZ*$ps_modeOri) 
+                -radius $currFrameRad;      
+        }
+    }    
+}
+
+global proc ps_initMoreBranches()
+{
+    int $ps_modeRot = `radioButton -q -select "editRot_radioButton"`;
+    int $ps_modeOri = `radioButton -q -select "editOri_radioButton"`;
+    float $start = `playbackOptions -q -min`;
+    if ($start != 1)
+    {
+        playbackOptions -e -min 1;
+        warning "Playback minimum value had been edited to a value of 1.";
+    }
+
+    float $end = `playbackOptions -q -max`; 
+    int $ps_warn_timeline_cb = `optionVar -q "ps_branch_length_warn"`;
+    if(($end > 300) && ($ps_warn_timeline_cb == 1))
+    {
+        // create a confirm dialog with a yes and no button. Specif
+        $response = `confirmDialog -title "Confirm"
+            -message ("Timeline is over 300 frames long."+
+            "Do you want to create over 300 joints (per branch)?"+
+            "\n\n"+     
+            "If so, click \"Yes\"")
+            -button "Yes"
+            -button "No"
+            -defaultButton "Yes"
+            -cancelButton "No"
+            -dismissString "No"`;
+        // check response      
+        if( $response == "Yes" )
+        {
+            ps_processMoreJtBranches;   
+        }
+        else if( $response == "No" )
+        {
+            print("User says \"No branches, thanks!\"\n");
+        }
+    }
+    else // if timeline length is >= 300
+    {
+        ps_processMoreJtBranches;
+    }
+}
+
+global proc ps_processMoreJtBranches()
+{
+    int $ps_modeRot = `radioButton -q -select "editRot_radioButton"`;
+    int $ps_modeOri = `radioButton -q -select "editOri_radioButton"`;
+    float $sizeMulti = `textField -q -text "sizeMulti_textField"`;    
+    float $start = `playbackOptions -q -min`;
+    float $end = `playbackOptions -q -max`; 
+    float $randomness1 = `textField -q -text "randomAngle_textField"`;      
+    float $lengthMax = `textField -q -text "maxLength_textField"`;
+    float $lengthMin = `textField -q -text "minLength_textField"`;
+    float $maxRad = `textField -q -text "maxRadius_textField"`;
+    float $minRad = `textField -q -text "minRadius_textField"`;
+    float $follow = `textField -q -text "follow_textField"`;
+    float $branchShrink = `textField -q -text "branchShrink_textField"`;
+    float $lengthMulti = `textField -q -text "branchLengthMulit_textField"`;
+    float $endJointScale = `textField -q -text "scaleEndJoint_textField"`;
+    //float $follow = 70;  // generally a range from 70 - 130
+    float $lengthMaxOver = $lengthMax;  
+    string $kidsOfEach[];
+    string $parentOfEach[];
+    string $selJt[] = `ls -sl -type joint`;
+    for( $each in $selJt)
+    {
+
+        float $initRad[]  = `joint -q -radius $each`; 
+        $maxRad = (abs($initRad[0])*$branchShrink);
+        vector $initLen = `joint -q -r -position $each`;
+        $lengthMax = $initLen.y;
+        if($lengthMax <= $lengthMin)
+        {
+               $lengthMax = $lengthMaxOver;  
+        }
+        $kidsOfEach = `listRelatives -c $each` ;
+        $parentOfEach = `listRelatives -p $each`;
+        setAttr ($kidsOfEach[0] + ".translateY") ($initRad[0]*1.5);
+        setAttr ($each + ".rotateX") -45;
+        setAttr ($parentOfEach[0] + ".rotateX") 0;
+        setAttr ($parentOfEach[0] + ".rotateY") 90;
+        setAttr ($parentOfEach[0] + ".rotateZ") 0;
+        float $diff = $maxRad - ($maxRad*$endJointScale);
+        float $lenDiff = $lengthMax - $lengthMin;
+        float $incr = $diff / ($end-$start);
+        float $incrLen = $lenDiff / ($end - $start);
+        float $currFrameRad = $maxRad;
+
+        select -r $each;
+
+        joint -r -position  0 0 ($initRad[0]*1.5) -angleX $follow -radius $currFrameRad;   
+
+        int $i = 0;
+        for($i = $start; $i<$end+1; $i++)
+        {
+            float $randyX = `rand (0-$randomness1) (0+$randomness1)`;
+            float $randyY = `rand (0-$randomness1*3) (0+$randomness1*3)`;
+            float $randyZ = `rand (0-$randomness1) (0+$randomness1)`;  
+            currentTime -e $i;     
+            $currFrameRad = $maxRad - ($incr * ($i-1));
+            $currFrameLen = $lengthMax*$lengthMulti - ($incrLen * ($i-1));      
+            if($currFrameLen < $currFrameRad)
+            {
+                $currFrameLen = $currFrameRad;
+            }
+            if( $currFrameRad < 0.001)
+            {
+                $currFrameRad = 0.001;
+            }
+            if($i == 2)
+            {
+                joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*.01*$ps_modeRot) 
+                -angleY ($randyY*.01*$ps_modeRot) 
+                -angleZ ($randyZ*.01*$ps_modeRot) 
+                -orientation
+                        ($randyX*.01*$ps_modeOri)
+                        ($randyY*.01*$ps_modeOri)
+                        ($randyZ*.01*$ps_modeOri)
+                -radius $currFrameRad;                  
+            }
+            if($i == 3)
+            {
+                joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*.25*$ps_modeRot) 
+                -angleY ($randyY*.25*$ps_modeRot) 
+                -angleZ ($randyZ*.25*$ps_modeRot) 
+                -orientation
+                        ($randyX*.25*$ps_modeOri)
+                        ($randyY*.25*$ps_modeOri)
+                        ($randyZ*.25*$ps_modeOri)
+                -radius $currFrameRad;                  
+            }
+            if($i == 4)
+            {
+                joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*0.5*$ps_modeRot) 
+                -angleY ($randyY*0.5*$ps_modeRot) 
+                -angleZ ($randyZ*0.5*$ps_modeRot) 
+                -orientation
+                        ($randyX*0.5*$ps_modeOri)
+                        ($randyY*0.5*$ps_modeOri)
+                        ($randyZ*0.5*$ps_modeOri)
+                -radius $currFrameRad;                  
+            }
+            if($i == 5)
+            {
+                joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*.75*$ps_modeRot) 
+                -angleY ($randyY*.75*$ps_modeRot) 
+                -angleZ ($randyZ*.75*$ps_modeRot) 
+                -orientation
+                        ($randyX*.75*$ps_modeOri)
+                        ($randyY*.75*$ps_modeOri)
+                        ($randyZ*.75*$ps_modeOri)
+                -radius $currFrameRad;                  
+            }
+            else
+            {
+                joint -r 
+                -position 0 $currFrameLen 0 
+                -angleX ($randyX*$ps_modeRot)
+                -angleY ($randyY*$ps_modeRot)
+                -angleZ ($randyZ*$ps_modeRot) 
+                -orientation
+                        ($randyX*$ps_modeOri)
+                        ($randyY*$ps_modeOri)
+                        ($randyZ*$ps_modeOri)
+                -radius $currFrameRad;      
+            }
+
+        }   
+        
+    }
+}
+
+global proc ps_checkTogg()
+{
+    
+    if(`optionVar -exists "ps_branch_length_warn"`)
+    {
+        if (`optionVar -q "ps_branch_length_warn"` == 1)
+        {
+            menuItem -e -checkBox off "warnTime_menuItem"; 
+            optionVar -iv "ps_branch_length_warn" 0;
+        }
+        else
+        {
+            menuItem -e -checkBox on "warnTime_menuItem";
+            optionVar -iv "ps_branch_length_warn" 1;
+        }
+    }
+}
+
+
+global proc string ps_clusterCurve()
+{
+
+	//get selected curves
+	string $curves[] = `listRelatives -shapes -type "nurbsCurve"`;
+    string $ps_newClusters = "";
+	//test to see if user has selected curve components
+	if (size ($curves) == 0){
+		$curves = `listRelatives -parent -type "nurbsCurve"`;
+	}
+	
+	//error out if there is nothing to cluster
+	if (size ($curves) == 0){
+		string $msg = "There is nothing to cluster";
+		error($msg);
+	}
+
+	//for each curve
+	for ($curve in $curves){
+		//find number of CVs in curve
+		int $numCVs = `getAttr -size ($curve + ".controlPoints")`;
+		//loop for each CV
+		int $i = 0;
+		for ($i; $i < $numCVs; $i++){
+			//make CV into a cluster
+			string $cl[] = `cluster -relative  -name "jtBranchCluster###" ($curve + ".cv[" + $i + "]")`;
+            $ps_newClusters += (" "+$cl[1]);
+		}
+
+	}
+    return $ps_newClusters;
+
+}
+
+
+global proc ps_CreateCurvesOutOfJoints()
+{
+    string $sel[] = `ls -sl`;
+    float $posArray[];
+    for($i=0;$i<`size($sel)`;$i++)
+    {
+        string $type = `nodeType $sel[$i]`;
+        if($type == "joint")
+        {
+            vector $pos = `joint -q -position -a $sel[$i]`;
+            $posArray[(size($posArray))] = $pos.x;
+            $posArray[(size($posArray))] = $pos.y;
+            $posArray[(size($posArray))] = $pos.z;
+            
+        }
+        else
+        {
+            print "Please only select joints\n";
+            headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 "Please only select joints";
+            return;
+        }
+    }
+    string $pointString = "curve -d 3 ";
+    for ($j=0;$j<(size($posArray));$j+=3)
+    {
+        $pointString += (" -p "+$posArray[$j]+" "+($posArray[$j+1])+" "+($posArray[$j+2])+" ");
+        
+    }
+
+
+    eval $pointString;
+    rename "jointCurve#";
+
+}
+
+global proc ps_CreateRiggedCurvesOutOfJoints()
+{
+    string $sel[] = `ls -sl`;
+    float $posArray[];
+    for($i=0;$i<`size($sel)`;$i++)
+    {
+        string $type = `nodeType $sel[$i]`;
+        if($type == "joint")
+        {
+            vector $pos = `joint -q -position -a $sel[$i]`;
+            $posArray[(size($posArray))] = $pos.x;
+            $posArray[(size($posArray))] = $pos.y;
+            $posArray[(size($posArray))] = $pos.z;
+            
+        }
+        else
+        {
+            print "Please only select joints\n";
+            headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 "Please only select joints";
+            return;
+        }
+    }
+    string $pointString = "curve -d 3 ";
+    for ($j=0;$j<(size($posArray));$j+=3)
+    {
+        $pointString += (" -p "+$posArray[$j]+" "+($posArray[$j+1])+" "+($posArray[$j+2])+" ");
+        
+    }
+
+    string $curveName = `eval $pointString`;
+    select -r $curveName;
+    string $newClusters = `ps_clusterCurve`;
+    string $ps_handleCmd = "select -r ";
+    $ps_handleCmd += $newClusters;
+        
+
+        //stringArrayInsertAtIndex((size($clusters)), $clusters, $cluster[0]);
+        
+
+    eval $ps_handleCmd;
+    string $clusters[] = `ls -sl`;
+    print "ack!\n";
+    for($k=0;$k<`size($sel)`;$k++)
+    {
+        pointConstraint -offset 0 0 0 -weight 1 $sel[$k] $clusters[$k];
+        hide $clusters[$k];
+    }
+    string $curveName2 = `rename $curveName "jointCurve#"`;
+
+
+    if( `objExists "jointsToClusteredCurveGroup"` ) 
+    {
+        // do nothing cuz it already exists
+    } 
+    else 
+    {
+        group -em -name "jointsToClusteredCurveGroup";
+    }    
+    group -parent "jointsToClusteredCurveGroup" -n "jointsToClustersGrp#" $curveName2 $clusters ;
+
+}
+
+// this mel script is meant to be used with branching joint hierarchies like the ps_jointBranchGUI provides
+// this is supposed to select the individual sub-hierarchies (individual branches) 1 at time
+// doing this will enable the correct lenghtwise creation of curves along the exact centers of the branches
+// this should create 1 curve per branch
+// each joint should provide the curve with a cv position
+global proc ps_curveRigAllJointBranchesBelow(int $ps_riggedOrNot)
+{      
+    headsUpMessage -time 999 -verticalOffset -40 -horizontalOffset 0 "If you have hundreds of joints, this may take a few minutes.  Please be patient.";
+    print "// If you have hundreds of joints, this may take a few minutes.  Please be patient.\n";
+    refresh -force;
+    string $leaves[] = `ls -sl -dag -leaf -long`;// all of the bottom ones in hierarchy (as if you pickwalked down a bunch)
+    for($i=(size($leaves))-1;$i>-1;$i--) // loop backwards through the leaves
+    {
+        string $eachBranchList = "select -r";  // make a selection command string
+        select -r $leaves[$i]; // select current joint, starting with the lowest -leaf
+        int $c = 0;// for limiting the while loop to a certain number of loops
+        while($c < 99999)// evaluate for a long time, but not for forever
+        {
+            string $sel[] = `ls -sl -long`;// get long path name of current $i leaf
+            $eachBranchList += (" "+ $sel[0]); // add to the branch selection command string
+            pickWalk -d up; // go up twice
+            pickWalk -d up;
+            pickWalk -d down; // then go down once
+            string $nextSel[] = `ls -sl -long`; // a new node is likely selected now, unless it's the hierarchy-top-node
+            if($sel[0] == $nextSel[0])// if we're at the heirarchy-top-node
+            {
+                pickWalk -d up;// now we should be at the top-node of the current branch                
+                string $curr[] = `ls -sl -long`;
+                $eachBranchList += (" "+ $curr[0]); // add to the branch selection command string
+                break;
+            }
+            int $rentCheck = isParentOf($nextSel[0], $leaves[$i]);// is newly-selected node a part of the same branch?
+            if($rentCheck == 0) // if new branch is found...
+            {
+                select -r $sel[0]; // re-select the old node
+                pickWalk -d up;// now we should be at the top-node of the current branch
+                string $curr_jt[] = `ls -sl -long`;
+                $eachBranchList += (" "+ $curr_jt[0]); // add to the branch selection command string
+                break;
+            }  
+            $c++;      
+        }
+        // here all node-branch-finding has been accomplished
+        eval $eachBranchList;//selecte this individual branch's nodes (from tip to base)
+        string $ps_cvPos[] = `ls -sl -long`;//store them in a stringArray
+        select -cl;//deselect all
+        for($k=(size($ps_cvPos)-1);$k>-1;$k--)// this will reverse the selection direction
+        {
+            select -add $ps_cvPos[$k];
+        }
+        if ($ps_riggedOrNot == 1)
+        {
+            source ps_jointBranchesGUI; ps_CreateRiggedCurvesOutOfJoints;// now curve rigging!
+            refresh -force;
+        }
+        else
+        {
+            source ps_jointBranchesGUI; ps_CreateCurvesOutOfJoints;// now curve creation!
+            refresh -force;
+        }
+    }
+    headsUpMessage -time 5 -verticalOffset -40 -horizontalOffset 0 "Curves Created!";
+    print "// Curves Created!\n";
+    refresh -force;
+}
+
+
+//  this mel script is for creating nurbsCurves along the centers of the jointBranches
+//  this will create each nurbsCurve starting at the baseRootJoint
+global proc string[] ps_createBaseCurvesOutOfJoints() 
+{
+    string $currP[];
+    string $thisCurve;
+    float $jtPos[];
+    string $leaves[] = `ls -sl -dag -lf`; // will select all the leaf nodes in a hierarchy
+    string $crvBuild;
+    string $branchPaths[] = `listRelatives -allParents -f $leaves`;
+    for($eachBr in $branchPaths)
+    {
+        $currP = `stringToStringArray $eachBr "|" `;
+        $crvBuild = "";
+        $crvBuild += "curve -name \"jtBranch#\" -d 3"; 
+        for($eachP in $currP)
+        {
+            float $jtPos[] =`xform -q -ws -t $eachP`;
+            $crvBuild += (" -p " + $jtPos[0] +" "+ $jtPos[1] +" "+ $jtPos[2] + " "); 
+        }
+        $thisCurve = `eval $crvBuild`; 
+    } 
+    return $leaves;
+}
+

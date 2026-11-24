@@ -1,0 +1,68 @@
+//Maya Preference 2018 (Release 1)
+//
+//
+
+//
+// The hotkey set
+//
+hotkeySet -source "Maya_Default" -current MeditechBriansForcedHotkeys;
+//
+// The hotkey contexts and hotkeys
+//
+hotkey -keyShortcut "o" -releaseName ("");
+hotkey -keyShortcut "s" -alt -name ("ScriptEditorNameCommand");
+hotkey -keyShortcut "x" -alt -name ("SplitEdgeRingToolNameCommand");
+hotkey -keyShortcut "\"" -name ("FreezeTransformationsNameCommand");
+hotkey -keyShortcut "u" -releaseName ("");
+hotkey -keyShortcut "u" -name ("TextureViewWindowNameCommand");
+hotkey -keyShortcut ";" -ctl -name ("OpenMashEditorNameCommand");
+hotkey -keyShortcut "e" -ctl -name ("");
+hotkey -keyShortcut "c" -alt -sht -name ("CombinePolygonsNameCommand");
+hotkey -keyShortcut "~" -ctl -name ("PreferencesWindowNameCommand");
+hotkey -keyShortcut "s" -name ("SmartKeyFrameCMD");
+hotkey -keyShortcut "!" -name ("SelectHierarchyNameCommand");
+hotkey -keyShortcut "b" -ctl -name ("");
+hotkey -keyShortcut "d" -alt -name ("DeleteHistoryNameCommand");
+hotkey -keyShortcut "e" -alt -name ("PolyExtrudeNameCommand");
+hotkey -keyShortcut "z" -alt -name ("BevelPolygonNameCommand");
+hotkey -keyShortcut "c" -ctl -alt -sht -name ("SeparatePolygonNameCommand");
+hotkey -keyShortcut "i" -name ("ConnectionEditorNameCommand");
+hotkey -keyShortcut "i" -releaseName ("");
+hotkey -keyShortcut "r" -alt -name ("RenderSetupWindowNameCommand");
+hotkey -keyShortcut "v" -alt -sht -name ("PolyMergeNameCommand");
+hotkey -keyShortcut ";" -name ("NodeEditorWindowNameCommand");
+hotkey -keyShortcut "t" -alt -name ("OpenLightEditorNameCommand");
+hotkey -keyShortcut "c" -alt -name ("MultiCutToolNameCommand");
+hotkey -keyShortcut "g" -alt -name ("GraphEditorNameCommand");
+hotkey -keyShortcut "~" -name ("HotkeyPreferencesWindowNameCommand");
+hotkey -keyShortcut "m" -ctl -name ("HypershadeWindowNameCommand");
+hotkey -keyShortcut "n" -ctl -name ("NewMeditechSceneCommand");
+hotkey -keyShortcut "\"" -ctl -name ("ResetTransformationsNameCommand");
+hotkey -keyShortcut "a" -ctl -name ("AttributeEditorNameCommand");
+hotkey -keyShortcut "'" -name ("CenterPivotNameCommand");
+hotkey -keyShortcut "l" -name ("ComponentEditorNameCommand");
+hotkey -keyShortcut "l" -releaseName ("");
+hotkey -keyShortcut "o" -ctl -name ("OpenAndSetProjectNameCommand");
+hotkey -keyShortcut "`" -releaseName ("");
+hotkey -keyShortcut "`" -name ("PluginManagerNameCommand");
+hotkey -keyShortcut "v" -alt -name ("MergeVertexToolNameCommand");
+hotkey -keyShortcut "y" -name ("DeformerSetEditorNameCommand");
+hotkey -keyShortcut "d" -alt -sht -name ("BakeNonDefHistoryNameCommand");
+hotkey -keyShortcut "o" -name ("OutlinerWindowNameCommand");
+hotkeyCtx -type "Editor" -addClient "nodeEditorPanel";
+hotkeyCtx -type "Editor" -addClient "outlinerPanel";
+hotkeyCtx -type "Editor" -addClient "graphEditor";
+hotkeyCtx -type "Editor" -addClient "timeEditorPanel";
+hotkeyCtx -type "Editor" -addClient "profilerPanel";
+hotkeyCtx -type "Editor" -addClient "hyperShadePanel";
+hotkeyCtx -type "Editor" -addClient "hyperGraphPanel";
+hotkeyCtx -type "Editor" -addClient "posePanel";
+hotkeyCtx -type "Editor" -addClient "shapePanel";
+hotkeyCtx -type "Editor" -addClient "polyTexturePlacementPanel";
+hotkeyCtx -type "Tool" -addClient "xgmIGBrush";
+hotkeyCtx -type "Tool" -addClient "texSculptCacheContext";
+hotkeyCtx -type "Tool" -addClient "texCutContext";
+hotkeyCtx -type "Tool" -addClient "sculptMeshCache";
+hotkeyCtx -type "Tool" -addClient "SymmetrizeUVBrush";
+hotkeyCtx -type "Tool" -addClient "polyCutUV";
+hotkeyCtx -type "Tool" -addClient "Unfold3DBrush";

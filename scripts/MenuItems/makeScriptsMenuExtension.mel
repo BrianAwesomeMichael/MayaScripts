@@ -1,0 +1,90 @@
+
+	
+	
+//	setParent -m "MayaWindow|scriptsMenu";
+
+	menuItem -subMenu true -label "+   Script Utilities" -to true;
+		menuItem -label "Open Scripts Folder" -c ("openFolder \""+`getenv MAYA_APP_DIR`+ "/scripts/\"");
+
+		menuItem -divider true ;//-p scriptsMenu;
+
+		string $ver =				`about -v`;
+		$ver =					`substring $ver 1 3`;
+		menuItem -label "Open Maya Scripts Folder" -c ("openFolder \"c:/Program Files/Alias/Maya"+$ver+"/scripts/\"");
+
+		menuItem -label "Open Script" -c "openScript;";
+
+		menuItem -divider true ;//-p scriptsMenu;
+
+		menuItem -label "Source and Run" -c "source sourceAndRun.mel;sourceAndRun;";// -p scriptsMenu;
+
+		menuItem -label "Deploy Script" -c "source deployScript.mel; deployScript \"\";";// -p scriptsMenu;
+
+		menuItem -divider true ;//-p scriptsMenu;
+		menuItem -label "Selected Objects Scripter" -c "source selectedObjectsScriptExecutor.mel; selectedObjectsScriptExecutor;";//-p scriptsMenu;
+	setParent -menu ..;
+	
+//		menuItem -label "Command Line BR" -ann "Kick out the Batch Render to the command line." 
+//				-c "source commandLineBatchRender.mel; commandLineBatchRenderOptions;";
+//		menuItem -optionBox true -c "source commandLineBatchRender.mel; commandLineBatchRenderOptions";
+//----------------------------------------------------------------------------------------------
+
+global proc openScript()
+{
+//	if(`window -ex openScriptWindow`) deleteUI openScriptWindow;
+//	window -title "Open Script" openScriptWindow;
+//	string $form = `formLayout -nd 100`;
+
+	string $result = `promptDialog 
+							-title "Open Script"
+							-message "Enter Filename"
+							-button "My Script" 
+							-button "Maya Script" 
+							-button "Cancel" 
+							-defaultButton "Maya Script" 
+							-cancelButton "Cancel" 
+							-dismissString "Cancel"`;
+
+	if ($result != "Cancel")
+	{
+/*		string $path = "C:\\Program Files\\Alias\\Maya"+`about -v`+"\\scripts\\";
+		if ( $result == "My Script" ) 
+		{
+			$path = "D:\\sam\\scripts\\";
+		}
+			string $filename= `promptDialog -q`;
+			string $cmd = "start C:/PROGRA~1/EDITPL~1/EDITPLUS.EXE ";
+	//		print ($cmd + "\"" + $path + $filename +"\"" );
+			string $full_name =	($path+$filename);
+			if(`filetest -r $full_name`) system ($cmd + "\"" + $full_name +"\"" );
+			else error("File does not exist:  " + $full_name);
+*/
+		string $filename=		`promptDialog -q`;
+		string $basename =		`basenameEx $filename`;
+		whatIsAndOpen $basename;
+	}
+}
+
+//----------------------------------------------------------------------------------------------
+/*
+//add Play Last Playblast to the Time Slider menu
+if(! `menuItem -q -ex timeSliderShowLastPlayblastItem`)
+{
+	string $pbl = `menuItem -p TimeSliderMenu -l "Show Last Playblast" timeSliderShowLastPlayblastItem`;
+	menuItem -e -c "showLastPlayblast" timeSliderShowLastPlayblastItem;
+}
+
+global proc showLastPlayblast()
+{
+	global string $lastPlayblastFilename;
+
+	if(`objExists showLastPlayblastScriptNode`) scriptNode -eb showLastPlayblastScriptNode;
+	string $filename = $lastPlayblastFilename;
+	if ($filename != "")
+	{
+		if(`filetest -r $filename`) system ("launchMovie " + $filename);
+		else warning("Playblast does not exist: " + $filename);
+	}else warning("No playblast available.");
+}
+*/
+//----------------------------------------------------------------------------------------------

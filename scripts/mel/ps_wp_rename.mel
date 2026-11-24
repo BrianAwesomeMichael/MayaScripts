@@ -1,0 +1,1216 @@
+/*	
+Description:
+
+	Script for renaming/replacing names of DAG objects and adding prefix, suffix etc.
+	I have integrated the hashRename tool (by Jason Schleifer) and the rename tool (by Michael Comet) in my interface as well.
+	
+
+Usage and Example:
+
+	Run the "ps_wp_rename()" procedure on the command line
+		
+External Scripts:
+
+		- HashRename by Jason Schleifer
+		- cometRename.mel by Michael Comet
+*/
+
+/*========================================================================================
+//
+//    ######## ##    ## ######## ########  ##    ## 
+//    ##       ###   ##    ##    ##     ##  ##  ##  
+//    ##       ####  ##    ##    ##     ##   ####   
+//    ######   ## ## ##    ##    ########     ##    
+//    ##       ##  ####    ##    ##   ##      ##    
+//    ##       ##   ###    ##    ##    ##     ##    
+//    ######## ##    ##    ##    ##     ##    ##    
+//
+//    ########  ########   #######   ######  ######## ########  ##     ## ########  ######## 
+//    ##     ## ##     ## ##     ## ##    ## ##       ##     ## ##     ## ##     ## ##       
+//    ##     ## ##     ## ##     ## ##       ##       ##     ## ##     ## ##     ## ##       
+//    ########  ########  ##     ## ##       ######   ##     ## ##     ## ########  ######   
+//    ##        ##   ##   ##     ## ##       ##       ##     ## ##     ## ##   ##   ##       
+//    ##        ##    ##  ##     ## ##    ## ##       ##     ## ##     ## ##    ##  ##       
+//    ##        ##     ##  #######   ######  ######## ########   #######  ##     ## ######## 
+
+===========================================================================================*/
+global proc ps_wp_rename()
+{
+    string $sel[] = `ls -sl`;
+    if (size($sel)==1)
+    {
+        ps_renameSingleNodeDialog($sel[0]);      
+    }
+    else
+    {
+        wp_RenameWindow();
+    }
+}
+progressWindow -endProgress;
+
+/*============================================================
+//
+//    ##      ## #### ##    ## ########   #######  ##      ## 
+//    ##  ##  ##  ##  ###   ## ##     ## ##     ## ##  ##  ## 
+//    ##  ##  ##  ##  ####  ## ##     ## ##     ## ##  ##  ## 
+//    ##  ##  ##  ##  ## ## ## ##     ## ##     ## ##  ##  ## 
+//    ##  ##  ##  ##  ##  #### ##     ## ##     ## ##  ##  ## 
+//    ##  ##  ##  ##  ##   ### ##     ## ##     ## ##  ##  ## 
+//     ###  ###  #### ##    ## ########   #######   ###  ###  
+//
+=============================================================*/
+global proc wp_RenameWindow ()
+{
+
+    if (`window -q -exists wp_RenameWindow`) deleteUI wp_RenameWindow;
+
+    window -title "Mass Rename GUI" -maximizeButton 0 -minimizeButton 1 -menuBar 1 wp_RenameWindow;
+    menu -label "Edit" -tearOff true;
+        menuItem -label "Refresh Window" -command "source ps_wp_rename; ps_wp_rename;";
+        menuItem -divider true ;
+        menuItem -label " ";
+        menuItem -divider true ;
+        menuItem -label "Close Window" -command "deleteUI wp_RenameWindow;";
+    menu -label "Tool Box" -tearOff true;
+        menuItem -label "Open Multi-Outliner Select GUI" -command "python(\"import ps_selectMultiOutliners;ps_selectMultiOutliners.ps_selectMultiOutliners()\")";
+        menuItem -label "Open Name Field List GUI" -command "python(\"import ps_RenameMultiWdw;reload (ps_RenameMultiWdw);ps_RenameMultiWdw.ps_RenameMultiWdw()\")";
+        menuItem -label "Open Wildcard Select GUI" -command "mh_wildcardSel";
+        menuItem -label "Open Select By Type Window" -command "source ps_selectByType; ps_selectByType;";
+		menuItem -label "Sushi Rename GUI" -command "python(\"import sushi_rename as sushi_rename;reload(sushi_rename);sushi_rename.sushi_rename();\")";
+        menuItem -divider true ;
+        menuItem -label " ";
+        menuItem -divider true ;
+    menu -label "Info" -tearOff true;
+        menuItem -label "About..." -command "ps_infoWdwForWPRename()";
+    columnLayout -adjustableColumn 0;
+
+        //======================================================================
+        // Rename Tools
+        frameLayout -label "Rename Tools" //-borderStyle "etchedIn" 
+				-collapse 0 -collapsable 0 
+				//-collapseCommand "int $winSize = `window -q -h wp_RenameWindow`; int $newSize = $winSize - 189; window -e -h $newSize wp_RenameWindow;"
+				//-expandCommand "int $winSize = `window -q -h wp_RenameWindow`; int $newSize = $winSize + 189; window -e -h $newSize wp_RenameWindow;"
+				-enableBackground 1 -backgroundColor 0.1 0.1 0.1 
+                -w 325 -h 230 -marginWidth 5 -marginHeight 5;
+				
+		columnLayout -adjustableColumn 1;
+            //-label "Rename:" 
+            //-columnWidth 1 63 
+            string $initialSelForTF[] = `ls -long -sl`;
+
+            
+
+
+			rowColumnLayout -numberOfColumns 2 -columnSpacing 1 2 -columnSpacing 2 2 -columnWidth 1 55 -columnWidth 2 92 -columnWidth 3 93;
+                text -l "Rename:" -h 4;
+                textField -alwaysInvokeEnterCommandOnReturn 1 -enterCommand "wpRename_mc_doRename(3)" -width 243 WP_renameRenameTFG;
+			setParent..;
+
+
+
+            // edit the "Rename:" input field
+            string $sh_name0= "";
+            string $buffer[];
+            string $initialSelForTF[] = `ls -long -sl`;
+            if((size($initialSelForTF))>0)
+            {                
+                tokenize $initialSelForTF[(size($initialSelForTF)-1)] "|" $buffer;   
+                string $sh_name0 = $buffer[size($buffer)-1];
+                textField -e -text $sh_name0 WP_renameRenameTFG;
+            }          
+
+
+
+
+			text -l "" -h 4;
+			
+			rowColumnLayout -numberOfColumns 2 -columnWidth 1 130 -columnWidth 2 170;
+				intFieldGrp -label "Start #:" -v1 1 -columnWidth 1 63 -columnWidth 2 63 WP_renameStartIFG;
+				intFieldGrp -label "Padding:" -v1 1 -columnWidth 1 65 -columnWidth 2 63 WP_renamePaddingIFG;
+			setParent..;
+			
+			text -l "" -h 4;
+
+			button -h 23 -l "Rename and Number" -c "wpRename_mc_doRename(3)";
+			
+			text -l "" -h 7;
+			separator -style "in" -w 375;
+			text -l "" -h 5;
+			
+			
+			//======================================================================    
+			// Remove
+			rowColumnLayout -numberOfColumns 3 -cs 1 10 -cs 3 4 -columnWidth 1 107 -columnWidth 2 92 -columnWidth 3 93;
+				text -label "Remove..." -align "left";
+				button -h 23 -l "First Character" -c "ps_remove1stChar()";
+				button -l "Last Character" -c "WP_remove_LastChr()";
+			setParent..;
+
+			text -l "" -h 4;
+			
+			rowColumnLayout -numberOfColumns 2 -cs 1 10 -columnWidth 1 107 -columnWidth 2 189;
+				text -label "Rename Shapes..." -align "left";
+				button -h 23 -l "Apply" -c "WP_renameSelectedShape();";
+			setParent..;
+			
+			text -l "" -h 7;
+			separator -style "in" -w 375;
+			text -l "" -h 5;
+			
+			rowColumnLayout -numberOfColumns 3 -cs 1 10 -columnWidth 1 70 -columnWidth 2 171 -columnWidth 3 55;
+			text -l "Hash Rename:";
+			textFieldGrp -label "" -text "name_####_suffix" -changeCommand "wpRename_js_hashRename_MainProc()" -columnWidth 1 10 -columnWidth 2 155 wpRename_js_hashRenameTFG;
+			button -h 23 -l "Rename" -c "wpRename_js_hashRename_MainProc()";
+			setParent..;
+		setParent..;
+	setParent..;
+	
+	
+	
+	//======================================================================
+	// Prefix - Suffix
+	frameLayout -label "Prefix - Suffix" //-borderStyle "etchedIn" 
+				-collapse 0 -collapsable 0 
+				//-collapseCommand "int $winSize = `window -q -h wp_RenameWindow`; int $newSize = $winSize - 64; window -e -h $newSize wp_RenameWindow;"
+				//-expandCommand "int $winSize = `window -q -h wp_RenameWindow`; int $newSize = $winSize + 64; window -e -h $newSize wp_RenameWindow;"
+				-enableBackground 1 -backgroundColor 0.1 0.1 0.1 
+                -w 325 -h 100 -marginWidth 5 -marginHeight 5;
+				
+		columnLayout -adjustableColumn 1;
+			text -l "" -h 3;
+			
+			rowColumnLayout -numberOfColumns 3 -cs 1 10 -columnWidth 1 35 -columnWidth 2 205 -columnWidth 3 56;
+			text -l "Prefix:";
+			textFieldGrp -label "" -text "prefix_" -changeCommand "wpRename_mc_doRename(1)" -columnWidth 1 10 -columnWidth 2 188 WP_prefixTFG;
+			button -h 23 -l "Add"  -c "wpRename_mc_doRename(1)";
+			setParent..;
+			
+			text -l "" -h 4;
+		
+			rowColumnLayout -numberOfColumns 3 -cs 1 10 -columnWidth 1 35 -columnWidth 2 205 -columnWidth 3 56;
+			text -l "Suffix:";
+			textFieldGrp -label "" -text "_suffix" -changeCommand "wpRename_mc_doRename(2)"-columnWidth 1 10 -columnWidth 2 188 WP_suffixTFG;
+			button -h 23 -l "Add" -c "wpRename_mc_doRename(2)";
+			setParent..;
+
+			text -l "" -h 7;
+			text -l "" -h 7;
+			
+			
+		setParent..;
+	setParent..;
+	
+	
+
+	//======================================================================
+	// Search and Replace
+	frameLayout -label "Search and Replace" //-borderStyle "etchedIn" 
+				-collapse 0 -collapsable 0 
+				//-collapseCommand "int $winSize = `window -q -h wp_RenameWindow`; int $newSize = $winSize - 105; window -e -h $newSize wp_RenameWindow;"
+				//-expandCommand "int $winSize = `window -q -h wp_RenameWindow`; int $newSize = $winSize + 105; window -e -h $newSize wp_RenameWindow;"
+				-enableBackground 1 -backgroundColor 0.1 0.1 0.1 
+                -w 325 -h 330 -marginWidth 5 -marginHeight 5;
+				
+		columnLayout -adjustableColumn 1;
+			textFieldGrp -label "Search:" -text "" -columnWidth 1 70 -columnWidth 2 236 WP_SearchAndReplace_SearchTFG;
+				popupMenu -parent "WP_SearchAndReplace_SearchTFG" WP_snsInputsPopupMenu;
+					menuItem -label "imported__" -c ("evalDeferred(\"radioButtonGrp -e -sl 3 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"imported__\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"\\\" WP_SearchAndReplace_ReplaceTFG\")");					
+                    menuItem -label "pasted__" -c ("evalDeferred(\"radioButtonGrp -e -sl 3 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"pasted__\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"\\\" WP_SearchAndReplace_ReplaceTFG\")");					
+                    menuItem -label "_lt_" -c ("evalDeferred(\"radioButtonGrp -e -sl 1 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"_lt_\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"_rt_\\\" WP_SearchAndReplace_ReplaceTFG\")");
+					menuItem -label "_rt_" -c ("evalDeferred(\"radioButtonGrp -e -sl 1 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"_rt_\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"_lt_\\\" WP_SearchAndReplace_ReplaceTFG\")");
+					menuItem -label "gimbalCam" -c ("evalDeferred(\"radioButtonGrp -e -sl 1 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"gimbalCam\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"\\\" WP_SearchAndReplace_ReplaceTFG\")");
+			text -l "" -h 4;
+			textFieldGrp -label "Replace:" -text "" -columnWidth 1 70 -columnWidth 2 236 WP_SearchAndReplace_ReplaceTFG;
+				popupMenu -parent "WP_SearchAndReplace_ReplaceTFG" WP_snrInputsPopupMenu;
+					menuItem -label "_lt_" -c ("evalDeferred(\"radioButtonGrp -e -sl 1 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"_rt_\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"_lt_\\\" WP_SearchAndReplace_ReplaceTFG\")");
+					menuItem -label "_rt_" -c ("evalDeferred(\"radioButtonGrp -e -sl 1 WP_SearchAndReplace_OptionRBG \");evalDeferred(\"textFieldGrp -e -text \\\"_lt_\\\" WP_SearchAndReplace_SearchTFG\");evalDeferred(\"textFieldGrp -e -text \\\"_rt_\\\" WP_SearchAndReplace_ReplaceTFG\")");
+			text -l "" -h 4;
+			radioButtonGrp -numberOfRadioButtons 3 -label "" -sl 2 -labelArray3 "Hierarchy" "Selected" "All" -columnWidth 1 30 WP_SearchAndReplace_OptionRBG;
+			text -l "" -h 4;
+			button -h 23 -l "Apply" -c "WP_SearchAndRename()";
+			text -l "" -h 30;
+			button -h 23 -l "Multi-Outliner Select GUI" -c "python(\"import ps_selectMultiOutliners;reload (ps_selectMultiOutliners);ps_selectMultiOutliners.ps_selectMultiOutliners();\")";
+			button -h 23 -l "Name Field List GUI" -c "python(\"import ps_RenameMultiWdw;reload (ps_RenameMultiWdw);ps_RenameMultiWdw.ps_RenameMultiWdw();\")";
+            button -h 23 -l "Wildcard Select GUI" -c "mh_wildcardSel";
+            button -h 23 -l "Open Select By Type Window" -c "source ps_selectByType; ps_selectByType;";
+			button -h 23 -l "Sushi Rename GUI" -c "python(\"import sushi_rename as sushi_rename;reload(sushi_rename);sushi_rename.sushi_rename();\")";
+		setParent..;
+	setParent..;
+	
+
+    window -e -wh 330 700 wp_RenameWindow;
+    showWindow wp_RenameWindow;
+    //if (`window -q -exists "ps_renameMulitOutlinerWdw"`)
+    //{
+        //int $ps_valTLC[] = `window -q -topLeftCorner "ps_renameMulitOutlinerWdw"`;
+        //int $ps_valWidthOffset = `window -q -width wp_RenameWindow`;
+        //window -edit -topLeftCorner ($ps_valTLC[0]) (($ps_valTLC[1]-$ps_valWidthOffset)-15) wp_RenameWindow;
+    //}
+}
+
+
+
+/*=====================================================================================================
+//
+//    ########  ######## ##     ##  #######  ##     ## ########    ##          ###     ######  ######## 
+//    ##     ## ##       ###   ### ##     ## ##     ## ##          ##         ## ##   ##    ##    ##    
+//    ##     ## ##       #### #### ##     ## ##     ## ##          ##        ##   ##  ##          ##    
+//    ########  ######   ## ### ## ##     ## ##     ## ######      ##       ##     ##  ######     ##    
+//    ##   ##   ##       ##     ## ##     ##  ##   ##  ##          ##       #########       ##    ##    
+//    ##    ##  ##       ##     ## ##     ##   ## ##   ##          ##       ##     ## ##    ##    ##    
+//    ##     ## ######## ##     ##  #######     ###    ########    ######## ##     ##  ######     ##   
+//
+====================================================================================================*/
+
+global proc string[] WP_remove_LastChr()
+{
+    //vvvvvvvvvvvvvvv
+	string $objs[0];
+    int $count = 0;
+    string $return[0];
+    //^^^^^^^^^^^^^^^
+    string $objs[] = `ls -sl -transforms -long`;
+    if (size($objs) > 0)
+    {
+        int $i = 0;
+        int $amount = 0;  
+        $selNum = (size($objs));
+        $ps_indexer = $selNum/100;
+        progressWindow  -title "Progress Window" -progress $amount  -status "Removing Last Char:" -isInterruptable true;  
+
+        string $obj;
+
+        //vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+        $node = `createNode unknown`;
+        addAttr -ln "selObjects" -at message -multi -im 0;
+        for ($obj in $objs)
+        {
+            connectAttr -na ($obj + ".message") ($node + ".selObjects");
+        }
+        $con = `listConnections ($node + ".selObjects")`;
+        for ($x = 0; $x < size($con); $x++)
+        {            
+            //^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            // Check if the dialog has been cancelled  
+            if ( `progressWindow -query -isCancelled` )
+            {
+                print "//  Progress is Cancelled\n";
+                break;  
+            }
+            string $tmp[0];
+            $tmp = `listConnections ($node + ".selObjects["+$x+"]")`;
+            string $obj = $tmp[0];
+            string $pathNodes[];
+            int $numTokens = tokenize($obj, "|", $pathNodes);
+            string $myObj = $pathNodes[$numTokens - 1];
+            int $stringSize = size($myObj);
+
+            if ($stringSize > 1) 
+            {
+                string $newName = `substring $myObj 1 ($stringSize - 1)`;
+                string $safeName = `ps_wp_removeInvalid $newName 1`; 
+                rename $obj $safeName;
+            }
+
+            if ($i>0)
+            {
+               if ($ps_indexer>0)
+               {			
+                  if ($i%$ps_indexer == 0)
+                  {
+                     $amount += 1 ;
+                  } 
+               }                 
+            }  
+            progressWindow -edit -progress $amount;  
+            $i++;
+        }
+        $return = `listConnections ($node + ".selObjects")`;
+        delete $node;
+    }
+    else
+    {
+        print "\n0 Ojbects were renamed\n";
+        // progress window item
+        progressWindow -endProgress; 
+    }
+	progressWindow -endProgress; 
+    select $return; 
+    WP_renameSelectedShape();
+    headsUpMessage -time 3 -verticalOffset 40 -horizontalOffset 0 ("User Removed Last Character From "+(size($objs))+" Objects");
+    print ("\n// User Removed Last Character From "+(size($objs))+" Objects\n");
+    if ((`size $return`) > 0)
+    {
+        select $return; 
+    }
+    return $return;
+}
+
+
+
+/*==========================================================================================================
+//
+//    ########  ######## ##     ##  #######  ##     ## ########    ######## #### ########   ######  ######## 
+//    ##     ## ##       ###   ### ##     ## ##     ## ##          ##        ##  ##     ## ##    ##    ##    
+//    ##     ## ##       #### #### ##     ## ##     ## ##          ##        ##  ##     ## ##          ##    
+//    ########  ######   ## ### ## ##     ## ##     ## ######      ######    ##  ########   ######     ##    
+//    ##   ##   ##       ##     ## ##     ##  ##   ##  ##          ##        ##  ##   ##         ##    ##    
+//    ##    ##  ##       ##     ## ##     ##   ## ##   ##          ##        ##  ##    ##  ##    ##    ##    
+//    ##     ## ######## ##     ##  #######     ###    ########    ##       #### ##     ##  ######     ##    
+//
+===========================================================================================================*/
+
+
+global proc string[] ps_remove1stChar()
+{
+    string $objs[0];
+    int $count = 0;
+    string $return[0];
+    $objs = `ls -sl`;
+    string $objects[] = `ls -sl -transforms -long`;
+    if (size($objs) > 0)
+    {
+        $node = `createNode unknown`;
+        addAttr -ln "selObjects" -at message -multi -im 0;
+        for ($obj in $objs)
+        {
+            // connect the attributes
+            connectAttr -na ($obj + ".message") ($node + ".selObjects");
+        }        
+        $con = `listConnections ($node + ".selObjects")`;       
+        // progress window items
+        int $i = 0;
+		int $amount = 0;  
+		$selNum = (size($objs));
+		$ps_indexer = $selNum/100;
+		progressWindow  -title "Progress Window" -progress $amount  -status "Hash Renaming:" -isInterruptable true;  
+        //
+        for ($x = 0; $x < size($con); $x++)
+        {
+            // Check if the dialog has been cancelled  
+            if ( `progressWindow -query -isCancelled` ) break;  
+            string $tmp[0];
+            $tmp = `listConnections ($node + ".selObjects["+$x+"]")`;
+
+            string $object = $tmp[0];
+
+      
+            string $pathNodes[];
+            int $numTokens = tokenize($object, "|", $pathNodes);
+            string $myObj = $pathNodes[$numTokens - 1];	
+
+            int $stringSize = size($myObj);
+		
+               
+            if ($stringSize > 1) 
+            {
+                string $newName = `substring $myObj 2 $stringSize`;
+                string $safeName = `ps_wp_removeInvalid $newName 1`; 
+                rename$object $safeName;
+
+            }            
+            // progress window items
+            if ($i>0)
+            {
+               if ($ps_indexer>0)
+               {			
+                  if ($i%$ps_indexer == 0)
+                  {
+                     $amount += 1 ;
+                  } 
+               }                 
+            }  
+            progressWindow -edit -progress $amount;  
+            $i++;
+            //
+        } 
+
+        $return = `listConnections ($node + ".selObjects")`;
+        delete $node;
+
+    }
+        else
+    {
+        print "\n0 Ojbects were renamed\n";
+        // progress window item
+        progressWindow -endProgress; 
+    }   // end of ( if (size($objs) > 0)  )
+    progressWindow -edit -progress 99 -status ("Selecting Resuts:");  
+
+    if ((`size $return`) > 0)
+    {
+        select $return; 
+    }
+    // progress window item
+    progressWindow -endProgress; 
+    WP_renameSelectedShape();
+    //WP_renameSelectedShape();
+    //
+    headsUpMessage -time 3 -verticalOffset 40 -horizontalOffset 0 ("User Removed Last Character From "+(size($objects))+" Objects");
+    print ("\n// User Removed Last Character From "+(size($objects))+" Objects\n");
+    return $return;
+
+}
+
+/*========================================================================================================================
+//
+//    ########  ######## ##    ##    ###    ##     ## ########     ######  ##     ##    ###    ########  ########  ######  
+//    ##     ## ##       ###   ##   ## ##   ###   ### ##          ##    ## ##     ##   ## ##   ##     ## ##       ##    ## 
+//    ##     ## ##       ####  ##  ##   ##  #### #### ##          ##       ##     ##  ##   ##  ##     ## ##       ##       
+//    ########  ######   ## ## ## ##     ## ## ### ## ######       ######  ######### ##     ## ########  ######    ######  
+//    ##   ##   ##       ##  #### ######### ##     ## ##                ## ##     ## ######### ##        ##             ## 
+//    ##    ##  ##       ##   ### ##     ## ##     ## ##          ##    ## ##     ## ##     ## ##        ##       ##    ## 
+//    ##     ## ######## ##    ## ##     ## ##     ## ########     ######  ##     ## ##     ## ##        ########  ######  
+//
+=========================================================================================================================*/
+
+global proc WP_renameSelectedShape()//edited by Patrick Schwalbe
+{
+	string $objects[] = `ls -sl -transforms -long`;
+
+	string $objTransform;
+	int $i = 0;
+	int $amount = 0;  
+	$selNum = (size($objects));
+	$ps_indexer = $selNum/100;
+	progressWindow  -title "Progress Window" -progress $amount  -status "Renaming Shapes:" -isInterruptable true;  
+	for ($objTransform in $objects)
+	{
+		// Check if the dialog has been cancelled  
+		if ( `progressWindow -query -isCancelled` ) break;  
+
+		// Check if end condition has been reached  
+        /*
+		if ( `progressWindow -query -progress` >= 100 ) 
+		{
+			print "//  Progress >= 100\n";
+			break;  
+		}
+        */
+        string $shapes[] = `listRelatives -shapes -fullPath $objTransform`;
+		
+		string $pathTransNodes[];
+		int $numTokens = tokenize($objTransform, "|", $pathTransNodes);
+		string $myTransObj = $pathTransNodes[$numTokens - 1];
+		
+		string $obj;
+		int $num = 1;
+		
+		for ($obj in $shapes)
+		{
+			if((size($shapes))>1)//checks if there is more than one shape below the transform
+			{
+				string $newShapeName = ($myTransObj + "Shape" + $num);//for when there are more than one shape
+				rename $obj $newShapeName;
+				$num += 1;
+			}
+			else
+			{
+				string $newShapeName = ($myTransObj + "Shape");//for when there is only one shape
+				rename $obj $newShapeName;
+			}
+		}
+		if ($i>0)
+		{
+		   if ($ps_indexer>0)
+		   {			
+			  if ($i%$ps_indexer == 0)
+			  {
+				 $amount += 1 ;
+			  } 
+		   }                 
+		}                
+		progressWindow -edit -progress $amount;  
+		$i++;
+	}
+	progressWindow -endProgress; 
+    headsUpMessage -time 3 -verticalOffset 40 -horizontalOffset 0 ("User Renamed "+(size($objects))+" Object's Shapes");
+    print ("\n// User Renamed "+(size($objects))+" Object's Shapes\n");
+}
+
+
+
+
+/*======================================================================
+//
+//     ######  ########    ###    ########   ######  ##     ##    
+//    ##    ## ##         ## ##   ##     ## ##    ## ##     ##    
+//    ##       ##        ##   ##  ##     ## ##       ##     ##    
+//     ######  ######   ##     ## ########  ##       #########    
+//          ## ##       ######### ##   ##   ##       ##     ##    
+//    ##    ## ##       ##     ## ##    ##  ##    ## ##     ##    
+//     ######  ######## ##     ## ##     ##  ######  ##     ##    
+//
+//
+//      ####    
+//     ##  ##   
+//      ####    
+//     ####     
+//    ##  ## ## 
+//    ##   ##   
+//     ####  ## 
+//
+//
+//    ########  ######## ########  ##          ###     ######  ######## 
+//    ##     ## ##       ##     ## ##         ## ##   ##    ## ##       
+//    ##     ## ##       ##     ## ##        ##   ##  ##       ##       
+//    ########  ######   ########  ##       ##     ## ##       ######   
+//    ##   ##   ##       ##        ##       ######### ##       ##       
+//    ##    ##  ##       ##        ##       ##     ## ##    ## ##       
+//    ##     ## ######## ##        ######## ##     ##  ######  ######## 
+//
+======================================================================*/
+
+global proc WP_SearchAndRename()
+{
+    string $search = `textFieldGrp -q -tx WP_SearchAndReplace_SearchTFG`;
+	string $replace = `textFieldGrp -q -tx WP_SearchAndReplace_ReplaceTFG`;
+	string $options = `radioButtonGrp -q -sl WP_SearchAndReplace_OptionRBG`;
+	
+    string $safeReplace = `ps_wp_removeInvalid $replace 1`;
+	if ($options == 1)
+	{
+			ps_searchReplaceNames $search $safeReplace  "hierarchy";
+	}
+	
+	else if ($options == 2)
+	{
+			ps_searchReplaceNames $search $safeReplace  "selected";
+	}
+	
+	else if ($options == 3)
+	{
+			ps_searchReplaceNames $search $safeReplace  "all";
+	}
+}
+
+
+
+
+global proc ps_searchReplaceNames(string $searchString, string $replaceString, string $onString)
+{
+	if ($searchString == $replaceString) 
+    {
+		return;
+	}
+	string $getObjCmd = "ls";
+	if ($onString == "all") 
+    {
+		// nothing
+	} 
+    else if ($onString == "selected") 
+    {
+		$getObjCmd += " -sl";
+	} 
+    else if ($onString == "hierarchy") 
+    {
+		$getObjCmd += " -sl -dag";		
+	} 
+    else 
+    {
+		error("Invalid argument: Valid settings are: all, selected, hierarchy.");
+	}
+	string $nameList[];
+	string $allNames[] = `eval $getObjCmd`;
+	int $count = 0;
+	int $renamedCount = 0;    
+    // progress window items
+    int $i = 0;
+    int $amount = 0;  
+    $selNum = (size($allNames));
+    $ps_indexer = $selNum/100;
+    progressWindow  -title "Progress Window" -progress $amount  -status "Searching and Replacing Names:" -isInterruptable true;  
+    //
+	for ($name in $allNames) 
+    {		
+        // Check if the dialog has been cancelled  
+        if ( `progressWindow -query -isCancelled` ) break;  
+
+        // strip off any path and namespace info
+		//
+		string $pathless = match("[a-zA-Z0-9_]*$",$name);
+
+		if (! `objExists $name`) 
+        {
+			// renaming must have modified the parent names
+			//
+			$nameList = `eval $getObjCmd`;
+			$name = $nameList[$count];
+		}
+		if (`reference -q -isNodeReferenced $name`) 
+        {
+			// referenced nodes cannot be renamed
+			//
+			$count++;
+			continue;
+		}
+		string $newName = `substitute $searchString $pathless $replaceString`;
+		if ($newName != $pathless) 
+        {
+			rename $name $newName;
+			$renamedCount++;
+		}
+        $shapeName = $newName;
+		$count++;	       
+        // progress window items
+        if ($i>0)
+        {
+           if ($ps_indexer>0)
+           {			
+              if ($i%$ps_indexer == 0)
+              {
+                 $amount += 1 ;
+              } 
+           }                 
+        }                
+        progressWindow -edit -progress $amount;  
+        $i++;
+        //
+	}
+    progressWindow -endProgress; 
+    print ("\n// Replaced "+$renamedCount+" Names.\n");
+    headsUpMessage -time 3 -verticalOffset 50 -horizontalOffset 0 ("Replaced "+$renamedCount+" Names.");    
+}
+
+
+/*===============================================================
+//
+//      ########  ######## ##     ##  #######  ##     ## ########    
+//      ##     ## ##       ###   ### ##     ## ##     ## ##          
+//      ##     ## ##       #### #### ##     ## ##     ## ##          
+//      ########  ######   ## ### ## ##     ## ##     ## ######      
+//      ##   ##   ##       ##     ## ##     ##  ##   ##  ##          
+//      ##    ##  ##       ##     ## ##     ##   ## ##   ##          
+//      ##     ## ######## ##     ##  #######     ###    ########    
+//
+//      #### ##    ## ##     ##    ###    ##       #### ########  
+//       ##  ###   ## ##     ##   ## ##   ##        ##  ##     ## 
+//       ##  ####  ## ##     ##  ##   ##  ##        ##  ##     ## 
+//       ##  ## ## ## ##     ## ##     ## ##        ##  ##     ## 
+//       ##  ##  ####  ##   ##  ######### ##        ##  ##     ## 
+//       ##  ##   ###   ## ##   ##     ## ##        ##  ##     ## 
+//      #### ##    ##    ###    ##     ## ######## #### ########  
+//
+================================================================*/
+
+
+    // example:
+    // ps_SPM_removeInvalid "1Maya_does_not_allow_numbers_first" 1;
+    // Result: _1Maya_does_not_allow_numbers_first
+global proc string ps_wp_removeInvalid(string $input, int $mode)	// 0=strip 1=replace_
+{
+    string $output = "";
+    for ($n = 1 ; $n < size($input)+1 ; $n++)
+    {
+        string $char = `substring $input $n $n`;
+        if ($n == 1 && `match "[0-9]" $char` != "")
+            $output += ("_"+$char);
+        else	if (`match "[a-zA-Z0-9_]" $char` != "")
+            $output += $char;
+        else	if ($mode)
+            $output += "_";
+    }
+    return $output;
+}
+
+
+
+
+
+
+
+/*==================================================================================================================
+//
+//        ..######...#######..##.....##.########.########....########..########...#######...######...######..
+//        .##....##.##.....##.###...###.##..........##.......##.....##.##.....##.##.....##.##....##.##....##.
+//        .##.......##.....##.####.####.##..........##.......##.....##.##.....##.##.....##.##.......##.......
+//        .##.......##.....##.##.###.##.######......##.......########..########..##.....##.##........######..
+//        .##.......##.....##.##.....##.##..........##.......##........##...##...##.....##.##.............##.
+//        .##....##.##.....##.##.....##.##..........##.......##........##....##..##.....##.##....##.##....##.
+//        ..######...#######..##.....##.########....##.......##........##.....##..#######...######...######..
+//       
+======================================================================================================================*/
+
+
+
+
+
+
+/*======================================================================================================
+//
+//    ##     ##    ###     ######  ##     ##    ########  ######## ##    ##    ###    ##     ## ######## 
+//    ##     ##   ## ##   ##    ## ##     ##    ##     ## ##       ###   ##   ## ##   ###   ### ##       
+//    ##     ##  ##   ##  ##       ##     ##    ##     ## ##       ####  ##  ##   ##  #### #### ##       
+//    ######### ##     ##  ######  #########    ########  ######   ## ## ## ##     ## ## ### ## ######   
+//    ##     ## #########       ## ##     ##    ##   ##   ##       ##  #### ######### ##     ## ##       
+//    ##     ## ##     ## ##    ## ##     ##    ##    ##  ##       ##   ### ##     ## ##     ## ##       
+//    ##     ## ##     ##  ######  ##     ##    ##     ## ######## ##    ## ##     ## ##     ## ######## 
+//
+=======================================================================================================*/
+
+global proc wpRename_js_hashRename_MainProc()
+{
+
+    string $search = `textFieldGrp -q -tx wpRename_js_hashRenameTFG`;
+    
+    if ($search != "")
+    {
+		eval ("wpRename_js_hashRename \"" + $search + "\"");
+    }
+}
+
+
+    /*
+        Script:     wpRename_js_replaceHash
+        Author:     Jason Schleifer
+        Web Site:   http://jonhandhisdog.com
+        
+        Descr:      Replaces ### in the given string with a number
+
+        Ex:         wpRename_js_replaceHash "my_###_blah" 2;
+                    // Result:  my_002_blah;
+
+    */
+global proc string wpRename_js_replaceHash (string $string, int $number)
+{
+
+    string $result;
+    // we want to replace the #'s in the name with the $number.
+
+    string $substring = "#+";
+    $substring = `match $substring $string`;
+
+    // $substring is now the number of #'s
+    string $substringNum = substituteAllString($substring, "#", "0");
+    // now add the number at the end
+    string $numString = $number;
+
+    string $newString = ($substringNum + $numString);
+
+    // now strip away the start numbers so we only have the num left
+    int $fullSize =`size($newString)`;
+    int $numSize = `size($numString)`;
+    if ($numSize < size($substringNum))
+    {
+        $numSize = $numSize+1;
+        $numString = `substring $newString $numSize $fullSize`;
+    } 
+    $result = `substitute $substring $string $numString`;
+    return $result;
+}
+
+
+    /*
+        Script:     wpRename_js_hashRename
+        Version:    1.0
+        Author:     Jason Schleifer
+        Website:    http://jonhandhisdog.com
+
+        Descr:      wpRename_js_hashRename will rename the selected objects and will replace any # marks with numbers. 
+                    For example, if given the command:
+                    
+                    wpRename_js_hashRename "torso_####_control";
+
+                    It will rename selected objects as torso_0001_control, torso_0002_control, etc.
+
+        Requires:   wpRename_js_replaceHash.mel
+
+    */
+global proc string[] wpRename_js_hashRename (string $newName)
+{
+    // this procedure will rename the selected objects with $newName, and it will replace the # with a count.  It will zero-pad with the
+    // number of hashes
+
+    string $objs[0];
+    int $count = 0;
+    string $return[0];
+
+    $objs = `ls -sl`;
+
+    if (size($objs) > 0)
+    {
+        // create a dummy node for keeping track of all the objects.  when we rename them, it may change the object's
+        // names, which could get confusing for maya.
+        $node = `createNode unknown`;
+        addAttr -ln "selObjects" -at message -multi -im 0;
+
+        for ($obj in $objs)
+        {
+            // connect the attributes
+            connectAttr -na ($obj + ".message") ($node + ".selObjects");
+        }
+        
+        $con = `listConnections ($node + ".selObjects")`;
+       
+        // progress window items
+        int $i = 0;
+		int $amount = 0;  
+		$selNum = (size($objs));
+		$ps_indexer = $selNum/100;
+		progressWindow -title "Progress Window" -progress $amount -status "Hash Renaming:" -isInterruptable true;  
+        //
+        for ($x = 0; $x < size($con); $x++)
+        {
+            // Check if the dialog has been cancelled  
+            if ( `progressWindow -query -isCancelled` )
+			{
+				print "//  Progress is Cancelled";
+				break;  
+			}
+            // Check if end condition has been reached  
+            /*if ( `progressWindow -query -progress` >= 100 ) 
+			{
+				print "//  Progress is >= 100\n";
+				break;  
+			}
+            */
+            string $tmp[0];
+            $tmp = `listConnections ($node + ".selObjects["+$x+"]")`;
+            string $object = $tmp[0];
+      
+            // check the searchString for the #'s.  Based on the number of hashes, we'll replace them with the index number
+            $name = `wpRename_js_replaceHash $newName ($x + 1)`;
+
+            // rename the object
+            string $safeName = `ps_wp_removeInvalid $name 1`; 
+            $result = `rename $object $safeName`;
+            
+            //print ("// Renamed: " + $object + " --> " + $result + "\n");
+            
+
+
+            // progress window items
+            if ($i>0)
+            {
+               if ($ps_indexer>0)
+               {			
+                  if ($i%$ps_indexer == 0)
+                  {
+                     $amount += 1 ;
+                  } 
+               }                 
+            }  
+            progressWindow -edit -progress $amount;  
+            $i++;
+            //
+        } 
+        $return = `listConnections ($node + ".selObjects")`;
+        delete $node;
+    }
+    else
+    {
+        print "0 objects were renamed\n";
+    }
+    progressWindow -edit -progress 99 -status ("Selecting Resuts:");  
+
+    if ((`size $return`) > 0)
+    {
+        select $return; 
+    }
+    // progress window item
+    progressWindow -endProgress; 
+    //
+    print ("\n// Hash Renamed "+(size($return))+" Objects.\n");
+    headsUpMessage -time 3 -verticalOffset 50 -horizontalOffset 0 ("Hash Renamed "+(size($return))+" Objects.");
+    WP_renameSelectedShape();
+    return $return;
+
+}
+
+
+
+
+
+/*==========================================================================================================================
+//
+//     ######   ######## ########     ######  ##     ##  #######  ########  ########    ##    ##    ###    ##     ## ######## 
+//    ##    ##  ##          ##       ##    ## ##     ## ##     ## ##     ##    ##       ###   ##   ## ##   ###   ### ##       
+//    ##        ##          ##       ##       ##     ## ##     ## ##     ##    ##       ####  ##  ##   ##  #### #### ##       
+//    ##   #### ######      ##        ######  ######### ##     ## ########     ##       ## ## ## ##     ## ## ### ## ######   
+//    ##    ##  ##          ##             ## ##     ## ##     ## ##   ##      ##       ##  #### ######### ##     ## ##       
+//    ##    ##  ##          ##       ##    ## ##     ## ##     ## ##    ##     ##       ##   ### ##     ## ##     ## ##       
+//     ######   ########    ##        ######  ##     ##  #######  ##     ##    ##       ##    ## ##     ## ##     ## ######## 
+//
+============================================================================================================================*/
+proc string getShortName(string $obj)
+{
+    string $ret = "";
+    
+    if ($obj == "")
+        return $ret;
+        
+    string $parts[];
+    int $cnt = tokenize($obj, "|", $parts);
+    
+    if ($cnt <= 0)
+        $ret = $obj;
+    else
+        $ret = $parts[($cnt-1)];
+    
+    return $ret;
+}
+//
+/*===========================================
+//
+//     ######  ##     ##  #######  ########  
+//    ##    ## ##     ## ##     ## ##     ## 
+//    ##       ##     ## ##     ## ##     ## 
+//    ##       ######### ##     ## ########  
+//    ##       ##     ## ##     ## ##        
+//    ##    ## ##     ## ##     ## ##        
+//     ######  ##     ##  #######  ##       
+//
+===========================================*/
+proc string chop(string $str)
+{
+    string $ret = "";
+
+    int $cnt = size($str);
+    
+    if ($cnt <= 1)
+        return $ret;
+    
+    $ret = `substring $str 1 ($cnt-1)`;
+
+    return $ret;
+}
+
+/*==============================================================================================
+//
+//        ########  ######## ##    ##    ###    ##     ## ########   ## ##     ## ##     ## ##   
+//        ##     ## ##       ###   ##   ## ##   ###   ### ##         ## ##     ## ##     ## ##   
+//        ##     ## ##       ####  ##  ##   ##  #### #### ##       ######### ######### ######### 
+//        ########  ######   ## ## ## ##     ## ## ### ## ######     ## ##     ## ##     ## ##   
+//        ##   ##   ##       ##  #### ######### ##     ## ##       ######### ######### ######### 
+//        ##    ##  ##       ##   ### ##     ## ##     ## ##         ## ##     ## ##     ## ##   
+//        ##     ## ######## ##    ## ##     ## ##     ## ########   ## ##     ## ##     ## ##   
+//
+//        ########  ########  ######## ######## #### ##     ## 
+//        ##     ## ##     ## ##       ##        ##   ##   ##  
+//        ##     ## ##     ## ##       ##        ##    ## ##   
+//        ########  ########  ######   ######    ##     ###    
+//        ##        ##   ##   ##       ##        ##    ## ##   
+//        ##        ##    ##  ##       ##        ##   ##   ##  
+//        ##        ##     ## ######## ##       #### ##     ## 
+//
+//         ######  ##     ## ######## ######## #### ##     ## 
+//        ##    ## ##     ## ##       ##        ##   ##   ##  
+//        ##       ##     ## ##       ##        ##    ## ##   
+//         ######  ##     ## ######   ######    ##     ###    
+//              ## ##     ## ##       ##        ##    ## ##   
+//        ##    ## ##     ## ##       ##        ##   ##   ##  
+//         ######   #######  ##       ##       #### ##     ##
+//
+===============================================================================================*/
+global proc string[] wpRename_mc_doRename(int $mode)
+{
+    string $objs[];
+    int $count = 0;
+    string $return[0];
+    string $objs[] = `ls -sl -transforms -long`;
+    int $objCnt = size($objs);
+    int $i;
+
+    // Get all UI data...
+    string $prefix = `textFieldGrp -q -tx WP_prefixTFG`;
+    string $suffix = `textFieldGrp -q -tx WP_suffixTFG`;
+    string $rename = `textField -q -tx WP_renameRenameTFG`;
+    int $start = `intFieldGrp -q -v1 WP_renameStartIFG`;
+    int $padding = `intFieldGrp -q -v1 WP_renamePaddingIFG`;
+    //
+
+    string $shortName;
+    string $newShortName;
+    string $newName;
+
+    // progress window items
+    int $a = 0;
+    int $amount = 0;  
+    $selNum = (size($objs));
+    $ps_indexer = $selNum/100;
+    progressWindow  -title "Progress Window" -progress $amount  -status "Renaming Is Processing:" -isInterruptable true;  
+    //
+
+    if (size($objs) > 0)
+    {
+        // hash rename items
+        $node = `createNode unknown`;
+        addAttr -ln "selObjects" -at message -multi -im 0;
+        for ($obj in $objs)
+        {
+            connectAttr -na ($obj + ".message") ($node + ".selObjects");
+        }
+        $con = `listConnections ($node + ".selObjects")`;
+        // Now do it
+        //
+        for ($x = 0; $x < size($con); $x++)
+        {
+            // Check if the dialog has been cancelled  
+            if ( `progressWindow -query -isCancelled` ) 
+            {
+                print "Cancelled";
+                break;  
+            }
+            // hash rename items
+            string $tmp[0];
+            $tmp = `listConnections ($node + ".selObjects["+$x+"]")`;
+            string $object = $tmp[0];
+            string $pathNodes[];
+            int $numTokens = tokenize($object, "|", $pathNodes);
+            string $myObj = $pathNodes[$numTokens - 1];	
+            $obj = $objs[$x];
+            $shortName = getShortName($obj);
+            switch ($mode)
+            {
+                case 1:
+                    if ($prefix == "")
+                    {
+                        warning -sl 0 ("Can't add prefix, prefix entry field is blank!");
+                        delete $node;
+                        progressWindow -endProgress;
+                        break;
+                    }
+                    $newShortName = ($prefix + $shortName);
+                    break;
+
+                case 2:
+                    if ($suffix == "")
+                    {
+                        warning -sl 0 ("Can't add suffix, suffix entry field is blank!");
+                        delete $node;
+                        progressWindow -endProgress;
+                        break ;
+                    }
+                    $newShortName = ($shortName + $suffix);
+                    break;
+
+                case 3:
+                    if ($rename == "")
+                    {
+                        progressWindow -endProgress;
+                        warning ("Can't rename and number, rename entry field is blank!");
+                        delete $node;                        
+                        error ("Can't rename and number, rename entry field is blank!");
+                        break;
+                    }
+                    // get index of string as user wants
+                    int $n = $i + $start;
+                        // pad of 0's
+                    string $padStr = "";
+                    
+                        // Add padding as needed
+                    for ($p=1; $p < $padding; ++$p)
+                    {
+                        if ($n < pow(10, $p) )
+                            $padStr += "0";
+                    }
+                    
+                    $newShortName = ($rename+$padStr+$n);
+                    break;
+
+            } // end of switch
+            // check the searchString for the #'s.  Based on the number of hashes, we'll replace them with the index number
+            $name = $newShortName;
+            // rename the object
+            string $safeName = `ps_wp_removeInvalid $name 1`; 
+            $result = `rename $object $safeName`;
+        } 
+        // progress window items
+        if ($a>0)
+        {
+           if ($ps_indexer>0)
+           {			
+              if ($a%$ps_indexer == 0)
+              {
+                 $amount += 1 ;
+              } 
+           }                 
+        }                
+        progressWindow -edit -progress $amount;  
+        $a++;
+        //
+        $return = `listConnections ($node + ".selObjects")`;
+        delete $node;
+    }
+    else
+    {
+        print "\n0 Ojbects were renamed\n";
+        // progress window item
+        progressWindow -endProgress; 
+    }   // end of ( if (size($objs) > 0)  )
+
+    // progress window item
+    progressWindow -edit -progress 99 -status ("Selecting Resuts:");  
+    select -r $return;    
+    // progress window item
+    progressWindow -endProgress; 
+    print ("\n// Edited "+(size($return))+" Names.\n");
+    headsUpMessage -time 3 -verticalOffset 50 -horizontalOffset 0 ("Edited "+(size($return))+" Names.");
+    WP_renameSelectedShape();
+    //
+    if ((`size $return`) > 0)
+    {
+        select $return; 
+    }
+    return $return;
+}
+
+// tiny little dialog window for when there's only one object selected
+global proc ps_renameSingleNodeDialog(string $sel)
+{
+    string $lg_name[] = `ls -long -sl`;
+    string $buffer[];
+    tokenize $lg_name[0] "|" $buffer;
+    string $sh_name = $buffer[size($buffer)-1];
+    string $text;
+    string $result = `promptDialog
+        -title "Rename Object"
+        -message "Enter Name:"
+        -button "OK" 
+        -button "Cancel"
+        -button "Open Mass Rename GUI"
+        -text $sh_name
+        -defaultButton "OK" -cancelButton "Cancel"
+        -dismissString "Cancel"`;
+    if ($result == "OK") 
+    {
+        $text = `promptDialog -query -text`;
+        wpRename_js_hashRename ($text);
+        print $text;
+    }
+    if ($result == "Open Mass Rename GUI")    
+    {
+        wp_RenameWindow();
+    }
+}
+
+
+global proc ps_infoWdwForWPRename()
+{
+    if (`window -q -exists "ps_infoWdwForWPRenameWdw"`) deleteUI -window "ps_infoWdwForWPRenameWdw";
+    string $window = `window -title "Long Name"
+           -iconName "Short Name"
+           -widthHeight 200 55 "ps_infoWdwForWPRenameWdw"`;
+    columnLayout -adjustableColumn true;
+           text -align "left" -label ("\nThis script is for renaming/replacing names of DAG objects\n"+
+                        "and adding prefix(es), suffix(es) etc.\n\n"+
+
+                        "Progress windows are added for further convienience.\n\n"+
+
+	                    "Integrated within are the hashRename tool (by Jason Schleifer)\n"+
+                        "and the rename tool (by Michael Comet).\n");
+           button -label "Close" -command ("deleteUI -window " + $window);
+    setParent ..;
+    showWindow $window;
+    //$ps_valTLC_infoWdw = `window -q -topLeftCorner wp_RenameWindow`;
+    //window -e -widthHeight 350 150 -topLeftCorner ($ps_valTLC_infoWdw[0]+50) ($ps_valTLC_infoWdw[1]-10) "ps_infoWdwForWPRenameWdw";
+}
+
+/*
+
+   
+
+
+    ps_valTLC = cmds.window('ps_RenameWdw', query=True, topLeftCorner=True)
+    cmds.window(ps_aboutWindow_RNM, edit=True, width=450, height=150, topLeftCorner=((ps_valTLC[0]+50),(ps_valTLC[1]+50)))
+*/

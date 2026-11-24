@@ -1,0 +1,1702 @@
+//Need to do.. 
+//
+//
+//fix group animation - reset position to zero.
+
+
+//done
+// --Fix duplicate and transform within groups to world space.
+// fix move to subfolder script.
+
+global proc int getBrianUtilitiesDefaultValue ( string $name, int $defaultValue )
+{
+	int $value = $defaultValue ;
+	if (`optionVar -exists $name` )
+	{
+		$value = `optionVar -q $name` ;
+	}
+    return $value;
+}
+
+global proc createMeditechWorkspace ( )
+{
+	string $workspace[] = `fileDialog2 -ds 1 -cap "Select Maya Workspace" -fm 3 -okc "Create"` ;
+	
+	if ( size ($workspace) == 1 )
+	{
+		sysFile -md ( $workspace[0] + "/Maya" ) ; 
+		string $workspaceDef = ( "//Meditech Project Definition\n\n" +
+								"workspace -fr \"offlineEdit\" \"scenes/edits\"; \n" +
+								"workspace -fr \"mayaBinary\" \"scenes\"; \n"+
+								"workspace -fr \"mayaAscii\" \"scenes\"; \n"+
+								"workspace -fr \"autoSave\" \"scenes\"; \n"+
+								"workspace -fr \"scene\" \"scenes\"; \n"
+								 );
+
+		sysFile -md ( $workspace[0] + "/Maya/data" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/bifrost" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/nCache" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/particles" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/alembic" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/audio" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/Geo" ) ; 
+		sysFile -md ( $workspace[0] + "/Maya/data/Assets" ) ;
+
+		//Link it all up.
+		$workspaceDef += ( "workspace -fr \"fluidCache\" \"data/nCache/fluid\"; \n" +
+							"workspace -fr \"JT_ATF\" \"data\"; \n"  +
+							"workspace -fr \"STL_ATF\" \"data\"; \n" +
+							"workspace -fr \"DAE_FBX\" \"data/Geo\"; \n" +
+							"workspace -fr \"OBJ\" \"data/Geo\"; \n"+
+							"workspace -fr \"NX_ATF\" \"data\"; \n"+
+							"workspace -fr \"BIF\" \"data\"; \n"+
+							"workspace -fr \"DAE_FBX export\" \"data/Geo\"; \n"+
+							"workspace -fr \"CATIAV5_ATF\" \"data\"; \n"+
+							"workspace -fr \"furShadowMap\" \"data\"; \n" +
+							"workspace -fr \"scripts\" \"data\"; \n" +
+							"workspace -fr \"shaders\" \"data\"; \n"+
+							"workspace -fr \"furFiles\" \"data\"; \n"+
+							"workspace -fr \"furEqualMap\" \"data\"; \n"+
+							"workspace -fr \"timeEditor\" \"data\"; \n"+
+							"workspace -fr \"iprImages\" \"data\"; \n"+
+							"workspace -fr \"renderData\" \"data\"; \n"+
+							"workspace -fr \"CATIAV4_ATF\" \"data\"; \n"+
+							"workspace -fr \"fileCache\" \"data/nCache\"; \n"+
+							"workspace -fr \"Fbx\" \"data/Geo\"; \n"+
+							"workspace -fr \"eps\" \"data/Geo\"; \n"+
+							"workspace -fr \"translatorData\" \"data\"; \n"+
+							"workspace -fr \"particles\" \"data/particles\"; \n"+
+							"workspace -fr \"SAT_ATF\" \"data\"; \n"+
+							"workspace -fr \"PROE_ATF\" \"data\"; \n"+
+							"workspace -fr \"clips\" \"data\"; \n"+
+							"workspace -fr \"furImages\" \"data\"; \n"+
+							"workspace -fr \"INVENTOR_ATF\" \"data/Geo\"; \n"+
+							"workspace -fr \"STEP_ATF\" \"data/Geo\"; \n"+
+							"workspace -fr \"depth\" \"data\"; \n"+
+							"workspace -fr \"sceneAssembly\" \"data\"; \n"+
+							"workspace -fr \"IGES_ATF\" \"data/Geo\"; \n"+
+							"workspace -fr \"teClipExports\" \"data\"; \n"+
+							"workspace -fr \"ASS\" \"data\"; \n"+
+							"workspace -fr \"mel\" \"data\"; \n"+
+							"workspace -fr \"audio\" \"data/audio\"; \n"+
+							"workspace -fr \"bifrostCache\" \"data/bifrost\"; \n"+
+							"workspace -fr \"Alembic\" \"data/alembic\"; \n"+
+							"workspace -fr \"alembicCache\" \"data/alembic\"; \n"+
+							"workspace -fr \"illustrator\" \"data/Geo\"; \n"+
+							"workspace -fr \"diskCache\" \"data\"; \n"+
+							"workspace -fr \"templates\" \"data\"; \n"+
+							"workspace -fr \"OBJexport\" \"data/Geo\"; \n"+
+							"workspace -fr \"ASS Export\" \"data/Geo\"; \n"+
+							"workspace -fr \"move\" \"data\"; \n"+
+							"workspace -fr \"sound\" \"data/audio\"; \n"+
+							"workspace -fr \"furAttrMap\" \"data\"; \n"  ) ;
+
+		sysFile -md ( $workspace[0] + "/Maya/images" ) ; 
+		$workspaceDef += ( "workspace -fr \"images\" \"images\"; \n"  );
+
+		sysFile -md ( $workspace[0] + "/Maya/playblasts" ) ; 
+		$workspaceDef += ( "workspace -fr \"movie\" \"playblasts\"; \n"  );
+
+		sysFile -md ( $workspace[0] + "/Maya/scenes" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Assets" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Assets/Tools" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Assets/Anatomy" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Assets/Environment" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Assets/Sims" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Assets/MotionGraphics" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/~Published_Assets" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/~Published_Assets/Assets" );
+		sysFile -md ( $workspace[0] + "/Maya/scenes/~Published_Assets/Shots" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Shots" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Shots/~Previs" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Shots/Animations" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/scenes/Shots/Lighting" ) ;
+		//sysFile -md ( $workspace[0] + "/Maya/scenes/Shots/Render" ) ;
+
+		sysFile -md ( $workspace[0] + "/Maya/sourceimages" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/sourceimages/LightingAssets" ) ;
+		sysFile -md ( $workspace[0] + "/Maya/sourceimages/Branding" ) ;
+
+		$workspaceDef += ( "workspace -fr \"sourceImages\" \"sourceimages\"; \n"+
+							"workspace -fr \"3dPaintTextures\" \"sourceimages\"; \n" );
+		
+		string $workspaceFile = ( $workspace[0] + "/Maya/workspace.mel"  );
+		int $myFileId = `fopen $workspaceFile`;
+		fprint $myFileId $workspaceDef ;
+		fclose $myFileId;
+
+		setProject ( $workspace[0] + "/Maya" ) ;
+		print ("Workspace set to - " + $workspaceFile ) ;
+	}
+}
+
+global proc getVrayDefaultElementValues()
+{
+	if (`objExists "DepthPass"` == 0 )
+	{
+		string $depthPass = `vrayAddRenderElementImpl 50` ;
+		$depthPass = `rename $depthPass "DepthPass"`;
+
+		setAttr ( $depthPass + ".vray_depthWhite") 0;
+		setAttr ( $depthPass + ".vray_depthBlack") 100;
+		setAttr ( $depthPass + ".vray_depthClamp") 1;
+		setAttr ( $depthPass + ".vray_filtering_zdepth") 0;
+		setAttr ( $depthPass + ".enabled") 0;
+		setAttr -type "string" ( $depthPass + ".vray_name_zdepth") "zDepth";
+
+		$depthPass = `vrayAddRenderElementImpl 50` ;
+		$depthPass = `rename $depthPass "EnvironmentPass"`;
+
+		setAttr ( $depthPass + ".vray_depthWhite") 0;
+		setAttr ( $depthPass + ".vray_depthBlack") 100;
+		setAttr ( $depthPass + ".vray_depthClamp") 1;
+		setAttr ( $depthPass + ".vray_filtering_zdepth") 1;
+		setAttr ( $depthPass + ".enabled") 0;
+		setAttr -type "string" ( $depthPass + ".vray_name_zdepth") "ENV";
+
+		string $normalPass = `vrayAddRenderElementImpl 19` ;
+		$normalPass = `rename $normalPass "NormalPass"`;
+		setAttr ( $normalPass + ".enabled") 0;
+
+		string $denoiser = `vrayAddRenderElementImpl 8` ;
+		$denoiser = `rename $denoiser "DenoisePass"`;
+		setAttr ( $denoiser + ".enabled") 1;
+	}
+}
+
+global proc setupVrayMeditechDefaults ( ) 
+{
+	/*string $ver = `about -version`;
+	int $verNum = `substring $ver 1 4` ;
+
+	if ( $verNum <= 2018)
+	{
+		int $pluginInfo = `pluginInfo -q -l "vrayformaya.mll"` ;
+
+		if ( $pluginInfo == 0 )
+		{
+			//try to silently load vray
+			catchQuiet ( `loadPlugin "vrayformaya.mll"` );
+			
+			$pluginInfo = `pluginInfo -q -l "vrayformaya.mll"` ;
+			
+			if ( $pluginInfo == 0 )
+			{
+				error ( "Fuck you v-ray" ) ;
+			}
+		}
+		
+		if ( $pluginInfo == 1 ) //vray is loaded.
+		{
+			//default Maya settings
+			setAttr "defaultHardwareRenderGlobals.extension" 4;
+			setAttr "defaultResolution.width" 1280 ;
+			setAttr "defaultResolution.height" 720 ;
+			
+			//setup Default Vray
+			catchQuiet ( `setAttr -type "string" "vraySettings.imageFormatStr" "png"` );
+			catchQuiet ( `setAttr "vraySettings.width" 1280` );
+			catchQuiet ( `setAttr "vraySettings.height" 720` );
+			catchQuiet ( `setAttr "vraySettings.minShadeRate" 1` );
+			catchQuiet ( `setAttr "vraySettings.dmcMinSubdivs" 1` );
+			catchQuiet ( `setAttr "vraySettings.dmcMaxSubdivs" 4` );
+			catchQuiet ( `setAttr "vraySettings.animBatchOnly" 0 ` );
+			catchQuiet ( `setAttr "vraySettings.dmcs_useLocalSubdivs" 1` );
+			catchQuiet ( `setAttr "vraySettings.dmcs_timeDependent" 0 ` );
+			catchQuiet ( `setAttr "vraySettings.cmap_adaptationOnly" 0 ` );
+			catchQuiet ( `setAttr "vraySettings.cmap_type" 0 ` );
+			catchQuiet ( `setAttr "vraySettings.cmap_subpixelMapping" 0 ` );
+			catchQuiet ( `setAttr "vraySettings.imgOpt_png_bitsPerChannel" 16 ` );
+			catchQuiet ( `setAttr "vraySettings.samplerType" 4 ` );
+			catchQuiet ( `setAttr "vraySettings.aaFilterType" 1` );
+			catchQuiet ( `setAttr "vraySettings.aaFilterSize" 1.5` );
+			catchQuiet ( `setAttr "vraySettings.cmap_type" 0` );
+			catchQuiet ( `setAttr "vraySettings.cmap_adaptationOnly" 0` );
+			catchQuiet ( `setAttr "vraySettings.cmap_affectSwatches" 1` );
+			catchQuiet ( `setAttr "vraySettings.cmap_clampOutput" 1` );
+			catchQuiet ( `setAttr "vraySettings.globopt_render_viewport_subdivision" 1` );
+			catchQuiet ( `setAttr "vraySettings.cmap_subpixelMapping" 1`);
+			
+			//just so that the user knows that Maya is ready. otherwise how would they know!?!?
+			catchQuiet( getVrayDefaultElementValues()) ;
+			print "I am ready to make AWESOME!\n" ;
+		}
+		else
+		{
+			warning "Vray could not be loaded. I am useless!" ;
+		}
+	}
+	else if ( $verNum > 2018)
+	{
+
+	}*/
+	int $pluginInfo = `pluginInfo -q -l "redshift4maya.mll"` ;
+
+	if ( $pluginInfo == 0 )
+	{
+		//try to silently load redshift
+		catchQuiet ( `loadPlugin "redshift4maya.mll"` );
+		
+		$pluginInfo = `pluginInfo -q -l "redshift4maya.mll"` ;
+		refresh ;
+		if ( $pluginInfo == 0 )
+		{
+			error ( "Redshift failed to load!!! Oh dear god... help us all." ) ;
+			return;
+		}
+		else
+		{
+			//We do this because we gotta let redshift load before setting values.
+			evalDeferred "setupVrayMeditechDefaults ( )" ; 
+			return;
+		}
+	}
+	
+	if ( $pluginInfo == 1 ) //Redshift is loaded.
+	{
+		//Switch to redshift
+		if ( `getAttr defaultRenderGlobals.currentRenderer`!= "redshift")
+		{
+			setAttr "defaultRenderGlobals.currentRenderer" -type "string" "redshift";
+		}
+
+		//default Maya settings
+		setAttr "defaultHardwareRenderGlobals.extension" 4;
+		setAttr "defaultResolution.width" 1920 ;
+		setAttr "defaultResolution.height" 1080 ;
+		
+		//setup Default redshift
+		catchQuiet ( `setAttr "redshiftOptions.imageFormat" 2` );
+		catchQuiet ( `setAttr "redshiftOptions.pngBits" 8` );
+		catchQuiet ( `setAttr "redshiftOptions.enableAutomaticSampling" 0` );
+		catchQuiet ( `setAttr "redshiftOptions.GIEnabled" 0` );
+		catchQuiet ( `setAttr "redshiftOptions.unifiedMinSamples" 8` );
+		catchQuiet ( `setAttr "redshiftOptions.unifiedMaxSamples" 128` );
+		catchQuiet ( `setAttr "redshiftOptions.denoiseEngine" 0 ` );
+		catchQuiet ( `setAttr "redshiftOptions.unifiedRandomizePattern" 0 ` );
+		catchQuiet ( `setAttr "redshiftOptions.unifiedAdaptiveErrorThreshold" 0.01 ` );
+		catchQuiet ( `setAttr "redshiftOptions.enableLegacyRefractionAffectsAlphaChannel" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.lightSamplesOverrideEnable" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.lightSamplesOverrideReplace" 1024 ` );
+		catchQuiet ( `setAttr "redshiftOptions.reflectionSamplesOverrideEnable" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.reflectionSamplesOverrideReplace" 1024 ` );
+		catchQuiet ( `setAttr "redshiftOptions.refractionSamplesOverrideEnable" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.refractionSamplesOverrideReplace" 1024 ` );
+		catchQuiet ( `setAttr "redshiftOptions.multipleScatteringSamplesOverrideEnable" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.multipleScatteringSamplesOverrideReplace" 2048 ` );
+		catchQuiet ( `setAttr "redshiftOptions.AOSamplesOverrideEnable" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.AOSamplesOverrideReplace" 1024 ` );
+		catchQuiet ( `setAttr "redshiftOptions.samplingGammaMode" 1 ` );
+		catchQuiet ( `setAttr "redshiftOptions.applyColorManagementToMaya" 0 ` );
+		catchQuiet ( `setAttr "redshiftOptions.applyColorManagementToHdrFiles" 0 ` );
+		catchQuiet ( `setAttr "defaultRenderGlobals.enableDefaultLight" 0 ` );
+		colorManagementPrefs -edit -renderingSpaceName "ACEScg";
+		colorManagementPrefs -edit -cmEnabled true;
+		setAttr "redshiftOptions.imageFormat" 1 ;
+		setAttr "redshiftOptions.exrBits" 32;
+		setAttr "redshiftOptions.exrCompression" 8;
+		refresh ;
+		//just so that the user knows that Maya is ready. otherwise how would they know!?!?
+		//catchQuiet( getVrayDefaultElementValues()) ;
+		print "I am ready to make AWESOME!\n" ;
+	}
+	else
+	{
+		warning "Redshift could not be loaded. I am useless!" ;
+	}
+}
+
+proc meditechLockAllTransform ( string $obj )
+{
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".tx") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".ty") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".tz") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".rx") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".ry") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".rz") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".sx") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".sy") ;
+	setAttr -lock true -keyable false -channelBox false ( $obj + ".sz") ;
+}
+
+global proc meditechIncrementVersion ( )
+{
+	string $curFile = `file -q -sn` ;
+	string $curFileName = `file -q -sn -shn`;
+
+	if ($curFile == "")
+	{
+		confirmDialog -title "Default File Not Saved." -message "Please save the file before you try and version it up!" ;
+		return;
+	}
+
+	string $extBuff[];
+	int $extTokens = `tokenize $curFileName "." $extBuff`;
+
+	string $extension="", $fileName = "", $pathName= "";
+	if ($extTokens != 1)
+	{
+		$extension= $extBuff[size($extBuff)-1];
+		$fileName = $extBuff[0];
+	}
+
+
+	$extTokens = `tokenize $curFile "/" $extBuff`;
+
+	//create our file path.
+	for ($i=0;$i<$extTokens-1;$i++)
+	{
+		$pathName += $extBuff[$i] + "/";
+	}
+
+	//Check for old folder
+	string $oldFolderPath = $pathName + "/Old";
+
+	if (!`filetest -d $oldFolderPath`)
+	{
+		sysFile -md ( $oldFolderPath ) ;
+	}
+
+	$oldFolderPath = $oldFolderPath + "/" + $fileName;
+	if (!`filetest -d $oldFolderPath`)
+	{
+		sysFile -md ( $oldFolderPath ) ;
+	}
+
+	string $file[] = `getFileList -fs ("*." + $extension ) -folder $oldFolderPath`;
+
+	//string $destWindows = $oldFolderPath + "/" + $fileName + "_V" + size($file) + "." + $extension ;
+		// Prompt for optional suffix.
+	string $suffix = "";
+	int $suffixValidated = 0;
+
+	while (!$suffixValidated)
+	{
+		string $promptResult = `promptDialog
+			-title "Version Up and Save"
+			-message "Before the current state is saved, briefly\ndescribe the OLD file that will be backed up."
+			-text $suffix
+			-button "Save"
+			-button "Cancel"
+			-defaultButton "Save"
+			-cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+		if ($promptResult == "Cancel")
+		{
+			return;
+		}
+
+    string $enteredSuffix = `promptDialog -query -text`;
+    string $cleanSuffix = `substituteAllString $enteredSuffix " " "_"`;
+    int $wasChanged = 0;
+    
+    // Clear the string if it consists entirely of underscores.
+    if (`match "^_+$" $cleanSuffix` != "")
+    {
+        $cleanSuffix = "";
+    }
+    
+    // Remove invalid characters one at a time.
+    string $invalidCharacter = `match "[^A-Za-z0-9_]" $cleanSuffix`;
+    
+    while ($invalidCharacter != "")
+    {
+        $cleanSuffix = `substituteAllString $cleanSuffix $invalidCharacter ""`;
+        $wasChanged = 1;
+        $invalidCharacter = `match "[^A-Za-z0-9_]" $cleanSuffix`;
+    }
+    
+    int $maxSuf = 40;
+    if (size($cleanSuffix) > $maxSuf)
+    {
+        $cleanSuffix = `substring $cleanSuffix 1 $maxSuf`;
+        $wasChanged = 1;
+    }
+    
+    if ($wasChanged)
+    {
+        print("Description string has been cleaned.\n");
+        $suffix = $cleanSuffix;
+    }
+    else
+    {
+        $suffix = $cleanSuffix;
+        $suffixValidated = 1;
+    }
+	}
+
+	string $destWindows = $oldFolderPath + "/" + $fileName + "_V" + size($file);
+
+	if ($suffix != "")
+	{
+		$destWindows += "_" + $suffix;
+	}
+
+	$destWindows += "." + $extension;
+	sysFile -copy $destWindows $curFile;
+
+	SaveScene;
+	confirmDialog -title "File Updated!" -message ("Older version has been saved here: \n" + $destWindows ) ;
+}
+
+
+global proc string[] meditechGetVersionBackups()
+{
+    string $curFile = `file -q -sn`;
+    string $curFileName = `file -q -sn -shn`;
+
+    string $result[];
+
+    if ($curFile == "")
+    {
+        return $result;
+    }
+
+    string $extBuff[];
+    int $extTokens = `tokenize $curFileName "." $extBuff`;
+
+    if ($extTokens < 2)
+    {
+        return $result;
+    }
+
+    string $extension = $extBuff[$extTokens - 1];
+    string $fileName = $extBuff[0];
+
+    string $pathName = `dirname $curFile`;
+    string $backupFolder = $pathName + "/Old/" + $fileName;
+
+    if (!`filetest -d $backupFolder`)
+    {
+        return $result;
+    }
+
+    string $filePattern = $fileName + "_V*." + $extension;
+
+	string $safeFolder = substituteAllString($backupFolder, "\\", "/");
+	string $encodedFolder = `encodeString $safeFolder`;
+	string $encodedPattern = `encodeString $filePattern`;
+
+	string $pythonCommand = "sorted([f for f in __import__('os').listdir(\"" + $encodedFolder + "\") if __import__('fnmatch').fnmatch(f, \"" + $encodedPattern + "\")], key=lambda f: __import__('os').path.getmtime(__import__('os').path.join(\"" + $encodedFolder + "\", f)), reverse=True)[:20]";
+
+	$result = `python($pythonCommand)`;
+
+    return $result;
+}
+
+global proc string meditechGetBackupAgeAnnotation(string $backupPath)
+{
+    string $safePath = substituteAllString($backupPath, "\\", "/");
+    string $encodedPath = `encodeString $safePath`;
+
+    string $pythonCommand = "(lambda dt, now: dt.strftime('%Y-%m-%d %I:%M %p') + ' (' + str((now-dt).days) + ' days ' + str((now-dt).seconds // 3600) + ' hrs ago)')(__import__('datetime').datetime.fromtimestamp(__import__('os').path.getmtime(\"" + $encodedPath + "\")), __import__('datetime').datetime.now())";
+
+    string $result = `python($pythonCommand)`;
+
+    return $result;
+}
+
+
+global proc buildRecentBackupsMenu()
+{
+    string $backups[] = meditechGetVersionBackups();
+
+    menu -e -deleteAllItems recentBackupsMenu;
+    setParent -menu recentBackupsMenu;
+
+    if (size($backups) == 0)
+    {
+        return;
+    }
+
+    string $curFile = `file -q -sn`;
+    string $curFileName = `file -q -sn -shn`;
+
+    string $extBuff[];
+    int $extTokens = `tokenize $curFileName "." $extBuff`;
+
+    string $extension = $extBuff[$extTokens - 1];
+    string $fileName = $extBuff[0];
+
+    string $pathName = `dirname $curFile`;
+    string $backupFolder = $pathName + "/Old/" + $fileName + "/";
+
+    for ($backupFile in $backups)
+    {
+        int $labelStart = size($fileName) + 3;
+        int $labelEnd = size($backupFile) - size($extension) - 1;
+
+        string $label = `substring $backupFile $labelStart $labelEnd`;
+
+        string $backupPath = $backupFolder + $backupFile;
+        string $annotation = meditechGetBackupAgeAnnotation($backupPath);
+
+        string $cmd = "file -f -open \"" + $backupPath + "\"";
+
+        menuItem
+            -label $label
+            -annotation $annotation
+            -command $cmd;
+    }
+}
+
+
+global proc createGroupNodes()
+{
+	string $myGroup[] ;
+	string $sceneGRP = "Scene" ;
+	if (`objExists "Scene"` == 0 )
+	{
+		$sceneGRP = `group -em -n "Scene" `;
+		meditechLockAllTransform( $sceneGRP ) ;
+	}
+
+	string $groups[] = {"Tools","Anatomy","Environment","Cameras","Lights","Deformers","Sims","VisualAids","MotionGraphics","Locators"} ;
+	for ($group in $groups)
+	{
+		if (`objExists $group` == 0 )
+		{
+			$myGroup[size($myGroup)] = `group -em -p $sceneGRP -n $group` ;
+		}
+	}
+
+	for ( $i in $myGroup )
+	{
+		meditechLockAllTransform( $i ) ;
+	}
+}
+
+global proc createMeditechFileNew ( )
+{
+	if ( size ( `ls -transforms "Scene"`) == 0 )
+	{
+		//set scene playblack options
+		currentUnit -time ntsc;
+		
+		playbackOptions -animationStartTime 1000 
+						-animationEndTime 2000 
+						-minTime 1000 
+						-maxTime 2000 ;
+
+		createGroupNodes();
+	}
+	
+}
+
+
+global proc fixRenderView ()
+{
+	 int $exists=0;
+	 
+	 for ($item in `getPanel -scriptType "renderWindowPanel"`) {
+		if ( $item == "renderView" ) {
+			print "renderView exists.\n";
+			$exists=1;
+		}
+	 }
+	 if ( $exists == 0 ) {
+		for ($item in `getPanel -scriptType "renderWindowPanel"`) {
+			//print ( $item + "\n");
+			if ( $item == "renderWindowPanel1" ) {
+				//delete it and rename it to something that renderman can use
+				deleteUI renderWindowPanel1;
+				$renderPanel = `scriptedPanel -type "renderWindowPanel" -unParent renderView`;
+				scriptedPanel -e -label `interToUI $renderPanel` $renderPanel;
+			}
+		}
+	 }
+}
+
+global proc createABrianCam ( string $name )
+{
+    string $cammy[] = `camera 
+							-centerOfInterest 5 
+							-focalLength 35 
+							-lensSqueezeRatio 1 
+							-cameraScale 1 
+							-horizontalFilmAperture 1.4173 
+							-horizontalFilmOffset 0 
+							-verticalFilmAperture 0.9449 
+							-verticalFilmOffset 0 
+							-filmFit Fill -overscan 1 
+							-motionBlur 0 -shutterAngle 144 
+							-nearClipPlane 0.1 -farClipPlane 10000 
+							-orthographic 0 -orthographicWidth 30 
+							-panZoomEnabled 0 -horizontalPan 0 
+							-verticalPan 0 -zoom 1`;
+
+	$cammy[0] = `rename $cammy[0] ( $name )` ; //+ "#"
+	cameraMakeNode 3 "";
+
+	string $cameraBase = $cammy[0] + "_group";
+	string $cameraName = $cammy[0] ;
+	string $cameraAim = $cammy[0]+"_aim" ;
+	string $cameraUp = $cammy[0]+"_up" ;
+	string $cameraShape[] = `listRelatives -s -path $cameraName` ;
+	
+	string $motionCurve = `curve -d 3 -p 0 0 0 -p 0 1 0 -p 0 2 0 -p 0 3 0 -p 0 4 0 -p 0 5 0 -p 0 6 0 -p 0 7 0  -k 0 -k 0 -k 0 -k 1 -k 2 -k 3 -k 4 -k 5 -k 5 -k 5 -name ( $cammy[0] + "_MotionCurve" )` ;
+	setAttr ($cameraAim + ".tz") 0 ;
+	
+	select -r $cameraName $cameraAim $cameraUp ;
+
+	string $cameraAnimation = `group -name ($cameraName+"_Animation")` ;
+	xform -os -piv 0 0 0 ;
+
+	select -r $cameraName $cameraUp ;
+	string $cameraGroup = `group -name ( $cameraName +"_CameraNodes")` ;
+	xform -os -piv 0 0 0 ;
+	
+	select -r $cameraName ;
+	string $cameraNoiseGroup = `group -name ( $cameraName +"_Noise")` ;
+	xform -os -piv 0 0 0 ;
+	
+	select -r $cameraAim ;
+	string $cameraAimGroup = `group -name ( $cameraName +"_AddedNoise")` ;
+	xform -os -piv 0 0 0 ;
+	
+	select -r $cameraBase $motionCurve ;
+	string $cameraRoot = `group -name ( $cameraName + "_CameraSystem")` ;
+	xform -os -piv 0 0 0 ;	
+	setAttr ($cameraGroup + ".tz") 5 ;
+
+	//create motion path
+	select -r $cameraBase $motionCurve ;
+	string $path = `pathAnimation -fractionMode true 
+                              -follow true 
+                              -followAxis y 
+                              -upAxis x 
+                              -worldUpType "vector" 
+                              -worldUpVector 0 1 0 
+                              -inverseUp true 
+                              -inverseFront false 
+                              -bank false  `;
+	
+	//////Set attributes
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".tx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".ty" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".tz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraBase + ".v" ) ;
+	
+	setAttr -lock true ( $cameraName + ".tx" ) ;
+	setAttr -lock true ( $cameraName + ".ty" ) ;
+	setAttr -lock true ( $cameraName + ".tz" ) ;
+	setAttr -lock true ( $cameraName + ".rx" ) ;
+	setAttr -lock true ( $cameraName + ".ry" ) ;
+	setAttr -lock true ( $cameraName + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraName + ".v" ) ;
+	
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".rx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".v" ) ;
+	
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".tx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".ty" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".tz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".rx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".ry" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".sz" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraRoot + ".v" ) ;
+	
+	setAttr -lock true ( $cameraAim + ".tx" ) ;
+	setAttr -lock true ( $cameraAim + ".ty" ) ;
+	setAttr -lock true ( $cameraAim + ".tz" ) ;
+	setAttr -lock true ( $cameraAim + ".rx" ) ;
+	setAttr -lock true ( $cameraAim + ".ry" ) ;
+	setAttr -lock true ( $cameraAim + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAim + ".v" ) ;
+
+	setAttr -lock true ( $cameraUp + ".tx" ) ;
+	setAttr -lock true ( $cameraUp + ".ty" ) ;
+	setAttr -lock true ( $cameraUp + ".tz" ) ;
+	setAttr -lock true ( $cameraUp + ".rx" ) ;
+	setAttr -lock true ( $cameraUp + ".ry" ) ;
+	setAttr -lock true ( $cameraUp + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraUp + ".v" ) ;
+
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".rz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sx" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sy" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".sz" ) ;
+	setAttr -lock true -keyable false -channelBox false ( $cameraAnimation + ".v" ) ;
+
+	//dolly
+	addAttr -ln "Dolly"  -at double  -min 0 -dv 5  $cameraAnimation ;
+	setAttr -e -keyable true ( $cameraAnimation +".Dolly" ) ;
+	connectAttr -f ( $cameraAnimation + ".Dolly" ) ( $cameraGroup + ".tz" ) ;
+
+	//FocalLength
+	addAttr -ln "FocalLength"  -at double  -min 0 -dv 3500 ( $cameraAnimation );
+	setAttr -e -keyable true ( $cameraAnimation + ".FocalLength" ) ;
+	string $connection = `createNode multiplyDivide`;
+	setAttr ( $connection + ".input2X" ) 100;
+	setAttr ( $connection + ".operation" ) 2;
+	connectAttr -f ( $cameraAnimation + ".FocalLength" )  ( $connection + ".input1X" ) ;
+	connectAttr -f ( $connection + ".outputX" )  ( $cameraShape[0] + ".focalLength" ) ;
+
+	//DutchAngle
+	addAttr -ln "DutchAngle"  -at double -dv 0  $cameraAnimation ;
+	setAttr -e -keyable true ( $cameraAnimation +".DutchAngle" ) ;
+	connectAttr -f ( $cameraAnimation + ".DutchAngle" ) ( $cameraGroup + ".rz" ) ;
+	
+	//Motion Path pace
+	addAttr -ln "AlongCurve"  -at double -dv 0  $cameraAnimation ;
+	setAttr -e -keyable true ( $cameraAnimation +".AlongCurve" ) ;
+	$connection = `createNode multiplyDivide`;
+	setAttr ( $connection + ".input2X" ) 100;
+	setAttr ( $connection + ".operation" ) 2;
+	connectAttr -f ( $cameraAnimation + ".AlongCurve" )  ( $connection + ".input1X" ) ;
+	connectAttr -f ( $connection + ".outputX" )  ( $path + ".uValue" ) ;
+	
+	//Delete the motion path connection to rotation.
+	disconnectAttr ( $path + ".rx" ) ( $cameraBase + ".rx" ) ;
+	disconnectAttr ( $path + ".ry" ) ( $cameraBase + ".ry" ) ;
+	disconnectAttr ( $path + ".rz" ) ( $cameraBase + ".rz" ) ;
+	
+	//Camera Target Shake
+	addAttr -ln "CameraTargetShakeAmount"  -at double  -min 0 -dv 0 $cameraAnimation;
+	setAttr -e-keyable true ( $cameraAnimation +".CameraTargetShakeAmount" ) ;
+	addAttr -ln "ShakeTargetDuration"  -at double  -dv 0.1 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeTargetDuration" ) ;
+	//addAttr -ln "ShakeMultiplier"  -at double  -dv 0 $cameraAnimation ;
+	//setAttr -e-keyable true ( $cameraAnimation +".ShakeMultiplier" ) ;
+	addAttr -ln "ShakeTargetSeed"  -at double  -dv 100 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeTargetSeed" ) ;
+
+	//Setup the expression
+	//grab variables
+	string $myExpression = ( "float $mult = " + $cameraAnimation + ".CameraTargetShakeAmount ; \n" ) ;
+	$myExpression += ( "float $amp = 1 ; \n" ) ;
+	$myExpression += ( "float $freq = " + $cameraAnimation + ".ShakeTargetDuration ; \n" ) ;
+	$myExpression += ( "float $dolly = " + $cameraAnimation + ".Dolly ; \n" ) ;
+	$myExpression += ( "float $seed = " + $cameraAnimation + ".ShakeTargetSeed ; \n\n" ) ; //double return for better readability
+	//do the noise
+	//$myExpression += ( "vector $noise = <<(time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed)>>;\n" ) ;
+	//$myExpression += ( "vector $cameraShake = (dnoise($noise) * $amp * .05) * $mult; \n\n" ) ;
+	//assign to the transform
+	$myExpression += ( "translateX = sin(time*$freq+$seed)*($dolly/200)*$mult*noise(time*$freq+$seed);\n" ) ;
+	$myExpression += ( "translateY = cos(time*$freq*1.3+$seed)*($dolly/200)*$mult*noise(time*$freq*1.3+$seed);\n" ) ;
+	$myExpression += ( "translateZ = sin(time*$freq*1.1+$seed)*($dolly/200)*$mult*noise(time*$freq*1.1+$seed);\n" ) ;
+	
+	expression -s $myExpression
+			   -o $cameraAimGroup 
+			   -ae 1 
+			   -uc all ;
+
+	//Camera Shake camera
+	addAttr -ln "CameraShakeAmount"  -at double  -min 0 -dv 0 $cameraAnimation;
+	setAttr -e-keyable true ( $cameraAnimation +".CameraShakeAmount" ) ;
+	addAttr -ln "ShakeDuration"  -at double  -dv 0.1 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeDuration" ) ;
+	//addAttr -ln "ShakeMultiplier"  -at double  -dv 0 $cameraAnimation ;
+	//setAttr -e-keyable true ( $cameraAnimation +".ShakeMultiplier" ) ;
+	addAttr -ln "ShakeSeed"  -at double  -dv 100 $cameraAnimation ;
+	setAttr -e-keyable true ( $cameraAnimation +".ShakeSeed" ) ;
+
+	//Setup the expression
+	//grab variables
+	$myExpression = ( "float $mult = " + $cameraAnimation + ".CameraShakeAmount ; \n" ) ;
+	$myExpression += ( "float $amp = 1 ; \n" ) ;
+	$myExpression += ( "float $freq = " + $cameraAnimation + ".ShakeDuration ; \n" ) ;
+	$myExpression += ( "float $dolly = " + $cameraAnimation + ".Dolly ; \n" ) ;
+	$myExpression += ( "float $seed = " + $cameraAnimation + ".ShakeSeed ; \n\n" ) ; //double return for better readability
+	//do the noise
+	//$myExpression += ( "vector $noise = <<(time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed), (time * ($freq * .1) + $seed)>>;\n" ) ;
+	//$myExpression += ( "vector $cameraShake = (dnoise($noise) * $amp * .05) * $mult; \n\n" ) ;
+	//assign to the transform
+	$myExpression += ( "translateX = sin(time*$freq+$seed)*($dolly/200)*$mult*noise(time*$freq+$seed);\n" ) ;
+	$myExpression += ( "translateY = cos(time*$freq*1.3+$seed)*($dolly/200)*$mult*noise(time*$freq*1.3+$seed);\n" ) ;
+	$myExpression += ( "translateZ = sin(time*$freq*1.1+$seed)*($dolly/200)*$mult*noise(time*$freq*1.1+$seed);\n" ) ;
+	
+	expression -s $myExpression
+			   -o $cameraNoiseGroup 
+			   -ae 1 
+			   -uc all ;
+	//had to lock up the expression here ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".tx" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".ty" ) ;
+	//setAttr -lock true -keyable false -channelBox false ( $cameraAimGroup + ".tz" ) ;
+	
+	string $renderGroup;
+	string $cameraRenderGroup;
+
+	if ( `objExists "Scene|Cameras"` )
+	{
+		print "Couldnt find Scene|Cameras";
+		$renderGroup = "Scene" ;
+		$cameraRenderGroup = "Scene|Cameras" ;
+	}
+	else
+	{
+		if ( `objExists "Scene"` )
+		{
+			print "Couldnt find Cameras";
+			$renderGroup = "Scene" ;
+			$cameraRenderGroup = `group -em -n "Cameras"` ;
+			$cameraRenderGroup = `parent $cameraRenderGroup $renderGroup` ;
+		}
+		else
+		{
+			print "Couldnt find anything";
+			$renderGroup = `group -em -n "Scene"` ;
+			$cameraRenderGroup = `group -em -n "Cameras"` ;
+			$cameraRenderGroup = `parent $cameraRenderGroup $renderGroup` ;
+		}
+	}
+
+	parent $cameraRoot $cameraRenderGroup ;
+
+	select $cameraAnimation ;
+}
+
+global proc createABrianCamPrompt ( )
+{
+	string $result = `promptDialog 
+			-title "Create a Brian camera"
+			-message "Enter Name Of your New Camera"
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $cameraText = `promptDialog -query -text`;
+		createABrianCam( $cameraText );
+	}
+}
+
+global proc duplicateAndTransformToTarget ( )
+{
+	string $targets[] = `ls -sl` ;
+
+	string $obj[] = `duplicate -rr $targets[0]`;
+
+	string $mylocation[] = `parentConstraint -weight 1 -maintainOffset $obj[0] $targets[1]`;
+
+	delete $mylocation[0];
+
+}
+
+
+global proc removeUnknownPlugins ( )
+{
+	removeUnkownNodes();
+	removeMentalRay(); 
+	
+	string $myPlugs[] = `unknownPlugin -q -list`;
+
+	for ( $plug in $myPlugs )
+	{
+		print ( "\nRemoving Plugin " + $plug + "\n" ) ;
+		unknownPlugin -remove $plug ;    
+	}
+}
+
+global proc removeUnknownNodes ( )
+{
+	string $unknownNodes[] = `lsType unknown`;
+	
+	 for($node in $unknownNodes)
+	 {
+		 if($node=="<done>")
+		 { break; }
+			
+		 if(`objExists $node`)
+		 { 
+			int $lockState[] = `lockNode -q -l $node`;
+			
+			 if($lockState[0]==1)
+			 {
+				 lockNode -l off $node;				 
+			 }
+			 
+			 print ( "\nRemoving node " + $node + "\n" ) ;
+			 delete $node;
+		 }
+	 }
+
+	 $unknownNodes = `ls -type "unknown"`;
+
+	 for($node in $unknownNodes)
+	 {
+		 if($node=="<done>")
+		 { break; }
+			
+		 if(`objExists $node`)
+		 { 
+			int $lockState[] = `lockNode -q -l $node`;
+			
+			 if($lockState[0]==1)
+			 {
+				 lockNode -l off $node;				 
+			 }
+			 
+			 print ( "\nRemoving node " + $node + "\n" ) ;
+			 delete $node;
+		 }
+	 }
+}
+
+global proc removeMentalRay ( )
+{
+	if (`objExists mentalrayFramebuffer`){ delete mentalrayFramebuffer; }
+	if (`objExists mentalrayOptions`) { delete mentalrayOptions; }
+	if (`objExists mentalRayGlobals`) { delete mentalRayGlobals; }
+	if (`objExists mentalrayItemsList`) { delete mentalrayItemsList; }
+	if (`objExists PreviewCaustics`) { delete PreviewCaustics; }
+	if (`objExists PreviewGlobalIllum`) { delete PreviewGlobalIllum; }
+	if (`objExists PreviewFinalgather`) { delete PreviewFinalgather; }
+	if (`objExists Production`) { delete Production; }
+	if (`objExists ProductionMotionblur`) { delete ProductionMotionblur; }
+	if (`objExists Window`) { delete Window; }
+	if (`objExists NTSC`) { delete NTSC; }
+	if (`objExists PAL`) { delete PAL; }
+	if (`objExists Draft`) { delete Draft; }
+	if (`objExists DraftMotionBlur`) { delete DraftMotionBlur; }
+	if (`objExists Preview`) { delete Preview; }
+	if (`objExists PreviewMotionblur`) { delete PreviewMotionblur; }
+}
+
+global proc addParentTransformWithConnections ()
+{
+    string $sel[] = `ls -sl` ;
+    
+    for ( $each in $sel )
+    {
+        //grab information of the group
+        float $transform[] = `getAttr ( $each +".translate" )` ;
+        float $rotate[] = `getAttr ( $each +".rotate" )` ;
+        float $scale[] = `getAttr ( $each +".scale" )` ;
+        
+        //set translates to zero
+        setAttr ( $each +".translate" ) 0 0 0 ;
+        setAttr ( $each +".rotate" ) 0 0 0 ;
+        setAttr ( $each +".scale" ) 1 1 1 ;
+        
+        //create our group and move pivot.
+        float $pivots[] = `xform -q -os -piv $each`;
+        string $ourGroup = `group -n ($each+"_Ani_Curves") $each`;
+        xform -os -piv $pivots[0] $pivots[1] $pivots[2] $ourGroup;
+        
+        //reset position
+        setAttr ( $each +".translate" ) $transform[0] $transform[1] $transform[2] ;
+        setAttr ( $each +".rotate" ) $rotate[0] $rotate[1] $rotate[2] ;
+        setAttr ( $each +".scale" ) $scale[0] $scale[1] $scale[2] ;
+        
+        string $ani[] = `listConnections -d off -s on  -c on -p on $each`;
+        
+        for ( $k = 0; $k<size($ani); $k+=2)
+        {
+           //find the attribute name
+            string $buffer[];
+            $numTokens = `tokenize $ani[$k] "." $buffer`;
+            string $attr = ("."+$buffer[size($buffer)-1]);
+            
+            //query the attribute
+            string $attributeType = `getAttr -type $ani[$k]` ;
+            float $defaultAttrValue[] = `attributeQuery -n $buffer[0] -ld $buffer[size($buffer)-1]`;
+			
+            //do the mother fucking connections!
+            disconnectAttr ($ani[$k+1]) ($ani[$k]);
+            connectAttr -f ($ani[$k+1]) ($ourGroup+$attr); 
+            
+			// reset values to their defaults on the original object.
+			if ( $attributeType != "string" && $attributeType != "enum" 
+                 && $attributeType != "TdataCompound" )
+            {
+				if ( $buffer[size($buffer)-1] == "translateX" || $buffer[size($buffer)-1] == "translateY" || $buffer[size($buffer)-1] == "translateZ" ||
+					$buffer[size($buffer)-1] == "rotateX" || $buffer[size($buffer)-1] == "rotateY" || $buffer[size($buffer)-1] == "rotateZ" )
+				{
+					setAttr $ani[$k] 0 ;
+				}
+				else if ( $attributeType == "long" || $attributeType == "double" || $attributeType == "float" || 
+					$attributeType == "doubleLinear" || $attributeType == "doubleAngle" || $attributeType == "int" || 
+					$attributeType == "bool" )
+				{
+					setAttr $ani[$k] $defaultAttrValue[0] ;
+				}
+				else if ( $attributeType == "double3" || $attributeType == "float3"  )
+				{
+					setAttr $ani[$k] $defaultAttrValue ;
+				}
+            }
+        }
+    }
+}
+
+global proc removeAllDisplayVisiblityOverrides()
+{
+	string $startingLayer = `editRenderLayerGlobals -q -currentRenderLayer`;
+	string $obj[] = `ls -sl` ;
+
+	string $layers[] = `ls -type "renderLayer"`;
+
+	string $defaults[] = {} ;
+
+	for ( $objects in $obj)
+	{
+		string $connect[] = `listConnections -d off -s on -p true ($objects +".visibility" )`; 
+		if ( $connect[0] == "" )
+		{
+			$defaults[size($defaults)] = `getAttr ($objects +".visibility" )` ;
+		}
+		else
+		{
+			$defaults[size($defaults)] = $connect[0] ;
+		}
+	}
+
+	for ( $layer in $layers)
+	{
+		if ( $layer != "defaultRenderLayer" )
+		{
+			
+			for ( $objects in $obj)
+			{
+				editRenderLayerAdjustment -layer $layer -remove ( $objects + ".visibility");
+			}
+		}
+		else // set defaults.
+		{
+			editRenderLayerGlobals -currentRenderLayer defaultRenderLayer;
+			for ( $k = 0 ; $k < size($obj); $k++ )
+			{
+				if ( $defaults[$k] == "0" )
+				{
+					setAttr ( $obj[$k] + ".visibility") 0 ;
+				}
+				else if ( $defaults[$k] == "1" )
+				{
+					setAttr ( $obj[$k] + ".visibility") 1 ;
+				}
+				else //it has a incoming connection
+				{
+					connectAttr $defaults[$k] ( $obj[$k] + ".visibility")  ;
+				}
+			}
+		}
+	}
+
+	editRenderLayerGlobals -currentRenderLayer $startingLayer;
+}
+
+global proc moveTextureToSubFolderWindow ()
+{
+	string $text;
+	string $result = `promptDialog
+						-title "Move to Sub-Directory"
+						-message "Sub-Directory:"
+						-button "Move" -button "Copy" -button "Cancel"
+						-defaultButton "OK" -cancelButton "Cancel"
+						-dismissString "Cancel"`;
+
+	if ($result == "Copy") 
+	{
+		moveTextureToSubFolder ( `promptDialog -query -text` , 0 ) ;
+	}
+	else if ($result == "Move") 
+	{
+		moveTextureToSubFolder ( `promptDialog -query -text` , 1 ) ;
+	}
+}
+
+
+//Move Texture to subfolder
+global proc moveTextureToSubFolder ( string $info , int $method )
+{
+	string $splitChar = "\/\\";
+	string $projectFile = `workspace -q -rd`;
+	string $fileTex[] = `ls -sl -type file` ;
+
+	for ( $i=0; $i<size($fileTex); $i++)
+	{
+		string $fileName = "" ;
+		string $curName = $fileTex[$i];
+		string $origTex = `getAttr ($curName+".ftn")`;
+		string $buffer[];
+		
+		 $numTokens = `tokenize $origTex $splitChar $buffer`;
+		  
+		string $directory = "sourceimages/" + $info+"/";
+		string $endString = $directory + $buffer[(size($buffer)-1)];
+		
+		 if ($buffer[0] != "")
+		{
+			$fileName = $endString ;
+			if ( $fileName != "" )
+			{
+			  //here we will check if the file exists
+			  string $newFile = $projectFile + $fileName ;
+			  
+			  if ( `filetest  -e $newFile` == 0 && `filetest  -e $origTex` == 1 ) //file doesnt exist in target location, and does in old location
+			  {
+				  print ("--Copying File " + $newFile + "\n") ;
+				  sysFile -md ($projectFile +$directory)  ;
+				  sysFile -copy $newFile $origTex ;
+				  print ( "   --File copied to project directory\n\n");
+				  if ( $method == 1 )
+				  {
+					sysFile -delete $origTex ;
+				  }
+			  }
+			  else if ( `filetest -e $origTex` == 0)
+			  {
+				 warning ("Cannot find original texture: " + $origTex ) ;
+			  }
+			}
+			setAttr -type "string" ($curName+".ftn") $fileName ;
+		}
+		  
+	}
+}
+
+
+global proc ToggleVrayAttributes ( string $attribute )
+{
+	if ( `pluginInfo -q -l -n "vrayformaya.mll"` )
+	{
+		string $obj[] = `ls -sl` ;
+
+		for ( $i in $obj )
+		{
+			string $myShapes[] = `listRelatives -s -pa $i` ;
+			
+			for ( $j in $myShapes)
+			{
+				int $value = -1 ;
+				
+				switch ( $attribute )
+				{
+					case "vray_subdivision" :
+						$value = `attributeExists "vraySubdivEnable" $j` ;
+						break ;
+						
+					case "vray_roundedges":
+						$value = `attributeExists "vrayRoundEdges" $j` ;
+						break ;
+					
+					case "vray_subquality":
+						$value = `attributeExists "vrayOverrideGlobalSubQual" $j` ;
+						break ;
+					
+					case "vray_displacement":
+						$value = `attributeExists "vrayDisplacementNone" $j` ;
+						break ;
+					
+					case "vray_opensubdiv":
+						$value = `attributeExists "vrayOsdSubdivEnable" $j` ;
+						break ;
+					
+					case "vray_objectID":
+						$value = `attributeExists "vrayObjectID" $j` ;
+						break ;
+					
+					case "vray_fogFadeOut":
+						$value = `attributeExists "vrayFogFadeOut" $j` ;
+						break ;
+						
+					case "vray_localrayserver":
+						$value = `attributeExists "vrayLocalRayserver" $j` ;
+						break ;
+					
+					default :
+						$value = -1 ;
+						break ;
+				}
+				
+				if ( $value == 0 )
+				{
+					$value = 1 ;
+				}
+				else if ( $value == 1 )
+				{
+					$value = 0 ;
+				}
+				
+				if ( $value != -1 ) // do the work.
+				{
+					vray addAttributesFromGroup $j $attribute $value ;
+				}
+				else
+				{
+					error "Not Reconised Vray Attributes" ; 
+				}
+			}
+		}
+	}
+	else
+	{
+		error "Vray Not Found!!!" ;
+	}
+}
+
+global proc BPM_launchVray ( )
+{
+	if ( `pluginInfo -q -l -n "vrayformaya.mll"` )
+	{
+		vrayShowVFB();
+	}
+	else
+	{
+		pluginWin ;
+		headsUpMessage -time 3.0 "You Need to have V-ray Loaded." ;
+		error "Please load Vray" ;
+	}
+}
+
+global proc BPM_launchRedShift()
+{
+	if ( `pluginInfo -q -l -n "redshift4maya.mll"` )
+	{
+		redshiftRvShow;
+	}
+	else
+	{
+		pluginWin ;
+		headsUpMessage -time 3.0 "You Need to have Redshift Loaded." ;
+		error "Please load Redshift" ;
+	}
+}
+
+global proc BPM_openRenderview()
+{
+	string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+
+	switch($curRender)
+	{
+		case "vray":
+			BPM_launchVray();
+			break;
+		case "redshift":
+			BPM_launchRedShift;
+			break;
+		default:
+			RenderViewWindow;
+			break;
+	}
+}
+
+global proc removeUnusedBlendshapes ( )
+{
+	string $deformers[] = `ls -type blendShape` ; //ffd   skinCluster
+
+	for ( $i in $deformers )
+	{
+	   string $connections [] = `listConnections -type "mesh" $i`;
+	   string $newSel[] ={} ;
+	   for ( $j in $connections )
+	   {
+		   $newSel[size($newSel)] = $j;
+		  // print $j ;
+		  // print "\n" ;
+	   }
+	   
+	   $connections = `listConnections -type "nurbsSurface" $i`;
+	   
+	   for ( $j in $connections )
+	   {
+		   $newSel[size($newSel)] = $j;
+		 //  print $j ;
+		  // print "\n" ;
+	   }
+	   
+	   $connections = `listConnections -type "subdiv" $i`;
+	   
+	   for ( $j in $connections )
+	   {
+		   $newSel[size($newSel)] = $j;
+		  // print $j ;
+		  // print "\n" ;
+	   }
+	   
+		$connections = `listConnections -type "nurbsCurve" $i`;
+	   
+	   for ( $j in $connections )
+	   {
+		   $newSel[size($newSel)] = $j;
+		  // print $j ;
+		  // print "\n" ;
+	   }
+	   
+	   
+	   if( size($newSel) == 0 )
+	   {
+		   delete $i ;
+		  print ( "\n Deleted!  -- " + $i ) ;
+	   }
+	  // print "\n --- New object --- \n" ;
+	}
+}
+
+global proc int getMeditechOptionsDefaultValue ( string $name, int $defaultValue )
+{
+	int $value = $defaultValue ;
+	if (`optionVar -exists $name` )
+	{
+		$value = `optionVar -q $name` ;
+	}
+    return $value;
+}
+
+
+global proc shapeInstanceMeshWindow()
+{
+	if ( `window -exists meditechShapeInstanceMesh`)
+	{
+		deleteUI meditechShapeInstanceMesh;
+	}
+	window -title "Meditech Shape Instance Mesh Values" -widthHeight 300 200 meditechShapeInstanceMesh;
+	int $sgValue = getMeditechOptionsDefaultValue ( "shapeInstanceMeshOptions", 1 );
+	
+	frameLayout -label "Amount of Shape instance meshes" -collapsable true ; 
+    	columnLayout -columnAttach "both" 5 -rowSpacing 5 -columnWidth 150;
+    		string $mySlider = `intSlider -min -0 -max 1000 -value $sgValue -step 1 ` ;
+			
+			string $myField = `intField -v $sgValue` ;
+			
+			intSlider -e -cc ("optionVar -iv \"shapeInstanceMeshOptions\" (`intSlider -q -v " + $mySlider + "` ); intField -e -v (`intSlider -q -v " + $mySlider + "` ) " + $myField + " ;" ) $mySlider;
+			intField -e -cc ("optionVar -iv \"shapeInstanceMeshOptions\" (`intField -q -v " + $myField + "` ); intSlider -e -v (`intField -q -v " + $myField + "` ) " + $mySlider + " ;" ) $myField;
+			
+			button -label "Create" -c ("createEditablePolyInstance(`intSlider -q -v " + $mySlider + "` ) ;") ;
+	 
+	showWindow meditechShapeInstanceMesh ;
+}
+
+global proc createEditablePolyInstance( int $numOfCopies )
+{
+    string $obj[] = `ls -sl` ;
+    
+    for ( $i = 0; $i < size ($obj); $i ++ )
+    {
+        for ( $j = 0; $j < $numOfCopies ; $j ++ )
+        {
+			string $objShape[] = `listRelatives -s -path $obj[$i]`;
+			if (`nodeType $objShape[0]` == "nurbsCurve")
+			{
+				print ( "We cant do nurbs curves, it just doesn't work.") ;
+			}
+			else
+			{
+				string $cubes[] = `polyCube -w 1 -h 1 -d 1 -sx 1 -sy 1 -sz 1 -ax 0 1 0 -cuv 4 -ch 1 -n ($obj[$i] + "_polyInstance#" )` ;
+				delete $cubes[1];
+				
+				string $cubeShape[] = `listRelatives -s -path $cubes[0]`;
+				
+				connectAttr -f ($objShape[0] + ".outMesh" )  ( $cubeShape[0] + ".inMesh" ) ;
+			}
+        }
+    }
+}
+
+
+global proc matchPivotToFirstObject( )
+{
+	string $object[] = `ls -sl`;
+
+	int $arraySize = `size $object`;
+	if ($arraySize < 2)
+	{
+		print "only one object selected";
+	}
+	else 
+	{ 
+		for ( $i=1; $i<$arraySize; $i++ )
+		{
+			vector $e = `xform -q -rp -ws $object[0]`;
+			xform -ws -piv ($e.x) ($e.y) ($e.z) $object[$i] ;
+		}
+		print "great success!";
+	}
+}
+
+global proc rotateObjects ( int $x , int $y , int $z )
+{
+	//// DO A ROTATION AWESOMENESS
+	string $object[] = `ls -sl`;
+
+	int $arraySize = `size $object`;
+	float $rotX, $rotY, $rotZ ;
+
+	for ( $i=1; $i<$arraySize; $i++ )
+	{
+		if ( $x == 1 )
+		{
+			$rotX = ((360/$arraySize) * $i ) ;
+		}
+		if ( $y == 1 )
+		{
+			$rotY = ((360/$arraySize) * $i ) ;
+		}
+		if ( $z == 1 )
+		{
+			$rotZ = ((360/$arraySize) * $i ) ;
+		}
+		rotate -a $rotX $rotY $rotZ -ws $object[$i] ;
+	}
+
+}
+
+global proc BM_bakeAndExportToUnity ( )
+{
+	//first lets save our aweosme little file
+	file -force -save -options "v=0";
+	string $fileName = `file -q -sceneName`;
+	string $directory = `workspace -q -dir`;
+	
+	string $sel[] = `ls -sl` ; // grab our selection first is baked, then all the deletion files.
+
+	//our first thing selected is what needs baked... so lets go ahead and do some cooking at 350 degrees.
+	select -hi $sel[0];
+	string $bakeObjects[] = `ls -sl` ;
+	 
+	//grab our start and ending times
+	float $start = `playbackOptions -q -minTime` ;
+	float $end = `playbackOptions -q -maxTime` ;
+
+	bakeResults 
+        -simulation true 
+        -t ( $start+":"+$end ) 
+        -sampleBy 1 -disableImplicitControl true 
+        -preserveOutsideKeys true -sparseAnimCurveBake false 
+        -removeBakedAttributeFromLayer false -bakeOnOverrideLayer false 
+        -minimizeRotation true -controlPoints false -shape true 
+        $bakeObjects ;
+		
+	select -r $sel ; //select deltion objects
+	select -d $sel[0] ; //deselect baking objects
+	doDelete; // delete our bastards we dont like.
+
+	string $saveFile[] = `fileDialog2 -ds 1 -dir $directory -fileFilter "FBX (*.fbx)"` ;
+	if ( $saveFile[0] != "" )
+	{
+		file -force -options "v=0" -type "fbx" -pr -ea $saveFile[0] ;
+		
+		//then open our last file
+		file -f -o $fileName;
+	}
+}
+
+
+global proc setFileColorSpaceTextures ( string $space)
+{
+	string $fnode_selection[] = (`ls -sl -type file`);
+	for ($fnode in $fnode_selection) {
+		setAttr ($fnode + ".cs") -type "string" $space;
+	}
+}
+
+global proc convertPolygonToUVSpace(float $scale)
+{
+    string $sel[] = `ls -sl -o`;
+    string $obj = $sel[ 0 ];
+    int $numUVs[] = `polyEvaluate -uv $obj`;
+    
+    for ( $i = 0; $i < $numUVs[0]; $i++ ) {
+        float $uvPos[] = `polyEditUV -q ( $obj + ".map[" + $i + "]" )`;
+        string $geoVert[] = `polyListComponentConversion -fuv -tv ( $obj + ".map[" + $i + "]" )`;
+        xform -a -ws -t ($uvPos[0]*$scale) 0 ($uvPos[1]*$scale) $geoVert;
+    }
+}
+
+global proc removePlugins(string $pluginName)
+{
+	//see what plugins are loaded. This will print a list of them.
+	string $plugInUse[] = `pluginInfo -query -pluginsInUse`;
+
+	//vrayformaya
+
+	for ($i=0;$i<size($plugInUse);$i++)
+	{
+		if ($plugInUse[$i] == $pluginName)
+		{
+			//we can continue!
+			//make  a list of the nodes that plugin uses...
+			string $nodeTypes[] = `pluginInfo -query -dependNode $pluginName`;
+
+			//unlock and delete them, and flush undo...
+			string $type = "";
+			for ($type in $nodeTypes)
+			{
+				string $node = "";
+				string $nodes[] = `ls -type $type`;
+				for ($node in $nodes)
+				{
+					lockNode -lock 0 $node;
+					delete $node;
+				}
+			}
+			flushUndo; 
+
+			//see if the plugin is still in use...
+			pluginInfo -query -pluginsInUse;
+
+			//finally, unload the plugin...
+			unloadPlugin  -f $pluginName;
+			return;
+		}
+		
+	}
+	
+}
+
+global proc FixRenderSetupNode ()
+{
+	if ( catch(`setAttr "renderLayerManager.nodeState" 0`) )
+	{
+		error("Could not find render layer manager or set its default state.");
+	}
+	else{
+		print("Changed node state. In theory of Maya you should.... be good.");
+	}
+}
+
+global proc BlowUpMayaWithUslessNodes ()
+{
+	catchQuiet ( `loadPlugin "briansPlugins.mll"` );
+	string $obj[] = `ls -geometry` ;
+	// Start progress window
+	progressWindow -title "Processing Objects" -progress 0 -status "Objects..." -isInterruptable true;
+	
+	for ($i = 0; $i<size($obj); $i++)
+	{
+		if (`progressWindow -query -isCancelled`) {
+        	break;
+    	}
+		
+		int $progress = floor((float($i + 1) / size($obj)) * 100) ;
+		progressWindow -edit -progress $progress -status ("Processing object " + ($i + 1) + " of " + size($obj));
+
+		int $randIndex = rand(0, 3);
+		string $myDeform[] ;
+		int $exception = 0 ;
+
+		if ($randIndex == 0)
+		{
+			$exception =catchQuiet( $myDeform = `deformer -type "MeditechRenderSolutions" $obj[$i]` );
+			
+		}
+		else if ($randIndex == 1)
+		{
+			$exception =catchQuiet( $myDeform =  `deformer -type "MeditechBetterBlends" $obj[$i]` );
+		}
+		//else if ($randIndex == 2)
+		//{
+		//	$exception =catchQuiet( $myDeform =  `deformer -type "AmazingNoise" $obj[$i]`) ;
+		//}
+		else if ($randIndex == 3)
+		{
+			$exception =catchQuiet( $myDeform =  `deformer -type "OpenSubDiv" $obj[$i]` );
+		}
+		if ($exception == 0)
+		{ 
+			print ($myDeform[0]);
+			string $shapeNode[] = `listRelatives -shapes $obj[$i]`;
+			if 	($shapeNode[0] != "" )
+			{
+				string $history[] = `listHistory -il 2 $shapeNode[0]`;
+				// Generate a random index
+				int $numDeformers = size($history);
+				int $randomIndex = rand(0, $numDeformers - 1);
+				reorderDeformers $myDeform[0] $history[$randomIndex] $shapeNode[0];
+			}
+		}
+		refresh -f ;
+	}
+	progressWindow -endProgress;
+
+}
+
+
+
+// Declare global variable to store Group A selection
+global string $groupA[];
+
+// Procedure to set Group A
+global proc Set_Group_A()
+{
+    global string $groupA[]; // Access the global variable
+
+    $groupA = `ls -sl`; // Store selection
+
+    if (size($groupA) == 0)
+    {
+        warning "No objects selected for Group A.";
+        return;
+    }
+
+    print ("Group A stored with " + size($groupA) + " objects.\n");
+}
+
+// Procedure to connect transformations from Group A to Group B
+global proc Connect_Transformations()
+{
+    global string $groupA[]; // Access the global variable
+
+    if (size($groupA) == 0)
+    {
+        warning "Group A is not set. Please run Set_Group_A() first.";
+        return;
+    }
+
+    print ("Group A is set with " + size($groupA) + " objects.\n");
+    print ("Now select objects for Group B.\n");
+
+
+    string $groupB[] = `ls -sl`; // Store selection
+    if (size($groupB) == 0) {
+        warning "No objects selected for Group B.";
+        return;
+    }
+
+    // Get the min count to avoid out-of-range errors
+    int $countA = size($groupA);
+    int $countB = size($groupB);
+    int $count;
+    if ($countA < $countB) {
+        $count = $countA;
+    } else {
+        $count = $countB;
+    }
+
+    if ($count == 0) {
+        warning "No valid object pairs to connect.";
+        return;
+    }
+
+    print ("Connecting attributes between groups...\n");
+
+    // Declare the loop variable before using it in MEL
+    int $i;
+    for ($i = 0; $i < $count; $i++)
+    {
+        string $source = $groupA[$i];
+        string $target = $groupB[$i];
+
+        print ("Connecting " + $source + " → " + $target + "\n");
+
+        connectAttr ($source + ".translate", $target + ".translate");
+        connectAttr ($source + ".rotate", $target + ".rotate");
+        connectAttr ($source + ".scale", $target + ".scale");
+    }
+
+    print ("Connection completed!\n");
+}

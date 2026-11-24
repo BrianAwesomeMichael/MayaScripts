@@ -1,0 +1,59 @@
+global proc timeToDriveCurves ( )
+{
+	string $result = `promptDialog 
+			-title "Connect Time Curves to AnimCurves"
+			-message "Enter Below your attribute to connect to. If attribute doesn't exist it will be created."
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK" )
+	{
+		string $select[] = `ls -sl` ;
+		string $controller ;
+		
+		for ( $i in $select )
+		{
+			print `objectType  $i` ;
+
+			if ( `objectType -isType "animCurveTL" $i` ||
+				 `objectType -isType "animCurveTU" $i` ||
+				 `objectType -isType "animCurveTA" $i` ||
+				 `objectType -isType "animCurveTT" $i` 
+				 )
+			{
+				//do nothing
+				print $i ;
+			}
+			else
+			{
+				print ( "\n" + $i +" our object \n") ;
+				$controller = $i ;
+			}
+		}
+		
+		if ( `objExists $controller` )
+		{
+			print $controller ;
+			int $size = size($select) ;
+			string $obj = $controller +"."+`promptDialog -query -text`;
+			
+			int $attrTest = `objExists $obj`;
+			if($attrTest == 0 )
+			{
+			   addAttr -ln `promptDialog -query -text` -at double $controller;
+			   setAttr -e-keyable true $obj ;
+			}
+			
+			//$select = `ls -typ "animCurve"` ;
+			
+			for ( $i in $select )
+			{
+				if ( $i != $controller )
+				{
+					connectAttr -f $obj($i+".input") ;
+				}
+			}   
+		}
+	}
+}

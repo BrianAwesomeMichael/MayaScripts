@@ -1,0 +1,6 @@
+global proc ps_selectMaskObjects()
+{
+    string $sel[] =  `ls -sl -fl -objectsOnly`;
+    setSelectMode("objects", "Objects");
+    select -r $sel;
+}

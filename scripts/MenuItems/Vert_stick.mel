@@ -1,0 +1,67 @@
+global proc Vert_stick () 
+
+{
+	global string $gMainProgressBar;  // This is defined on maya startup
+	string $junk[] = `ls - sl -fl`;
+	int $size = size($junk);
+	
+	string $LocName = "Loc_";
+	string $LocArray[] = {};
+	float $minTime = `playbackOptions -q -minTime`;
+	float $maxTime = `playbackOptions -q -maxTime`;
+	int $minTimeNumber = $minTime;
+	int $maxTimeNumber = $maxTime;
+	// int $timeSpand = 0;
+	int $progressPercent = $maxTime - $minTime;
+	
+	
+	 progressBar -edit
+        -beginProgress
+        -isInterruptable true
+        -status "Working your stuff ..."
+        -maxValue $progressPercent
+        $gMainProgressBar;
+	
+	for ($count = 0 ; $count < $size ; $count++)
+	{
+			string $LocBuildName = ( $LocName + "#" ) ;
+			$LocNewName = `spaceLocator -n $LocBuildName -p 0 0 0 `;
+			$LocArray[$count] = $LocNewName[0] ;
+	}
+	
+	$locGrp = `group -em -n "Loc_grp#"`; xform -os -piv 0 0 0 ;	
+	parent $LocArray $locGrp;
+	
+	for ($timeSpan = $minTimeNumber; $timeSpan <= $maxTimeNumber; $timeSpan++ ) 
+	{
+		if (`progressBar -query -isCancelled $gMainProgressBar`) 
+		{
+			break;
+		}
+		
+		for ($N = 0; $N < $size; $N++ )
+		{
+			if (`progressBar -query -isCancelled $gMainProgressBar`) 
+			{
+				break;
+			}
+		
+			string $Loc = $LocArray[$N];
+			string $vertName = $junk[$N];
+			float $VertPointArray[] = `pointPosition $vertName`;
+
+			xform -ws -t $VertPointArray[0] $VertPointArray[1] $VertPointArray[2] $Loc;
+			setKeyframe -attribute "translate"   $LocArray[$N];
+			
+			currentTime -e $timeSpan;
+			
+		}	
+			
+		progressBar -edit
+				-step 1 $gMainProgressBar;
+	
+	}
+	progressBar -edit
+			-endProgress
+			$gMainProgressBar;
+}

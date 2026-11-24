@@ -1,0 +1,177 @@
+// convert selected keyframes to their curve nodes
+// 'convert' curve node to UL, UA, UU type
+// add attr to driver
+// connect driver.attr to new animcurves
+// key driver.attr
+global proc ps_convertAnimCurveToDriven()
+{
+	string $window = "ps_convertAnimCurveToDrivenWindow";
+	if(`window -ex $window`) 
+	{
+		deleteUI $window;
+	}
+	window -title (`interToUI "convertAnimCurveToDriven"`) $window;
+		string $form =	`formLayout -nd 100`;
+			string $instructions_fl =	`frameLayout  -label "Instructions" -cll true- cl true`;
+				columnLayout -adj 1 ;
+					scrollField -insertText
+						("1. Select keys (curves) to convert.\n"+
+						"2. Press 'Load Driven' button.\n"+
+						"3. Select driver object.\n"+
+						"4. Press 'Load Selected Object' button.\n"+
+						"5. Enter name of the attribute (replacing \"driver\").\n"+
+						"6. Adjust range of new attribute as needed.\n"+
+						"7. Press 'Convert' button.\n")
+						 -height 120
+						 -ed false;
+					setParent ..;
+				setParent ..;
+				string $driven_tsl =	`textScrollList`;
+				string $load_driven_b =	`button -label "Load Driven"`;
+				string $driver_tfbg = `textFieldButtonGrp -label "Driver:" -bl "Load Selected Object"`;
+				string $driver_attr_tfg = `textFieldGrp -label "New Driver Attribute:" -text "driver"`;
+				checkBox -label "Check if it is NOT a user defined Attr (Not a dynamic attribute)" "ps_isDynCBX";
+				string $range_ifg = `intFieldGrp -label "Range" -nf 2 -v1 0 -v2 99`;
+				string $convert_b = `button -label "Convert"`;
+	formLayout -e
+		-attachForm			$instructions_fl	"top"		3
+		-attachForm			$instructions_fl	"left"		3	
+		-attachForm			$instructions_fl	"right"		3	
+
+		-attachControl			$driven_tsl		"top"		3	$instructions_fl
+		-attachForm			$driven_tsl		"left"		3	
+		-attachPosition		$driven_tsl		"right"		3	67
+		-attachControl			$driven_tsl		"bottom"		3	$driver_tfbg
+
+		-attachControl			$load_driven_b		"top"		3	$instructions_fl
+		-attachPosition		$load_driven_b		"left"		3	67
+		-attachForm			$load_driven_b		"right"		3	
+		-attachControl			$load_driven_b		"bottom"		3	$driver_tfbg
+
+		-attachForm			$driver_tfbg		"left"		3	
+		-attachForm			$driver_tfbg		"right"		3	
+		-attachControl			$driver_tfbg		"bottom"		3	$driver_attr_tfg
+
+		-attachForm			$driver_attr_tfg	"left"		3	
+		-attachForm			$driver_attr_tfg	"right"		3	
+		-attachControl			$driver_attr_tfg	"bottom"		3	ps_isDynCBX
+
+
+		-attachForm			ps_isDynCBX			"left"		35	
+		-attachForm			ps_isDynCBX			"right"		3	
+		-attachControl			ps_isDynCBX			"bottom"		3	$range_ifg
+
+
+		-attachForm			$range_ifg		"left"		3	
+		-attachForm			$range_ifg		"right"		3	
+		-attachControl			$range_ifg		"bottom"		3	$convert_b
+
+		-attachOppositeForm		$convert_b		"top"		-50	
+		-attachForm			$convert_b		"left"		3
+		-attachForm			$convert_b		"bottom"		3
+		-attachForm			$convert_b		"right"		3
+	$form;
+	button -e -c ("CACTD_loadDriven "+$driven_tsl) $load_driven_b;
+	textFieldButtonGrp -e -bc ("CACTD_loadDriver "+$driver_tfbg) $driver_tfbg;
+	button -e -c ("CACTD_convert "+$driven_tsl+" "+ $driver_tfbg+" "+ $driver_attr_tfg+" "+ $range_ifg) $convert_b;
+	showWindow $window;
+}
+global proc CACTD_loadDriven(string $driven_tsl)
+{
+// compute the min and max keyframes
+	string $curves[] = `findActiveAnimCurves graphEditor1OutlineEd`;
+	textScrollList -e -removeAll $driven_tsl;
+	for($curve in $curves)
+	{
+		textScrollList -e -append $curve $driven_tsl;
+	}
+	float $times[] = `keyframe -q $curves`;
+	float $min = $times[0];
+	float $max = $times[0];
+	for($time in $times)
+	{
+		if($time < $min)
+			$min = $time;
+		else if($time > $max)
+			$max = $time;
+	}
+	textScrollList -e -ann ($min+ " "+$max) $driven_tsl;
+}
+global proc CACTD_loadDriver(string $driver_tfbg)
+{
+	string $selected[] = `ls -sl`;
+	textFieldButtonGrp -e -text $selected[0] $driver_tfbg;
+}
+global proc CACTD_convert(string $driven_tsl, string $driver_tfbg, string $driver_attr_tfg, string $range_ifg)
+{
+	string $driven[] = `textScrollList -q -allItems $driven_tsl`;
+	string $min_max_str = `textScrollList -q -ann $driven_tsl`;
+	string $driven_range_bits[];
+	tokenize $min_max_str " " $driven_range_bits;
+	float $driven_min = (float) $driven_range_bits[0];
+	float $driven_max = (float) $driven_range_bits[1];
+	string $driver = `textFieldButtonGrp -q -text $driver_tfbg`;
+	string $attr = `textFieldGrp -q -text $driver_attr_tfg`;
+	int $min = `intFieldGrp -q -v1 $range_ifg`;
+	int $max = `intFieldGrp -q -v2 $range_ifg`;
+
+//added by ps
+	if (`attributeExists $attr $driver`) 
+	{
+		print "Attribute exists\n";
+		//addAttr -ln $attr -at double -min $min -max $max -dv $min $driver;
+		if(`checkBox -q -value ps_isDynCBX`)
+		{
+			print "//\n// Attribute is NOT dynamic\n//";
+		}
+		else
+		{
+			addAttr -e -minValue $min  -maxValue $max -dv $min ($driver+"."+$attr);		
+		}
+	} 
+	else 
+	{
+		print "Attribute does not exist\n";
+		addAttr -ln $attr -at double -min $min -max $max -dv $min $driver;
+	}
+//
+	
+	setAttr -e -keyable true ($driver+"."+$attr);
+	setKeyframe -t $driven_min -v $min ($driver+"."+$attr);
+	setKeyframe -t $driven_max -v $max ($driver+"."+$attr);
+	for($curve in $driven)
+	{
+		string $type = "animCurveUL";
+		string $old_type = `objectType $curve`;
+		switch($old_type)
+		{
+			case "animCurveTL":
+				break;
+			case "animCurveTA":
+				$type = "animCurveUA";
+				break;
+			case "animCurveTU":
+				$type = "animCurveUU";
+				break;
+			default:
+				error("Not prepared to handle type: " + $old_type);
+		}
+		string $new_curve = `createNode $type -n ($curve+"_driven")`;
+		float $values[] = `keyframe -q -vc $curve`;
+		float $times[] = `keyframe -q -tc $curve`;
+		for($i=0;$i<`size $times`; $i++ )
+		{
+			setKeyframe -f $times[$i] -v $values[$i] $new_curve;
+		}
+		connectAttr ($driver+"."+$attr) ($new_curve+".input");
+		string $conns[] = `listConnections -plugs 1 ($curve+".output")`;
+		delete $curve;
+		connectAttr ($new_curve+".output") ($conns[0]);
+		scaleKey -float (""+$driven_min+":"+$driven_max) -newStartFloat $min -newEndFloat $max $new_curve;
+	}
+//added by ps
+	CBdeleteConnection ($driver+"."+$attr);
+	select -cl;
+	select -r $driver;
+//
+}

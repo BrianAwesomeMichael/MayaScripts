@@ -1,0 +1,49 @@
+global proc AEcurveAimDeformerTemplate( string $nodeName )
+{
+    //AETemplateHeader $nodeName;
+
+    // Display basic attributes
+    editorTemplate -beginScrollLayout;
+
+    // Inputs
+    editorTemplate -beginLayout "Curve Inputs" -collapse false;
+        editorTemplate -addControl "inputCurve";
+        editorTemplate -addControl "aimCurve";
+        //editorTemplate -addControl "inputBaseLattice";
+    editorTemplate -endLayout;
+
+    // Alignment & Direction
+    editorTemplate -beginLayout "Alignment Settings" -collapse false;
+        editorTemplate -addControl "alignMode";
+        editorTemplate -addControl "forwardAxis";
+        editorTemplate -addControl "upMode";
+        editorTemplate -addControl "flipAxis";
+    editorTemplate -endLayout;
+
+    // Offsets & Freezing
+    editorTemplate -beginLayout "Offset & Freeze" -collapse true;
+        editorTemplate -addControl "startOffset";
+        editorTemplate -addControl "endOffset";
+        editorTemplate -addControl "startFreezeDist";
+        editorTemplate -addControl "endFreezeDist";
+    editorTemplate -endLayout;
+
+    // Rotation & Stretching
+    editorTemplate -beginLayout "Deformation Controls" -collapse false;
+        editorTemplate -addControl "rotationOffset";
+        editorTemplate -addControl "stretchDistance";
+        editorTemplate -addControl "enableRampStretch";
+        //editorTemplate -addControl "stretchRamp";
+        AEaddRampControl( $nodeName + ".stretchRamp" );
+    editorTemplate -endLayout;
+
+    // Performance
+    editorTemplate -beginLayout "Advanced" -collapse true;
+        editorTemplate -addControl "enableMultiThread";
+    editorTemplate -endLayout;
+
+    AEpythonDefinedTemplate "weightgeometryfilter" $nodeName; //mpxdeformernode  
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

@@ -1,0 +1,152 @@
+proc moveToOrigin(int $centerPivot)
+{
+	for($obj in `ls -sl`)
+	{
+		if($centerPivot)
+		{
+			CenterPivot;
+			move -rpr 0 0 0;
+		} else
+		{
+			float $bb[] = `xform -q -ws -bb $obj`;
+			move -ws -r (($bb[3]+$bb[0])/-2) (($bb[4]+$bb[1])/-2) (($bb[5]+$bb[2])/-2) $obj;
+		}
+	}
+}
+
+proc visibilityCascade()
+{
+	int $now =		`currentTime -q`;
+	int $i =			0;
+	for($obj in `ls -sl`)
+	{
+		setKeyframe -t ($now +$i-1) -v 0 -at "visibility" $obj;
+		setKeyframe -t ($now +$i-0) -v 1 -at "visibility" $obj;
+		setKeyframe -t ($now +$i+1) -v 0 -at "visibility" $obj;
+		$i++;
+	}
+}
+
+proc spreadOutAlongX(float $gutter)
+{
+	string $objs[] =	`ls -sl`;
+	int $n =			size($objs);
+	float $pos_offset =	-1*$gutter; // offset the adding of the gutter for the first one
+	float $widths[];
+	for($i=0; $i<$n; $i++)
+	{
+		float $bb[] =		`xform -q -bb $objs[$i]`;
+		$widths[$i] =		$bb[3]-$bb[0];
+		move -ws -r ((($bb[3]+$bb[0])/-2)+$widths[$i]/2+$pos_offset) 0 0 $objs[$i];
+		move -ws -r $gutter 0 0 $objs[$i];
+		$pos_offset +=		$widths[$i]+$gutter;
+	}
+}
+
+proc fitObjectsInCameraView(int $mode)
+{
+	if($mode == 0)
+	{
+		string $window =		`window -title "Set up panel"`;
+		columnLayout -adj 1;
+			text -label "Add Camera to selection and adjust its Model Panel so that the top\nof the resolution gate touches the top of the panel.";
+			button -label "OK" -c ("deleteUI "+$window+"; toolParadeUtilities 7;");
+			button -label "Cancel" -c ("deleteUI "+$window);
+		showWindow $window;
+	} else	
+	{
+print "der";
+		string $curr_sel[] =		`ls -sl`;
+		int $n =					`size $curr_sel`;
+		string $camera =			$curr_sel[$n-1];
+		for($i=0; $i<$n-1; $i++)
+		{
+			string $obj =				$curr_sel[$i];
+			select -r $obj;
+			if(! `getAttr ($obj+".visibility")`)
+				error($obj + " is not visible at this frame.");
+			viewFit -f .9 $camera;
+			setKeyframe -at "translateY" $camera;
+			NextFrame;
+		}
+	}
+}
+
+//===================================================================================================
+proc tpuWindow()
+{
+	string $name =		"toolParadeUtilities";
+	string $window =	$name+"Window";
+	if(`window -ex $window`) deleteUI $window;
+
+	window -title `interToUI $name` -menuBar true -w 140 -h 300 $window;
+
+		string $main_cl =		`columnLayout -adj 1 -rs 4`;
+			frameLayout -label "Move to Origin" -borderStyle "etchedOut";
+				columnLayout -adj 1;
+					button -label "Center Pivot"		-h 30 -c "toolParadeUtilities(1)";
+					button -label "Don't Center Pivot" -h 30 -c "toolParadeUtilities(2)";
+				setParent;
+			setParent;
+		setParent $main_cl;
+		separator -style "single";
+		separator -style "single";
+			frameLayout -label "Visibility" -borderStyle "etchedOut";
+				columnLayout -adj 1;
+					button -label "Visibility Cascade" -h 30 -c "toolParadeUtilities(3)";
+				setParent;
+			setParent;
+		setParent $main_cl;
+			frameLayout -label "Spread" -borderStyle "etchedOut";
+				columnLayout -adj 1;
+					floatFieldGrp -label "Gutter" -pre 2 -cw 1 45 TPU_gutter_ffg;
+					button -label "Spread Out Along X" -h 30 -c "toolParadeUtilities(4)";
+				setParent;
+			setParent;
+		setParent $main_cl;
+			frameLayout -label "Camera" -borderStyle "etchedOut";
+				columnLayout -adj 1;
+					button -label "Create Above Origin" -h 30 -c "toolParadeUtilities(5)";
+					button -label "Fit Objects" -h 30 -c "toolParadeUtilities(6)";
+				setParent;
+			setParent;
+		setParent;
+
+	showWindow $window;
+}
+
+
+
+
+global proc toolParadeUtilities(int $mode)
+{
+	switch ($mode)
+	{
+		case 0:
+			tpuWindow;
+			break;
+		case 1:
+			moveToOrigin(1);
+			break;
+		case 2:
+			moveToOrigin(0);
+			break;
+		case 3:
+			visibilityCascade();
+			break;
+		case 4:
+			spreadOutAlongX(`floatFieldGrp -q -v1 TPU_gutter_ffg`);
+			break;
+		case 5:
+			camera -rot -90 0 0 -p 0 25 0;
+			break;
+		case 6:
+			fitObjectsInCameraView 0;
+			break;
+		case 7:
+			fitObjectsInCameraView 1;
+			break;
+		default:
+			error("Usage: toolParadeUtilites [0-7]. Arguement given was: "+$mode); 
+	}
+}

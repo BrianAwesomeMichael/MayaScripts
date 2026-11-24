@@ -1,0 +1,104 @@
+// Attribute Editor layout for gpuExtrude
+
+// ---- inCurve: shows the connected curve, with buttons to use the selected curve or clear it
+global proc AEtmoCurveNew(string $plug)
+{
+    rowLayout -numberOfColumns 4 -columnWidth4 145 120 70 50 -columnAttach4 "right" "both" "both" "both" tmoAECurveRow;
+        text -label "Curve";
+        textField -editable 0 tmoAECurveFld;
+        button -label "Selected" -annotation "Follow the selected NURBS curve" tmoAECurveSet;
+        button -label "Clear" tmoAECurveClear;
+    setParent ..;
+    AEtmoCurveReplace $plug;
+}
+
+global proc AEtmoCurveReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    string $src[] = `listConnections -s 1 -d 0 $plug`;
+    textField -e -text (size($src) ? $src[0] : "(none)") tmoAECurveFld;
+    button -e -command ("AEtmoCurveSet " + $node + " 1") tmoAECurveSet;
+    button -e -command ("AEtmoCurveSet " + $node + " 0") tmoAECurveClear;
+}
+
+global proc AEtmoCurveSet(string $node, int $useSel)
+{
+    string $curve = "";
+    if ($useSel) {
+        string $sel[] = `ls -sl -o`;
+        for ($s in $sel)
+            if (`nodeType $s` == "nurbsCurve" || size(`listRelatives -s -ni -type nurbsCurve $s`)) { $curve = $s; break; }
+        if ($curve == "") { warning "Select a NURBS curve first."; return; }
+    }
+    python("import tag_mesh_ops as tmo; tmo.set_curve('" + $node + "', " + ($curve == "" ? "None" : ("'" + $curve + "'")) + ")");
+    AEtmoCurveReplace ($node + ".inCurve");
+}
+
+global proc AEgpuExtrudeTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    AEtmoTagGroups;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "extrudeGroup";
+    editorTemplate -endLayout;
+
+    editorTemplate -beginLayout "Extrude" -collapse 0;
+        editorTemplate -addControl "groupMode";
+        editorTemplate -addControl "divisions";
+        editorTemplate -addControl "thickness";
+        editorTemplate -addControl "transformSpace";
+        editorTemplate -addControl "extrudeTranslate";
+        editorTemplate -addControl "extrudeRotate";
+        editorTemplate -addControl "extrudeScale";
+        editorTemplate -addControl "offset";
+        editorTemplate -addControl "keepThickness";
+        editorTemplate -addControl "keepBase";
+        editorTemplate -addSeparator;
+        editorTemplate -addControl "curvature";
+        editorTemplate -addControl "taper";
+        editorTemplate -addControl "twist";
+        editorTemplate -addControl "bend";
+        editorTemplate -addControl "bendDirection";
+        editorTemplate -addControl "bendSpace";
+        AEaddRampControl ($nodeName + ".profile");
+    editorTemplate -endLayout;
+
+    editorTemplate -beginLayout "Bevel Ends" -collapse 0;
+        editorTemplate -label "Ends" -addControl "bevelEnds";
+        editorTemplate -label "Depth" -addControl "bevelDepth";
+        editorTemplate -label "Segments" -addControl "bevelSegments";
+        editorTemplate -label "Curvature" -addControl "bevelCurvature";
+    editorTemplate -endLayout;
+
+    editorTemplate -beginLayout "Curve" -collapse 0;
+        editorTemplate -callCustom "AEtmoCurveNew" "AEtmoCurveReplace" "inCurve";
+        editorTemplate -addControl "curveOrient";
+        editorTemplate -addControl "curveReverse";
+    editorTemplate -endLayout;
+
+    editorTemplate -beginLayout "Output" -collapse 0;
+        editorTemplate -addControl "tagPrefix";
+        editorTemplate -addControl "perGroupTags";
+        editorTemplate -addControl "carryInputTags";
+        editorTemplate -addControl "generateUVs";
+        editorTemplate -addControl "hardenBorders";
+        editorTemplate -addControl "smoothingAngle";
+    editorTemplate -endLayout;
+
+    editorTemplate -beginLayout "Performance" -collapse 1;
+        editorTemplate -addControl "useGPU";
+        editorTemplate -addControl "gpuThreshold";
+        editorTemplate -addControl "lastEvalOnGPU";
+    editorTemplate -endLayout;
+
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "capCenter";
+    editorTemplate -suppress "capAxis";
+    editorTemplate -suppress "inCurve";
+
+    editorTemplate -suppress "extrudeGroup";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

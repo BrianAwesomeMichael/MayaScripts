@@ -1,0 +1,15 @@
+global string $ps_temp_hold_selection;
+global proc ps_holdSelection()
+{
+	global string $ps_temp_hold_selection;
+	$ps_temp_hold_selection = "";
+	string $selections[] = `ls -sl`;
+	for ($sel in $selections) $ps_temp_hold_selection += ($sel + " "); 
+	print ("// Holding:  " + $ps_temp_hold_selection + "\n");
+}
+global proc ps_loadSelection()
+{
+	global string $ps_temp_hold_selection;
+	print ("// Selecting:  " + $ps_temp_hold_selection + "\n");
+	eval ("select -add " + $ps_temp_hold_selection);
+}

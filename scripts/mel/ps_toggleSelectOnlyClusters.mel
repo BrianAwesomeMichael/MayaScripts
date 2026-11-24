@@ -1,0 +1,32 @@
+global proc ps_toggleSelectOnlyClusters ()
+{
+	if (`selectType -q -collisionModel` == 0 )
+	{
+		setObjectPickMask "All" 1;
+		print("// Object Mode\n");
+		headsUpMessage -verticalOffset 100 -time 2.0 "Object Mode";//display headsUpMessage of the same
+	} else {
+		setObjectPickMask "All" 0;
+		selectMode -object; 
+		selectType -cluster 1;
+		print("// Clusters-Only Object Mode\n");
+		headsUpMessage -verticalOffset 100 -time 2.0 "Clusters-Only Object Mode";//display headsUpMessage of the same
+	}
+}
+
+
+global proc ps_toggleSelectOnClusters (int $on )
+{
+	if ($on == 1)
+	{
+		setObjectPickMask "All" 1;
+		print("// Object Mode\n");
+		headsUpMessage -verticalOffset 100 -time 2.0 "Object Mode";//display headsUpMessage of the same
+	} else {
+		setObjectPickMask "All" 0;
+		selectMode -object; 
+		selectType -cluster 1;
+		print("// Clusters-Only Object Mode\n");
+		headsUpMessage -verticalOffset 100 -time 2.0 "Clusters-Only Object Mode";//display headsUpMessage of the same
+	}
+}

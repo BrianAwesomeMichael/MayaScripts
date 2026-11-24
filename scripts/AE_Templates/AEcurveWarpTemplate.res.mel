@@ -1,0 +1,17 @@
+// ===========================================================================
+// Copyright 2016 Autodesk, Inc. All rights reserved.
+//
+// Use of this software is subject to the terms of the Autodesk license
+// agreement provided at the time of installation or download, or which
+// otherwise accompanies this software in either electronic or hard copy form.
+// ===========================================================================
+displayString -replace -value "Aim" m_AEcurveWarpTemplate.kAim;
+displayString -replace -value "Aim Curve" m_AEcurveWarpTemplate.kAimCurve;
+displayString -replace -value "Aim Curve Mode" m_AEcurveWarpTemplate.kAimCurveMode;
+displayString -replace -value "Aim Curve" m_AEcurveWarpTemplate.kAimCurveQt;
+displayString -replace -value "Alignment" m_AEcurveWarpTemplate.kAlignment;
+displayString -replace -value "Curve" m_AEcurveWarpTemplate.kCurveQt;
+displayString -replace -value "Curve Rotation" m_AEcurveWarpTemplate.kCurveRotation;
+displayString -replace -value "Curve Warp" m_AEcurveWarpTemplate.kCuveWarp;
+displayString -replace -value "Curve" m_AEcurveWarpTemplate.kInputCurve;
+displayString -replace -value "Mesh Scaling" m_AEcurveWarpTemplate.kMeshScaling;

@@ -1,0 +1,12 @@
+// Description: This script will create a cluster for each CV user has selected.
+//
+// usage: select CV(s), run script:  source ps_CVToClusterTool; ps_CVToClusterTool; 
+global proc ps_CVToClusterTool()
+{ 
+	string $obj;  
+	for ($obj in `ls -sl -fl`) 
+	{
+		select $obj;
+		CreateCluster;
+	} 
+}

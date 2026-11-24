@@ -1,0 +1,16 @@
+global proc ps_selectOnlyMeshBelowScript ()
+{
+	select `ls -sl -type mesh -dag -lf`; 
+	string $remainder[] = `ls -sl`;
+	for ($each in $remainder){
+		int $one_or_zero = `getAttr ($each + ".intermediateObject")`;
+		if ($one_or_zero == 1){
+			select -deselect $each;
+		}
+	}
+	string $ps_leftOff[] = `ls -sl`;
+	if ((size($ps_leftOff)) == 0)
+	{
+		warning "No mesh objects found.\n";
+	}
+}

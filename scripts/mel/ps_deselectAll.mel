@@ -1,0 +1,4 @@
+global proc ps_deselectAll()
+{
+	select -cl;
+}

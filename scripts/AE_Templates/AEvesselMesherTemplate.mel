@@ -1,0 +1,159 @@
+// Attribute Editor layout for vesselMesher (curves with radii -> one welded branching mesh)
+
+// ---- the curves it meshes: count, add / remove the selected, select them, set the selected curves' radius
+global proc AEvesselMesherCurvesNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2 AEvmCurvesCol;
+        rowLayout -numberOfColumns 2 -columnWidth2 145 250;
+            text -label "Curves";
+            text -align "left" AEvmCountTxt;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 145 90 100 90;
+            text -label "";
+            button -label "Add Selected" -annotation "Mesh the selected curves too (e.g. a main vessel the others join onto)" AEvmAddBtn;
+            button -label "Remove Selected" -annotation "Stop meshing the selected curves (they are kept)" AEvmRemoveBtn;
+            button -label "Select All" AEvmSelectBtn;
+        setParent ..;
+        rowLayout -numberOfColumns 4 -columnWidth4 145 70 70 150;
+            text -label "Selected Radius";
+            floatField -value 0.25 -minValue 0 -precision 3 -annotation "Start radius" AEvmStartFld;
+            floatField -value 0.2 -minValue 0 -precision 3 -annotation "End radius" AEvmEndFld;
+            button -label "Set On Selected Curves" -annotation "startRadius / endRadius of the selected curves (every curve under a selected transform)" AEvmRadiusBtn;
+        setParent ..;
+        text -align "left" -font "smallPlainLabelFont" -label
+            "  A curve starting at another's end continues / splits it; starting on its side joins it there.";
+        separator -style "in" -height 8;
+        rowLayout -numberOfColumns 2 -columnWidth2 145 250 -columnAttach2 "right" "left" -columnOffset2 4 0;
+            text -label "Order (top = trunk)";
+            textScrollList -numberOfRows 6 -allowMultiSelection 0 -width 245
+                -annotation "The curve transforms this mesher uses, in order. The first curve of the top one is the trunk the flow (and grow) starts from: it never joins another curve. Where two curves could join each other either way round, the higher one is joined onto."
+                AEvmOrderList;
+        setParent ..;
+        rowLayout -numberOfColumns 6 -columnWidth6 145 50 40 50 50 110;
+            text -label "";
+            button -label "To Top" -annotation "Make it the trunk: its first curve starts the flow" AEvmTopBtn;
+            button -label "Up" AEvmUpBtn;
+            button -label "Down" AEvmDownBtn;
+            button -label "Select" -annotation "Select this transform in the scene" AEvmPickBtn;
+            button -label "Separate Selected" -annotation "Give each selected curve shape that shares its transform (e.g. a generated branch) a transform of its own, so it can be ordered on its own. A generated curve moved out is yours: regenerating no longer replaces it." AEvmSeparateBtn;
+        setParent ..;
+    setParent ..;
+    AEvesselMesherCurvesReplace $plug;
+}
+
+// the transforms list, in the mesher's order
+global proc AEvesselMesherFillOrder(string $node)
+{
+    if (!`textScrollList -exists AEvmOrderList`) return;
+    int $keep[] = `textScrollList -q -selectIndexedItem AEvmOrderList`;
+    textScrollList -e -removeAll AEvmOrderList;
+    string $items[] = python("import tag_mesh_ops as tmo; ['%s  (%d curve%s)' % (x.split('|')[-1], len(s), '' if len(s) == 1 else 's') "
+                             + "for x, s in tmo.vessel_mesher_transforms('" + $node + "')]");
+    for ($it in $items) textScrollList -e -append $it AEvmOrderList;
+    if (size($keep) && $keep[0] <= size($items)) textScrollList -e -selectIndexedItem $keep[0] AEvmOrderList;
+}
+
+// step: -1 up, 1 down, 0 to the top
+global proc AEvesselMesherMove(string $node, int $step)
+{
+    int $sel[] = `textScrollList -q -selectIndexedItem AEvmOrderList`;
+    if (!size($sel)) { warning "Pick a transform in the Order list first."; return; }
+    int $k = $sel[0] - 1;
+    python("import tag_mesh_ops as tmo; _x = [x for x, s in tmo.vessel_mesher_transforms('" + $node + "')]["
+           + $k + "]; tmo.vessel_move('" + $node + "', _x, " + ($step == 0 ? "None" : ("" + $step)) + ")");
+    int $n = `textScrollList -q -numberOfItems AEvmOrderList`;
+    int $to = $step == 0 ? 1 : max(1, min($n, $sel[0] + $step));
+    textScrollList -e -deselectAll AEvmOrderList;
+    textScrollList -e -selectIndexedItem $to AEvmOrderList;
+    AEvesselMesherFillOrder $node;
+}
+
+global proc AEvesselMesherPick(string $node)
+{
+    int $sel[] = `textScrollList -q -selectIndexedItem AEvmOrderList`;
+    if (!size($sel)) { warning "Pick a transform in the Order list first."; return; }
+    python("import tag_mesh_ops as tmo; tmo.cmds.select([x for x, s in tmo.vessel_mesher_transforms('" + $node
+           + "')][" + ($sel[0] - 1) + "])");
+}
+
+global proc AEvesselMesherSeparate(string $node)
+{
+    string $sel[] = `ls -sl -o`;
+    if (!size($sel)) { warning "Select curves first (shapes, or pick them in the viewport)."; return; }
+    python("import tag_mesh_ops as tmo; tmo.cmds.select(tmo.vessel_separate(['" + stringArrayToString($sel, "', '") + "']))");
+    AEvesselMesherFillOrder $node;
+}
+
+global proc AEvesselMesherCurvesReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    int $n = python("import tag_mesh_ops as tmo; len(tmo.vessel_mesher_curves('" + $node + "'))");
+    text -e -label ($n + " curve" + ($n == 1 ? "" : "s")) AEvmCountTxt;
+    button -e -command ("AEvesselMesherEdit " + $node + " 1") AEvmAddBtn;
+    button -e -command ("AEvesselMesherEdit " + $node + " 0") AEvmRemoveBtn;
+    button -e -command ("python(\"import tag_mesh_ops as tmo; tmo.cmds.select(list(tmo.vessel_mesher_curves('"
+                        + $node + "').values()))\")") AEvmSelectBtn;
+    button -e -command ("AEvesselMesherRadius " + $node) AEvmRadiusBtn;
+    button -e -command ("AEvesselMesherMove " + $node + " 0") AEvmTopBtn;
+    button -e -command ("AEvesselMesherMove " + $node + " -1") AEvmUpBtn;
+    button -e -command ("AEvesselMesherMove " + $node + " 1") AEvmDownBtn;
+    button -e -command ("AEvesselMesherPick " + $node) AEvmPickBtn;
+    button -e -command ("AEvesselMesherSeparate " + $node) AEvmSeparateBtn;
+    AEvesselMesherFillOrder $node;
+}
+
+global proc AEvesselMesherEdit(string $node, int $add)
+{
+    string $sel[] = `ls -sl -o`;
+    if (!size($sel)) { warning "Select curves first."; return; }
+    python("import tag_mesh_ops as tmo; tmo." + ($add ? "vessel_add_curves" : "vessel_remove_curves") + "('" + $node
+           + "', ['" + stringArrayToString($sel, "', '") + "'])");
+    AEvesselMesherCurvesReplace ($node + ".curve");
+}
+
+global proc AEvesselMesherRadius(string $node)
+{
+    string $sel[] = `ls -sl -o`;
+    if (!size($sel)) { warning "Select curves first."; return; }
+    python("import tag_mesh_ops as tmo; tmo.vessel_radius(['" + stringArrayToString($sel, "', '") + "'], "
+           + `floatField -q -value AEvmStartFld` + ", " + `floatField -q -value AEvmEndFld` + ")");
+}
+
+global proc AEvesselMesherTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Curves" -collapse 0;
+        editorTemplate -callCustom "AEvesselMesherCurvesNew" "AEvesselMesherCurvesReplace" "curve";
+        editorTemplate -label "Attach Distance" -addControl "attachDistance";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Thickness" -collapse 0;
+        editorTemplate -label "Radius Scale" -addControl "radiusScale";
+        editorTemplate -label "Radius Add" -addControl "radiusAdd";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Mesh" -collapse 0;
+        editorTemplate -label "Trunk Sides" -addControl "sides";
+        editorTemplate -label "Min Sides" -addControl "minSides";
+        editorTemplate -label "Ring Spacing" -addControl "ringSpacing";
+        editorTemplate -addControl "capEnds";
+        editorTemplate -addControl "capStart";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Junctions" -collapse 0;
+        editorTemplate -label "Falloff" -addControl "junctionLength";
+        editorTemplate -label "Divisions" -addControl "junctionDivisions";
+        editorTemplate -label "Smooth" -addControl "junctionSmooth";
+        editorTemplate -label "Bulge" -addControl "junctionBulge";
+        editorTemplate -label "Taper" -addControl "junctionTaper";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Grow" -collapse 0;
+        editorTemplate -addControl "grow";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 0;
+        editorTemplate -addControl "tagPrefix";
+        editorTemplate -addControl "generateUVs";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "curve";
+    editorTemplate -suppress "outMesh";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

@@ -1,0 +1,333 @@
+global proc ps_noiseyNodes()
+{    
+    if (`window -q -exists "ps_noiseyTransformNodesWdw"`) deleteUI -window "ps_noiseyTransformNodesWdw";
+    
+    string $window = `window  -title "Noisey Transform Nodes" "ps_noiseyTransformNodesWdw"`;
+    frameLayout -label "Noisey Transform Nodes" -cll 0;
+    string $form = `formLayout -numberOfDivisions 100`;
+    
+
+    //=========================================
+    // Creating Element txt
+    string $object = `text -label 
+    (
+                "This is for adding attributes to control random transform values\n\n"+
+                "This (by default) assumes that:\n"+
+                "     1) You have a selection composed of transform nodes.\n"+
+                "     2) You have a group/node above each transform for use in adding attributes to.\n"+
+                "     3) You have all transforms \"zeroed out\" under their respective \"parent groups\"\n"+
+                "          (excluding scale, which needs to have been set to 1,1,1) \n"+
+                "This script does the following:\n"+
+                "     1) Adds several attributes to \"parent group\":\n"+
+                "          (translate: magnitude, offset, seed) \n"+
+                "          (rotate: magnitude, offset, seed)\n"+                
+                "          (scale: magnitude, offset, seed)\n"+
+                "          (shear: magnitude, offset, seed)\n"+                
+                "     2) Adds expressions to each selected transform \"noises for translate, rotate, scale, shear\"\n"+
+                "     3) Connects the new attributes as a control for each individual expressions\n\n"+
+                "IN ORDER TO SEE ANY ANIMATION, YOU HAVE TO ANIMATE THE \"OFFSET\" ATTRIBUTES\n"+                
+                "The bottom two checkboxes change where you can have the _ctrl_ created." + 
+                ""            
+            )
+     -w 800 -h 221 -align "left"`;
+    formLayout -edit -attachForm $object "top" 20 -attachForm $object "left" 40 $form;
+    //=========================================
+    // Creating Element tr
+    string $tr_chkbx = `checkBox -label "Translate" -w 68 -h 34 -v true`;
+    formLayout -edit -attachForm $tr_chkbx "top" 245 -attachForm $tr_chkbx "left" 32 $form;
+
+    //=========================================    
+    // Creating Element ro
+    string $ro_chkbx = `checkBox -label "Rotate" -w 68 -h 34 -v true`;
+    formLayout -edit -attachForm $ro_chkbx "top" 245 -attachForm $ro_chkbx "left" 130 $form;
+    //=========================================    
+    // Creating Element sc
+    string $sc_chkbx = `checkBox -label "Scale" -w 68 -h 34 -v true`;
+    formLayout -edit -attachForm $sc_chkbx "top" 245 -attachForm $sc_chkbx "left" 229 $form;
+    // Creating Element shear
+    string $sh_chkbx = `checkBox -label "Shear" -w 68 -h 34 -v true`;
+    formLayout -edit -attachForm $sh_chkbx "top" 245 -attachForm $sh_chkbx "left" 328 $form;    
+    // Creating Element cg
+    //string $cg_chkbx = `checkBox -label "Create Rigging Under Selection" -w 308 -h 34 -v false`;
+    //formLayout -edit -attachForm $cg_chkbx "top" 270 -attachForm $cg_chkbx "left" 32 $form;
+    // Creating Element pg
+    //string $pg_chkbx = `checkBox -label "Create A New Parent Control Group Above Selection" -w 308 -h 34 -v false`;
+    //formLayout -edit -attachForm $pg_chkbx "top" 290 -attachForm $pg_chkbx "left" 32 $form;
+    string $cg_chkbx = `radioButtonGrp -numberOfRadioButtons 3 
+                                        -columnAlign 1 "left" 
+                                        -select 2 -w 508 
+                                        -vr 
+                                        -label "" 
+                                        -labelArray3 "I forgot to make a Parent Group" 
+                                                    "I match the instructions above" 
+                                                    "(My object's are already animated!) or (make rigging below selection)"
+                                        "ps_NoiseyControlUserInputsRadioGroup"`;
+    formLayout -edit -attachForm $cg_chkbx "top" 270 -attachForm $cg_chkbx "left" -50 $form;
+
+    //========================================= 
+    // Creating Element cancel
+    string $object = `button -label "Cancel" -w 68 -h 34 -c "ps_closeNoiseyNodeWdw"`;
+    formLayout -edit -attachForm $object "top" 329 -attachForm $object "left" 34 $form;
+    //=========================================    
+    // Creating Element execute
+    string $object = `button -label "Execute" -w 300 -h 34 
+        -c ("ps_executeNoiseyNodes " + $tr_chkbx +" "+ $ro_chkbx +" "+ $sc_chkbx +" "+ $sh_chkbx +" "+ $cg_chkbx )`;
+    formLayout -edit -attachForm $object "top" 329 -attachForm $object "left" 132 $form;    
+    setParent..;
+    setParent..;
+    showWindow( $window );
+    window -edit -widthHeight 500 400 "ps_noiseyTransformNodesWdw";          
+    
+}
+
+global proc ps_executeNoiseyNodes(string $tr_chkbx, string $ro_chkbx, string $sc_chkbx, string $sh_chkbx, string $cg_chkbx)
+{
+    int $trVal = `ps_ccb($tr_chkbx)`;
+    int $roVal = `ps_ccb($ro_chkbx)`;
+    int $scVal = `ps_ccb($sc_chkbx)`;
+    int $shVal = `ps_ccb($sh_chkbx)`;
+    //int $cgVal = `ps_ccb($cg_chkbx)`;
+    int $cgVal = `radioButtonGrp -q -select $cg_chkbx`;
+    string $sel[] = `ls -l -tr -sl`;
+    string $short[] = `ls -tr -sl`;
+    int $i=0;
+    string $parents[];
+    string $parentGrp;
+    for($each in $sel)
+    {                      
+        if($cgVal  == 3)
+        {
+
+            string $network = `createNode network`;
+            string $relativeShapes[] = `listRelatives -s $each`;       
+            connectAttr -f ($relativeShapes[0] + ".message") ($network + ".affectedBy[0]");     
+            string $childGrp = `group -em -parent $each -name ($short[$i] + "_noisey_node")`;  
+            string $unparented[] = `parent -world -r $childGrp`;
+            
+            string $trashMesh = `createNode mesh`;
+            string $trashMeshParent[0] = `listRelatives -p $trashMesh`;  
+            string $assignedTrashMesh[] = `parent -r -s $trashMesh $each`;   
+            
+            string $conn[] = `listConnections -source 1 -shapes 1 $network`;   
+
+            parent -s -r $conn[0] $unparented[0];  
+            parent -r $unparented[0] $each; 
+            delete $network;   
+            delete $assignedTrashMesh;    
+            delete $trashMeshParent[0];            
+            $each = $childGrp;
+            string $eachParent[0] = `listRelatives -p $each`;  
+            $eachParent[0] = `rename $eachParent[0] ($eachParent[0] + "_noisey_ctrl")`;
+
+        }
+        else if($cgVal  == 1)
+        {            
+            float $tx = `getAttr ($each + ".translateX")`;
+            float $ty = `getAttr ($each + ".translateY")`;
+            float $tz = `getAttr ($each + ".translateZ")`;
+            float $rx = `getAttr ($each + ".rotateX")`;
+            float $ry = `getAttr ($each + ".rotateY")`;
+            float $rz = `getAttr ($each + ".rotateZ")`;
+            float $scx = `getAttr ($each + ".scaleX")`;
+            float $scy = `getAttr ($each + ".scaleY")`;  
+            float $scz = `getAttr ($each + ".scaleZ")`;
+            float $shyz = `getAttr ($each + ".shearYZ")`;
+            float $shxy = `getAttr ($each + ".shearXY")`;
+            float $shxz = `getAttr ($each + ".shearXZ")`;  
+            
+
+            setAttr ($each + ".rotateZ") 0;
+            setAttr ($each + ".translateX") 0;
+            setAttr ($each + ".translateY") 0;
+            setAttr ($each + ".translateZ") 0;
+            setAttr ($each + ".rotateX") 0;
+            setAttr ($each + ".rotateY") 0;
+            setAttr ($each + ".scaleZ") 1;
+            setAttr ($each + ".scaleX") 1;
+            setAttr ($each + ".scaleY") 1;  
+            setAttr ($each + ".shearYZ") 0;
+            setAttr ($each + ".shearXY") 0;
+            setAttr ($each + ".shearXZ") 0;    
+            
+            string $network = `createNode network`;
+            connectAttr -f ($each + ".message") ($network + ".affectedBy[0]");           
+            $parentGrp = `group -name "noisey_node_#" $each`;    
+            string $conn[] = `listConnections -source 1 $network`;  
+            $each = $conn[0];
+
+            setAttr ($parentGrp + ".rotateZ") $rz;
+            setAttr ($parentGrp + ".translateX") $tx;
+            setAttr ($parentGrp + ".translateY") $ty;
+            setAttr ($parentGrp + ".translateZ") $tz;
+            setAttr ($parentGrp + ".rotateX") $rx;
+            setAttr ($parentGrp + ".rotateY") $ry;
+            setAttr ($parentGrp + ".scaleZ") $scz;
+            setAttr ($parentGrp + ".scaleX") $scx;
+            setAttr ($parentGrp + ".scaleY") $scy;  
+            setAttr ($parentGrp + ".shearYZ") $shyz;
+            setAttr ($parentGrp + ".shearXY") $shxy;
+            setAttr ($parentGrp + ".shearXZ") $shxz;  
+
+            delete $network;
+        }  
+        else if($cgVal  == 2) 
+        {
+            //string $firstParent = firstParentOf($each);
+            $each = `rename $each ($short[$i] + "_noisey_node")`;
+        }
+        
+        string $firstParent = firstParentOf($each);
+        string $ps_expressionString = ("float $GlOff = "+$firstParent+".GlobalOffset;\n\n");
+        if($firstParent == "")
+        {
+            print "It looks like there isn't a parent node above your selected object.  Please read instruction window for further info.";
+            catchQuiet(`inViewMessage -smg "It looks like there isn't a parent node above your selected object. \nPlease read instruction window for further info." -pos "topCenter" -bkc 0x00000000 -fade`); 
+            headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 "It looks like there isn't a parent node above your selected object.  Please read instruction window for further info.";
+            error "It looks like there isn't a parent node above your selected object.  Please read instruction window for further info.";
+        }
+        if($trVal == 0 &&  $roVal==0 && $scVal==0 && $shVal==0 )
+        {
+            print "You have to have at least one checkbox checked: Translate, Rotate, Scale, or Shear";
+            catchQuiet(`inViewMessage -smg "You have to have at least one checkbox checked: Translate, Rotate, Scale, or Shear" -pos "topCenter" -bkc 0x00000000 -fade`); 
+            headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 "You have to have at least one checkbox checked: Translate, Rotate, Scale, or Shear";
+            error "You have to have at least one checkbox checked: Translate, Rotate, Scale, or Shear";
+        }
+        $parents[$i] = $firstParent;
+
+        catchQuiet(`addAttr -ln "GlobalOffset"  -at double  -dv 0.0 $firstParent`);
+        catchQuiet(`setAttr -e -keyable true ($firstParent + ".GlobalOffset")`);
+
+        if($trVal == 1)
+        {
+            catchQuiet(`addAttr -ln "TranslateMagnitude"  -at double  -dv 0.5 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".TranslateMagnitude")`);
+            catchQuiet(`addAttr -ln "TranslateOffset"  -at double  -dv 0.0 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".TranslateOffset")`);
+            catchQuiet(`addAttr -ln "TranslateSeed"  -at double  -dv (rand(0,5000)) $firstParent`);
+            catchQuiet(`setAttr -e -keyable false -cb true($firstParent + ".TranslateSeed")`); 
+            catchQuiet(`setAttr -lock true ($firstParent + ".TranslateSeed")`); 
+            $ps_expressionString += 
+            (
+                "float $T_mag = "+$firstParent+".TranslateMagnitude;\n"+
+                "float $T_offset = "+$firstParent+".TranslateOffset;\n"+
+                "float $T_seed = "+$firstParent+".TranslateSeed;\n"+
+                "translateX = sin($GlOff+$T_offset+$T_seed)*$T_mag*noise($GlOff+$T_offset+$T_seed);\n"+
+                "translateY = cos($GlOff+$T_offset*1.3+$T_seed)*$T_mag*noise($GlOff+$T_offset*1.3+$T_seed);\n"+
+                "translateZ = sin($GlOff+$T_offset*1.1+$T_seed)*$T_mag*noise($GlOff+$T_offset*1.1+$T_seed);\n"  +
+                "\n" 
+            );
+
+        }
+        //
+        if($roVal == 1)
+        {
+            catchQuiet(`addAttr -ln "RotateMagnitude"  -at double  -dv 90.0 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".RotateMagnitude")`);
+            catchQuiet(`addAttr -ln "RotateOffset"  -at double  -dv 0.0 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".RotateOffset")`);
+            catchQuiet(`addAttr -ln "RotateSeed"  -at double  -dv (rand(0,5000)) $firstParent`);
+            catchQuiet(`setAttr -e -keyable false -cb true ($firstParent + ".RotateSeed")`); 
+            catchQuiet(`setAttr -lock true ($firstParent + ".RotateSeed")`); 
+            $ps_expressionString +=
+            (
+                "float $R_mag = "+$firstParent+".RotateMagnitude;\n"+
+                "float $R_offset = "+$firstParent+".RotateOffset;\n"+
+                "float $R_seed = "+$firstParent+".RotateSeed;\n"+
+                "rotateX = 0.5 * sin($GlOff+$R_offset+$R_seed)*$R_mag*noise($GlOff+$R_offset+$R_seed);\n"+
+                "rotateY = 0.5 * cos($GlOff+$R_offset*1.3+$R_seed)*$R_mag*noise($GlOff+$R_offset*1.3+$R_seed);\n"+
+                "rotateZ = 0.5 * sin($GlOff+$R_offset*1.1+$R_seed)*$R_mag*noise($GlOff+$R_offset*1.1+$R_seed);\n" +
+                "\n" 
+            );   
+
+
+        }
+        //
+        if($scVal == 1)
+        {
+            catchQuiet(`addAttr -ln "ScaleMagnitude"  -at double  -dv 0.3 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".ScaleMagnitude")`);
+            catchQuiet(`addAttr -ln "ScaleOffset"  -at double  -dv 0.0 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".ScaleOffset")`);
+            catchQuiet(`addAttr -ln "ScaleUniform" -at bool  $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".ScaleUniform") 1`);
+            catchQuiet(`addAttr -ln "ScaleSeed"  -at double  -dv (rand(0,5000)) $firstParent`);
+            catchQuiet(`setAttr -e -keyable false -cb true ($firstParent + ".ScaleSeed")`); 
+            catchQuiet(`setAttr -lock true ($firstParent + ".ScaleSeed")`); 
+
+            $ps_expressionString += 
+            (
+                "if("+$firstParent+".ScaleUniform == 0)\n" + 
+                "{\n" + 
+                "\tfloat $Sc_mag = "+$firstParent+".ScaleMagnitude;\n " +
+                "\tfloat $Sc_offset = "+$firstParent+".ScaleOffset;\n" + 
+                "\tfloat $Sc_seed = "+$firstParent+".ScaleSeed;\n " +
+                "\tscaleX = 1 + sin($GlOff+$Sc_offset+$Sc_seed)*$Sc_mag*noise($GlOff+$Sc_offset+$Sc_seed);\n " +
+                "\tscaleY = 1 + cos($GlOff+$Sc_offset*1.3+$Sc_seed)*$Sc_mag*noise($GlOff+$Sc_offset*1.3+$Sc_seed);\n " +
+                "\tscaleZ = 1 + sin($GlOff+$Sc_offset*1.1+$Sc_seed)*$Sc_mag*noise($GlOff+$Sc_offset*1.1+$Sc_seed);\n " +
+                "}\n " +
+                "else\n " +
+                "{\n " +
+                "\tfloat $Sc_mag = "+$firstParent+".ScaleMagnitude;\n " +
+                "\tfloat $Sc_offset = "+$firstParent+".ScaleOffset;\n " +
+                "\tfloat $Sc_seed = "+$firstParent+".ScaleSeed;\n " +
+                "\tscaleX = scaleY = scaleZ = 1 + sin($GlOff+$Sc_offset+$Sc_seed)*$Sc_mag*noise($GlOff+$Sc_offset+$Sc_seed);\n\n " +
+                "}\n\n" 
+            );
+
+
+        }
+        //
+        if($shVal == 1)
+        {
+            catchQuiet(`addAttr -ln "ShearMagnitude"  -at double  -dv 0.3 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".ShearMagnitude")`);
+            catchQuiet(`addAttr -ln "ShearOffset"  -at double  -dv 0.0 $firstParent`);
+            catchQuiet(`setAttr -e -keyable true ($firstParent + ".ShearOffset")`);
+            catchQuiet(`addAttr -ln "ShearSeed"  -at double  -dv (rand(0,5000)) $firstParent`);
+            catchQuiet(`setAttr -e -keyable false -cb true ($firstParent + ".ShearSeed")`); 
+            catchQuiet(`setAttr -lock true ($firstParent + ".ShearSeed")`); 
+            catchQuiet(`setAttr -k on ($each + ".shearXY")`); 
+            catchQuiet(`setAttr -k on ($each + ".shearXZ")`); 
+            catchQuiet(`setAttr -k on ($each + ".shearYZ")`); 
+            $ps_expressionString +=
+            (
+                "float $Sh_mag = "+$firstParent+".ShearMagnitude;\n"+
+                "float $Sh_offset = "+$firstParent+".ShearOffset;\n"+
+                "float $Sh_seed = "+$firstParent+".ShearSeed;\n"+
+                "shearXY = sin($GlOff+$Sh_offset+$Sh_seed)*$Sh_mag*noise($GlOff+$Sh_offset+$Sh_seed);\n"+
+                "shearXZ = cos($GlOff+$Sh_offset*1.3+$Sh_seed)*$Sh_mag*noise($GlOff+$Sh_offset*1.3+$Sh_seed);\n"+
+                "shearYZ = sin($GlOff+$Sh_offset*1.1+$Sh_seed)*$Sh_mag*noise($GlOff+$Sh_offset*1.1+$Sh_seed);\n" +
+                "\n"              
+            );
+        }
+        //
+        expression 
+            -s $ps_expressionString                  
+            -o $each
+            -ae 1
+            -n ("ps_noiseyEXPR#")
+            -uc all ;
+        $i++;
+    }
+    catchQuiet(`select -r $parents`);
+    print ( (size($parents)) + ": nodes are now \"noisey\"" );
+    catchQuiet(`inViewMessage -smg ( (size($parents)) + ": nodes are now \"noisey\"" ) -pos "topCenter" -bkc 0x00000000 -fade`); 
+    headsUpMessage -time 3 -verticalOffset -40 -horizontalOffset 0 ( (size($parents)) + ": nodes are now \"noisey\"" );
+}
+
+
+global proc ps_closeNoiseyNodeWdw()
+{
+    if (`window -q -exists "ps_noiseyTransformNodesWdw"`) deleteUI -window "ps_noiseyTransformNodesWdw";
+}
+
+global proc int ps_ccb(string $ps_chkbx) // check.check.box
+{
+    
+    int $ps_val = `checkBox -q -v $ps_chkbx`;
+    //print $ps_val;
+    return $ps_val;
+}
+
+
+ps_noiseyNodes;

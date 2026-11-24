@@ -1,0 +1,194 @@
+// Attribute Editor layout for stentGen
+
+// ---- layout[]: stacked bottom to top, each its pieces going around, times around / up, up offset
+global proc AEstentLayoutsNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 4 AEstentLayoutCol;
+    setParent ..;
+    AEstentLayoutsReplace $plug;
+}
+
+global proc AEstentLayoutsReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    setParent AEstentLayoutCol;
+    string $kids[] = `columnLayout -q -childArray AEstentLayoutCol`;
+    for ($k in $kids) deleteUI $k;
+    int $ids[] = `getAttr -multiIndices ($node + ".layout")`;
+    int $n = 0;
+    for ($i in $ids) {
+        $n++;
+        string $e = $node + ".layout[" + $i + "]";
+        string $names[];
+        clear $names;
+        int $pj[];
+        clear $pj;
+        int $pids[] = `getAttr -multiIndices ($e + ".pattern")`;
+        for ($j in $pids) {
+            string $src[] = `listConnections -s 1 -d 0 ($e + ".pattern[" + $j + "].shape")`;
+            if (size($src)) { $names[size($names)] = $src[0]; $pj[size($pj)] = $j; }
+        }
+        frameLayout -label ("Layout " + $n + ($n == 1 ? "  (bottom; sets the radius)" : ""))
+            -collapsable 1 -marginWidth 4 -marginHeight 4;
+            columnLayout -adjustableColumn 1 -rowSpacing 2;
+            attrControlGrp -label "Times Up" -attribute ($e + ".timesUp") -annotation "Rows of this layout";
+            attrControlGrp -label "Up Offset" -attribute ($e + ".upOffset")
+                -annotation "Each row turns this far further round (left, seen from outside) than the row below";
+            attrControlGrp -label "Repeat" -attribute ($e + ".timesAround")
+                -annotation "How many times the patterns below (as one unit) repeat round the circle";
+            frameLayout -label "Patterns (going around, in order)" -collapsable 1 -marginWidth 4 -marginHeight 2;
+                columnLayout -adjustableColumn 1 -rowSpacing 1;
+                if (!size($names)) text -align "left" -label "  (none)";
+                for ($q = 0; $q < size($names); $q++) {
+                    string $pe = $e + ".pattern[" + $pj[$q] + "]";
+                    rowLayout -numberOfColumns 4 -columnWidth4 120 160 50 60 -columnAttach4 "right" "left" "both" "both";
+                        text -label ("Pattern " + ($q + 1) + "  ");
+                        text -align "left" -label $names[$q];
+                        button -label "Select" -command ("select -r " + $names[$q]);
+                        button -label "Remove" -command ("python(\"import tag_mesh_ops as tmo; tmo.remove_pattern('"
+                                                         + $node + "', " + $i + ", " + $pj[$q] + ")\"); AEstentLayoutsReplace "
+                                                         + $node + ".layout");
+                    setParent ..;
+                    attrControlGrp -label "Repeat" -attribute ($pe + ".repeat") -annotation "How many in a row";
+                }
+                rowLayout -numberOfColumns 3 -columnWidth3 120 150 110;
+                    text -label "";
+                    button -label "Add From Selection" -annotation "Adds the selected meshes after the others, in order"
+                        -command ("AEstentAddPatterns " + $node + " " + $i);
+                    button -label "Replace All" -annotation "The selected meshes, in selection order, replace the list"
+                        -command ("AEstentSetPatterns " + $node + " " + $i);
+                setParent ..;
+                setParent ..;
+            setParent ..;
+            rowLayout -numberOfColumns 3 -columnWidth3 120 110 100;
+                text -label "";
+                button -label "Select Patterns" -enable (size($names) > 0)
+                    -command ("select -r " + stringArrayToString($names, " "));
+                button -label "Remove Layout" -command ("AEstentRemoveLayout " + $node + " " + $i);
+            setParent ..;
+            setParent ..;
+        setParent ..;
+    }
+    rowLayout -numberOfColumns 2 -columnWidth2 120 200;
+        text -label "";
+        button -label "Add Layout From Selection" -annotation "A new layout on top, from the selected meshes in order"
+            -command ("AEstentAddLayout " + $node);
+    setParent ..;
+}
+
+proc string[] AEstentSelectedMeshes()
+{
+    string $meshes[];
+    for ($s in `ls -sl -o`)
+        if (`nodeType $s` == "mesh" || size(`listRelatives -s -ni -type mesh $s`)) $meshes[size($meshes)] = $s;
+    return $meshes;
+}
+
+global proc AEstentSetPatterns(string $node, int $i)
+{
+    string $meshes[] = AEstentSelectedMeshes();
+    if (!size($meshes)) { warning "Select the pattern meshes, in order."; return; }
+    python("import tag_mesh_ops as tmo; tmo.set_layout_patterns('" + $node + "', " + $i + ", ['"
+           + stringArrayToString($meshes, "', '") + "'])");
+    AEstentLayoutsReplace ($node + ".layout");
+}
+
+global proc AEstentAddPatterns(string $node, int $i)
+{
+    string $meshes[] = AEstentSelectedMeshes();
+    if (!size($meshes)) { warning "Select the pattern meshes to add, in order."; return; }
+    python("import tag_mesh_ops as tmo; tmo.add_patterns('" + $node + "', " + $i + ", ['"
+           + stringArrayToString($meshes, "', '") + "'])");
+    AEstentLayoutsReplace ($node + ".layout");
+}
+
+global proc AEstentColors(string $node)
+{
+    python("import tag_mesh_ops as tmo; tmo.stent_colors('" + $node + "')");
+}
+
+global proc AEstentColorsNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2;
+        text -align "left" -font "smallPlainLabelFont" -label
+            "  Each pattern gets a \"stent\" colour set when it's added (paint it with Paint Vertex Color):";
+        checkBoxGrp -numberOfCheckBoxes 1 -label "Use Red" -label1 "stiff (1) .. bends (0)" -annotation
+            "Red: how stiff the material is. Bendy (dark) parts give width and arch so the rest can close further. Only with Close Gaps above 0 and Stiffness below 1. Off: worked out from the shape."
+            AEstentUseRed;
+        checkBoxGrp -numberOfCheckBoxes 1 -label "Use Green" -label1 "push out (1) / in (0), 0.5 stays" -annotation
+            "Green: pushes vertices out (1) or in (0) by Push Distance, while the stent is open (fading out as Close Gaps closes it). Off: no push."
+            AEstentUseGreen;
+        checkBoxGrp -numberOfCheckBoxes 1 -label "Use Blue" -label1 "weld points (only blue welds)" -annotation
+            "Blue: weld points. Only vertices with blue over 0.5 weld to their neighbours, so edges that touch but shouldn't join stay apart. Off: everything in Weld Distance welds."
+            AEstentUseBlue;
+        rowLayout -numberOfColumns 2 -columnWidth2 145 200;
+            text -label "";
+            button -label "Reset Colours On Patterns" -annotation
+                "Replaces the stent colour set on every pattern (your painting is lost): red from the shape, green 0.5, blue on the edges. Also shades the patterns so the colours show."
+                AEstentColorsBtn;
+        setParent ..;
+    setParent ..;
+    AEstentColorsReplace $plug;
+}
+
+global proc AEstentColorsReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    button -e -command ("AEstentColors " + $node) AEstentColorsBtn;
+    connectControl -index 2 AEstentUseRed ($node + ".useRed");
+    connectControl -index 2 AEstentUseGreen ($node + ".useGreen");
+    connectControl -index 2 AEstentUseBlue ($node + ".useBlue");
+}
+
+global proc AEstentAddLayout(string $node)
+{
+    string $meshes[] = AEstentSelectedMeshes();
+    if (!size($meshes)) { warning "Select the pattern meshes for the new layout, in order."; return; }
+    // starts with the times around of the layout below
+    int $ids[] = `getAttr -multiIndices ($node + ".layout")`;
+    int $around = size($ids) ? `getAttr ($node + ".layout[" + $ids[size($ids) - 1] + "].timesAround")` : 8;
+    python("import tag_mesh_ops as tmo; tmo.add_layout('" + $node + "', ['" + stringArrayToString($meshes, "', '")
+           + "'], around=" + $around + ")");
+    AEstentLayoutsReplace ($node + ".layout");
+}
+
+global proc AEstentRemoveLayout(string $node, int $i)
+{
+    removeMultiInstance -b 1 ($node + ".layout[" + $i + "]");
+    AEstentLayoutsReplace ($node + ".layout");
+}
+
+global proc AEstentGenTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Global" -collapse 0;
+        editorTemplate -label "Around Axis" -addControl "aroundAxis";
+        editorTemplate -label "Up Axis" -addControl "upAxis";
+        editorTemplate -label "Close Gaps" -addControl "closeGaps";
+        editorTemplate -label "Stiffness" -addControl "stiffness";
+        editorTemplate -label "Push Distance" -addControl "pushDistance";
+        editorTemplate -addSeparator;
+        editorTemplate -addControl "weld";
+        editorTemplate -addControl "weldDistance";
+        editorTemplate -addControl "smoothingAngle";
+        editorTemplate -addSeparator;
+        editorTemplate -addControl "radius";
+        editorTemplate -addControl "height";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Control Colours" -collapse 0;
+        editorTemplate -callCustom "AEstentColorsNew" "AEstentColorsReplace" "useRed";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Layouts (bottom to top)" -collapse 0;
+        editorTemplate -callCustom "AEstentLayoutsNew" "AEstentLayoutsReplace" "layout";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Output" -collapse 0;
+        editorTemplate -addControl "tagPrefix";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "layout";
+    editorTemplate -suppress "useGreen";
+    editorTemplate -suppress "useBlue";
+    editorTemplate -suppress "outMesh";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

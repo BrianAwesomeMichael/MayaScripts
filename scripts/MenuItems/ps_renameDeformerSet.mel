@@ -1,0 +1,66 @@
+
+
+proc string[] ps_collectDeformerSetsNames()
+{
+	string $names[];
+	string $deformerName[];
+	string $nodeType;
+	string $defsAndTweaks[] = `listSets -type 2 `; // deformers and tweaks
+	for ($each in $defsAndTweaks)
+	{
+		$deformerName = `listConnections ($each + ".usedBy[0]")`;
+		$nodeType = `nodeType $deformerName`;
+		if($nodeType != "tweak" ) stringArrayInsertAtIndex (size($names))  $names  $each ;
+	}
+	return $names;
+}
+
+
+global proc ps_renameSelectedDeformerSet()
+{
+    string $sel[] = `ls -sl -fl`;
+	string $deformerName[];
+	string $geo[];
+	string $nodeType;
+	if ( ( size ( $sel ) ) == 0 ) ps_talkToUser "Please select deformerSet(s) then run script again.";
+	for($node in $sel)
+	{
+		$nodeType = `nodeType $node`;
+		if($nodeType == "objectSet")
+		{
+			$deformerName = `listConnections ($node + ".usedBy[0]")`;
+			$geo = `deformer -q -g $deformerName[0]	`;
+			rename $node ( $geo[0] + "_" + $deformerName[0] + "_Set");
+		}
+		else
+		{
+			ps_talkToUser "Please select deformerSet(s) then run script again.";
+		}
+	}    
+}
+
+
+
+global proc ps_renameAllDeformerSet()
+{
+    string $sel[] = `ps_collectDeformerSetsNames`;
+	string $deformerName[];
+	string $geo[];
+	string $nodeType;
+	if ( ( size ( $sel ) ) == 0 ) ps_talkToUser "Please select deformerSet(s) then run script again.";
+	for($node in $sel)
+	{
+		$nodeType = `nodeType $node`;
+		if($nodeType == "objectSet")
+		{
+			$deformerName = `listConnections ($node + ".usedBy[0]")`;
+			$geo = `deformer -q -g $deformerName[0]	`;
+			rename $node ( $geo[0] + "_" + $deformerName[0] + "_Set");
+		}
+		else
+		{
+			ps_talkToUser "Please select deformerSet(s) then run script again.";
+		}
+	}    
+}
+

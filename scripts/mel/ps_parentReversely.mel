@@ -1,0 +1,11 @@
+
+global proc ps_parentReversely()
+// parent reversely mel script
+{
+    string $sel[] = `ls -sl`;
+    int $size = (size($sel));
+    for($i=1;$i<($size);$i++)
+    {
+        parent $sel[$i] $sel[0];
+    }
+}

@@ -1,0 +1,15 @@
+global proc ps_showSelectionHighlightingInView()
+{
+    string $modelPanel = `getPanel -wf`;
+    $isOn = `modelEditor -q -sel $modelPanel`;
+    if($isOn)
+    {
+        modelEditor -e -sel false $modelPanel;
+        ps_talkToUser "Sel. Highlight Off";
+    }
+    else
+    {
+        modelEditor -e -sel true $modelPanel;
+        ps_talkToUser "Sel. Highlight On";
+    }
+}

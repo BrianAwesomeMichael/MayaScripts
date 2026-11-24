@@ -1,0 +1,13 @@
+
+global proc ps_keyTangentLinear()
+	{
+		keyTangent -itt linear -ott linear;
+	}
+global proc ps_keyTangentFlat()
+	{	
+		keyTangent -itt flat -ott flat;
+	}
+global proc ps_keyTangentSpline()
+	{	
+		keyTangent -itt spline -ott spline;
+	}

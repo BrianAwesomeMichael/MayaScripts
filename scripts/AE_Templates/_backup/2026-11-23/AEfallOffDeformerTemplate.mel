@@ -1,0 +1,76 @@
+global proc AEfallOffDeformerTemplate( string $nodeName )
+{
+    
+	
+	int $version = `about -api` ;
+	if ($version >= 20230000)
+	{
+		
+		editorTemplate -beginLayout "FallOff Deformer Controls" -collapse 0;
+			AEaddRampControl( $nodeName + ".fallOffRamp" );
+			editorTemplate -addControl "inputTweakSpace" ;
+			editorTemplate -addControl "geometryTweakSpace" ;
+			editorTemplate -addControl "InputTypeEnum" ;
+			editorTemplate -addControl "inputTweak" ;
+		editorTemplate -endLayout;
+		
+		editorTemplate -beginLayout "Vertex Colors" -collapse 1;
+			editorTemplate -addControl "enableColors" ;
+			editorTemplate -addControl "colorMode" ;
+			AEaddRampControl( $nodeName + ".VertexColorRamp" );
+		editorTemplate -endLayout;
+
+		editorTemplate -beginLayout "Performance" -collapse 1;
+			editorTemplate -addControl "blockGPU";
+			editorTemplate -addControl "enableMultiThread" ;
+			editorTemplate -addControl "threadsToUse" ;
+		editorTemplate -endLayout;
+		
+		AEpythonDefinedTemplate "weightgeometryfilter" $nodeName; //mpxdeformernode  
+	}
+	else{
+		editorTemplate -beginScrollLayout;
+		editorTemplate -beginLayout "FallOff Deformer Controls" -collapse 0;
+			AEaddRampControl( $nodeName + ".fallOffRamp" );
+			editorTemplate -addControl "inputTweakSpace" ;
+			editorTemplate -addControl "geometryTweakSpace" ;
+			editorTemplate -addControl "InputTypeEnum" ;
+			editorTemplate -addControl "inputTweak" ;
+		editorTemplate -endLayout;
+		
+		editorTemplate -beginLayout "Vertex Colors" -collapse 1;
+			editorTemplate -addControl "enableColors" ;
+			editorTemplate -addControl "colorMode" ;
+			AEaddRampControl( $nodeName + ".VertexColorRamp" );
+		editorTemplate -endLayout;
+
+		editorTemplate -beginLayout "Performance" -collapse 1;
+			editorTemplate -addControl "blockGPU";
+			editorTemplate -addControl "enableMultiThread" ;
+			editorTemplate -addControl "threadsToUse" ;
+		editorTemplate -endLayout;
+
+		AEdeformFuncCommon $nodeName;
+		editorTemplate -beginLayout "Connected Attributes" -collapse 1;
+			editorTemplate -addControl "outterRadius" ;
+			editorTemplate -addControl "innerRadius" ;
+			editorTemplate -addControl "shapeHeight" ;
+			editorTemplate -addControl "inputShape" ;
+		editorTemplate -endLayout;
+		
+		editorTemplate -beginLayout "Currently Unused" -collapse 1;
+			editorTemplate -addControl "inputMeshFalloff" ;
+			editorTemplate -addControl "WorldFalloffPosition" ;
+		editorTemplate -endLayout;
+		
+		editorTemplate -addExtraControls;
+		editorTemplate -endLayout;
+		
+		editorTemplate -endScrollLayout;
+	}
+	//
+	// include/call base class/node attributes
+	//AEweightGeometryFilterTemplate $nodeName;
+	
+		
+}

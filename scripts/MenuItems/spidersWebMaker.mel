@@ -1,0 +1,2872 @@
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure will return string array based on selected objects and specified $objType
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc string[] swm_checkSelection (string $objType)
+{
+    //get current selected object that is particle or transform type
+    string $selection[] =`ls -selection -long -type $objType -type "transform"` ;
+    
+    //return 0 if nothing selected
+    if ( size($selection) < 1 ) return {} ;
+    
+    //particle transforms container
+    string $particleSystems[] ;
+    
+    //go through each object and get it real type
+    for ( $selObj in $selection )
+    {
+        string $selectionType = `nodeType $selObj`;
+        if ( $selectionType == $objType ) 
+        {
+            //get shape node transform
+            string $curObjTrasform[] = `listRelatives -parent -fullPath -type "transform" $selObj` ;
+            $particleSystems[size($particleSystems)] =  $curObjTrasform[0] ;
+            continue ;
+        }
+        //get $selObj - selectedObject children
+        string $curObjShapes[] = `listRelatives -children -shapes -path $selObj` ;
+        //if there is no shapes under transform go to next object
+        if ( size($curObjShapes) < 1 ) continue ;
+        //get shape type
+        string $shapeType = `nodeType $curObjShapes[0]`;
+        //if
+        if ( $shapeType == $objType )
+        {
+            $particleSystems[size($particleSystems)] =  $selObj ;
+        }
+    }
+    //avoid return error so remove any duplicates
+    //we use stringArrayRemoveDuplicates at the end of proc. because if user select transformNode and shapeNode from one particle system
+    //function will return transformNode and the same transformNode derived from shapeNode
+    return stringArrayRemoveDuplicates($particleSystems) ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//change particle display style on particle $object
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_particleDisplay ( float $size , string $type , float $color[] , string $object)
+{
+    //get $object shape node
+    string $objectShapes[1] = `listRelatives -children -shapes -fullPath -type "particle" $object` ;
+
+    string $attributeArray[5] = { "radius" , "pointSize" , "colorRed" , "colorGreen" , "colorBlue" } ;
+    string $attributeType[5] = { "float" , "long" , "double" , "double" , "double" } ;
+    
+    
+    int $typeValue = 0 ;
+    //for any attribute from $attributeArray check if attribute exists
+    for ( $attr in $attributeArray )
+    {
+        //check if attribute already exists
+        if ( !`objExists ( $objectShapes[0] +"." +$attr )` )
+        {
+            //if not
+            print ("we haven't got attribute -- " +$attr +" so let's add it\n" ) ;
+            //add non existing attribute
+            addAttr -longName $attr -attributeType $attributeType[$typeValue] $objectShapes[0] ;
+        }
+        //increment $typeValue var to get proper type (from $attributeType var) when creating attribute
+        ++$typeValue ;
+    }
+    
+    //set current attribute value
+    setAttr ( $objectShapes[0] +".radius" ) $size ;
+    setAttr ( $objectShapes[0] +".pointSize" ) ((int)$size) ;
+    setAttr ( $objectShapes[0] +".colorRed" ) $color[0] ;
+    setAttr ( $objectShapes[0] +".colorGreen" ) $color[1] ;
+    setAttr ( $objectShapes[0] +".colorBlue" ) $color[2] ;
+    //renderAs type
+    if      ( $type == "points" ) setAttr ( $objectShapes[0] +".particleRenderType" ) 3 ;
+    else if ( $type == "spheres" ) setAttr ( $objectShapes[0] +".particleRenderType" ) 4 ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure will merge/combine two float arrays into one by taking first float[] argument and then adding
+//second float[] arg. that will give you ARRAY = {array01 elements, array02 elements}
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float[] swm_floatConcatenate (float $arr01[], float $arr02[] )
+{
+    float $result[] = {} ;
+    for ( $i in $arr01 ) $result[size($result)] = $i ;
+    for ( $i in $arr02 ) $result[size($result)] = $i ;
+    return $result ; 
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//compute distance between two points in space as vectors
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float swm_computeDistance ( vector $vec01 , vector $vec02)
+{
+    vector $tempVec = $vec01  -$vec02 ;
+    return `mag $tempVec`;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//combine particle system with percentage in range from 0.0 to 100.0 ... there is few ways to do it 
+// a) you can emit from few particle object to single particle shape by emitFromObject emitter
+// b) by mel scripting (getParticleAttr -array) creating particle at each position of each particle system
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_combineParticleSystem (string $particleSystemArray[], float $percentage)
+{
+    //get scene frame rate to emit all particles within one frame
+    float $frameRate = `swm_getSceneFrameRate` ;
+    //define final name for combined particle system
+    string $combinedSystemName = "" ;
+    //create particle container
+    string $particleContainer[2] = `particle -name ($combinedSystemName +"_combined")` ;
+    //particle emitters var to be used after set initialState
+    string $emitters[] = {} ;
+    //go through each particle system
+    for ($ps = 0 ; $ps < size($particleSystemArray) ; ++$ps)
+    {
+        //lets make index var to be able to go in reverse order
+        int $index = size($particleSystemArray) -$ps -1 ;
+        //
+        
+        //create object emitter for each particle system
+        //instead of single emitter per loop we could create a few of them by specifing string with emission objects ("particle1" "particle2")
+        //but this time lets use for loop
+        string $particleEmitter[2] = `emitter -type "omni" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+        - maxDistance 0.0 -rate $frameRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+        -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -randomDirection 0.0
+        -directionalSpeed 0.0 -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off $particleSystemArray[$ps]` ;
+        //
+        //append name to $emitters var
+        $emitters[size($emitters)] = $particleEmitter[1] ;
+        //connectAttr = connectDynamic - way of creating connection between "dynamics" nodes
+        connectDynamic -em $particleEmitter[1] $particleContainer[0] ;        
+        //add current particle name to final sting
+        $combinedSystemName += ($particleSystemArray[$ps] +"_") ;
+    }
+    //
+    //particle object rename
+    $combinedSystemName = `rename -ignoreShape $particleContainer[0] ($combinedSystemName +"_combined")` ;
+    $particleContainer[0] = $combinedSystemName ;
+    //
+    //set LevelOfDetail attribute to get percentage value
+    float $percentageValue = $percentage/100.0 ;
+    setAttr ($particleContainer[0] + ".levelOfDetail") $percentageValue ;
+    //
+    //go one simulation step forward
+    currentTime 1 ; currentTime 2 ;
+    //set initial state 
+    saveInitialState $particleContainer[0] ;
+    
+    //
+    setAttr ($particleContainer[0] + ".levelOfDetail") 1.0 ;
+    //delete emitter 
+    delete $emitters ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////
+//mixing up values order - just shuffling int array
+////////////////////////////////////////////////////////////////////////////////////////////
+global proc int[] swm_intShuffle (int $intArray[])
+{
+    //get array size
+    int $arraySize = size($intArray) ;
+    //go through each element
+    for ($i = 0 ; $i < $arraySize ; ++$i)
+    {
+        //get random array index to override value
+        int $rndIndex = rand($arraySize) ;
+        //get current index value
+        int $currentIndexVal = $intArray[$i] ;
+        //override current index value
+        $intArray[$i] = $intArray[$rndIndex] ;
+        //override random index value
+        $intArray[$rndIndex] = $currentIndexVal ;
+    }
+    //return and exit
+    return $intArray ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//proc will return vertices of object that creates specified $faceId with proper "creation" order
+//you can change return value to str or int
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc int[] swm_getFaceVerticesId(string $object, int $faceId)
+{
+    //convert face to vertexFace to get proper order
+    string $faceToVtx[]  = `polyListComponentConversion  -fromFace -toVertexFace ($object +".f[" +$faceId +"]")` ;
+    //use filterExpand to cast each vtx separately  (-selectionMask "Polygon Vertex Face" 70)
+    //we could also use "ls -selection -flatten"
+    string $allVtxFace[] = `filterExpand -expand true -selectionMask 70 $faceToVtx` ;
+    //ordered face vertices array
+    string $faceVtxStrArray[] ;
+    int $faceVtxIntArray[] ;
+    //for loop to get each vtxFace amd convert it to default vtx
+    for ($vtxFace = 0; $vtxFace< size($allVtxFace); ++$vtxFace)
+    {
+        //get vtx by converting faceVtx to vtx
+        string $curVtx[] = `polyListComponentConversion -fromVertexFace -toVertex $allVtxFace[$vtxFace]` ;
+        //append id as string to $faceVtxStrArray
+        $faceVtxStrArray[size($faceVtxStrArray)] = $curVtx[0] ;
+        
+        //split/tokenize curVtx to get id as int
+        string $buffer[2];
+        $numTokens = `tokenize $curVtx[0] "[]" $buffer`;
+        //append id as int to $faceVtxIntArray[]
+        $faceVtxIntArray[size($faceVtxIntArray)] = $buffer[1] ;
+        
+    }
+    //return and exit
+    return $faceVtxIntArray ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//proc will return single faced object that is $object's $faceId
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc string swm_duplicateFaceByObjCreation(string $object, int $faceId)
+{
+    string $name = ($object +"_faceID_" +$faceId +"_Geo") ;
+    string $POLYCREATE_CMD = ("polyCreateFacet -constructionHistory off -name " +$name +" -texture 1 -subdivision 1") ;
+    
+    //swm_getFaceVerticesId proc
+    int $vtxID[] = `swm_getFaceVerticesId $object $faceId` ;
+    
+    //go through each vtxId
+    for ( $id = 0; $id < size($vtxID); ++$id )
+    {
+        float $idPosition[3] = `xform -q -worldSpace -translation ($object +".vtx[" +$vtxID[$id] +"]")` ;
+        //add current point position to eval string 
+        $POLYCREATE_CMD += ( " -p " +$idPosition[0] +" " +$idPosition[1] +" " +$idPosition[2] ) ;
+    }
+    //add end of line to eval string 
+    $POLYCREATE_CMD += ";" ;
+    string $faceGeo[1] = `eval($POLYCREATE_CMD)` ;
+    
+    //return string
+    return $faceGeo[0] ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//return position of specified object's face center by specifing centerType,object and id of face
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float[] swm_getFaceCenter (string $centerType, string $object, int $faceId)
+{
+    switch ($centerType)
+    {
+        case "centroid":
+            //to get face center you can also use editMesh > addDivision (exponentialy,level 1,quads)
+            //you can also use editMesh > pokeFace
+            //create one faced object by using swm_duplicateFaceByObjCreation proc
+            string $faceGeo = `swm_duplicateFaceByObjCreation $object $faceId` ;
+            //center pivot of $faceGeo
+            xform -centerPivots $faceGeo ;
+            //calculate vtx count before using polyPoke(poke face)
+            int $vtxSize[1] =` polyEvaluate -vertex $faceGeo` ;
+            //append polyPoke node to create centroid point vtx
+            polyPoke  -localTranslate 0.0 0.0 0.0 -translate 0.0 0.0 0.0 -worldSpace on -constructionHistory on ($faceGeo +".f[0]") ;
+            //get position of vtx created by polyPoke
+            float $faceCenter[3] = `xform -q -worldSpace -translation ($faceGeo +".vtx[" +$vtxSize[0] +"]")` ;
+            
+            /*spaceLocator -p $faceCenter[0] $faceCenter[1] $faceCenter[2] ;*/
+            
+            //remove temporary geometry
+            delete $faceGeo ;
+            
+            //return and exit
+            return {$faceCenter[0] , $faceCenter[1] , $faceCenter[2]} ;
+            ///////////////////////////////////////////////////////////
+        case "bbCenter":
+            //polyEvaluate -boundingBoxComponent needs selection
+            select -r ($object + ".f[" +$faceId +"]") ;
+            //get boundingBox borders
+            float $faceBoundingBox[6] = `polyEvaluate -boundingBoxComponent ($object + ".f[" +$faceId +"]")` ;
+            //for each component get its min and max value and then divide it by two
+            float $faceCenterX = ($faceBoundingBox[0] + $faceBoundingBox[1])/2 ;
+            float $faceCenterY = ($faceBoundingBox[2] + $faceBoundingBox[3])/2 ;
+            float $faceCenterZ = ($faceBoundingBox[4] + $faceBoundingBox[5])/2 ;
+            
+            /*spaceLocator -p $faceCenterX $faceCenterY $faceCenterZ ;*/
+            
+            //return and exit
+            return {$faceCenterX , $faceCenterY , $faceCenterZ} ;
+            ///////////////////////////////////////////////////////////
+        default:
+            print "default" ;
+            return {0.0,0.0,0.0} ;
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//return specified $object bounding box position and scale - used e.g in volume sampler
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float[] swm_placeBoundingBox (string $object)
+{
+    float $boundingBoxPos[6] = `xform -q -worldSpace -boundingBox $object` ;
+    //compute boundingBox/object center
+    float $xPos = ($boundingBoxPos[0] + $boundingBoxPos[3])/2 ;
+    float $yPos = ($boundingBoxPos[1] + $boundingBoxPos[4])/2 ;
+    float $zPos = ($boundingBoxPos[2] + $boundingBoxPos[5])/2 ;
+    //
+    //compute boundingBox/object scale
+    float $xScl = abs ($boundingBoxPos[0] - $boundingBoxPos[3]) ;
+    float $yScl = abs ($boundingBoxPos[1] - $boundingBoxPos[4]) ;
+    float $zScl = abs ($boundingBoxPos[2] - $boundingBoxPos[5]) ;
+    //
+    //return and exit
+    return {$xPos,$yPos,$zPos,$xScl,$yScl,$zScl} ;
+
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//convert object edges to single curve - kind of slow algo.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc string swm_edgesToCurves (string $object)
+{
+    //get object edges number
+    int $numberOfEdges[1] = `polyEvaluate -edge $object` ;
+    //befor for loop create empty group for temporary curves
+    string $tmpGroup = `group -world -empty -name ($object +"_tmpCurves")` ;
+    //duplicateCurve for each edge to oe - objectEdge
+    for ( $oe = 0; $oe <$numberOfEdges[0] ; ++$oe)
+    {
+        //duplicateCurve
+        string $edgeCurve[1] = `duplicateCurve -constructionHistory off -range 0 -local off  ($object +".e[" +$oe +"]")` ; 
+        //parent curve under temp group
+        parent $edgeCurve[0] $tmpGroup ;
+    }
+    //get objects from group
+    string $tmpGroupObjects[] = `listRelatives -children -type "transform" $tmpGroup` ;
+    //perform attachCurve on  all objects
+    string $attachedCurve[1] = `attachCurve  -constructionHistory off -replaceOriginal off -keepMultipleKnots on -method 1 -blendBias 0.0 -blendKnotInsertion on -p 0.1 -name ($object +"_crvEdges") $tmpGroupObjects` ;
+    //delete temporary group
+    delete $tmpGroup ;
+    
+    //return
+    return $attachedCurve[0] ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//get curve U parameter at specified distance (and with specified tolerance)
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float swm_curveUParamAtDistance (string $curve, float $distance, float $tolerance)
+{
+    //curve min and max range/value
+    float $min = `getAttr ($curve + ".minValue")` ;
+    float $max = `getAttr ($curve + ".maxValue")` ;
+
+    //initial u position
+    float $u = 0.0 ;
+
+    //create arcLengthDimension node
+    $arcLengthDimensionShape = `arcLengthDimension ($curve +".u[" +$u +"]")` ;
+    $arcLengthDimensionTransform = `listRelatives -parent $arcLengthDimensionShape` ;
+
+    //get total curve length
+    setAttr ($arcLengthDimensionShape +".uParamValue") $max ;
+    float $curveLength = `getAttr ($arcLengthDimensionShape +".arcLength")` ;
+    
+
+    //if searched distance is below 0 or above total curve length return 0 and max
+    if ($distance <= 0.0 )
+    {
+        //remove arcLengthDimension nodes
+        delete $arcLengthDimensionTransform ;
+        //return value
+        return 0.0 ;
+    }
+    if ($distance >= $curveLength)
+    {
+        //remove arcLengthDimension nodes
+        delete $arcLengthDimensionTransform ;
+        //return value
+        return $max ;
+    }
+
+    //number of loop passes required to find specified distance
+    int $pass = 1 ;
+    
+    //while loop will go constantly until break command occurs in its block
+    //kind of quick sort
+    while (true)
+    {
+        //find center point between min and max u value
+        $u = ($min + $max)/2.0 ;
+        //place arcLengthDimensionShape at resultant $u
+        setAttr ($arcLengthDimensionShape +".uParamValue") $u ;
+        //get currve length at specified $u value
+        $curveLength = `getAttr ($arcLengthDimensionShape +".arcLength")` ;
+        //check distance between current $curveLength value and searched $distance with specified $tolerance
+        //if true we found uParam at specified distance -BREAK
+        if (abs($curveLength - $distance) < $tolerance) break;
+        //if not go to another if statement
+
+        //if current length (at uValue ) is above searched $distance set $max Value to current $u
+        //this will "internally change" cuver range
+        if ($curveLength > $distance) $max = $u ;
+        //but if searched $distance lies above current length set $min Value to be current $u
+        else $min = $u ;
+        
+        //pass counter
+        $pass++ ;
+    }
+    //remove arcLengthDimension nodes
+    delete $arcLengthDimensionTransform ;
+    return $u;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//create copy of specified curve but in specified (in %) range from 0.0 to 1.0 as 100%
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc string swm_curveInRange ( string $curve, float $start, float $end )
+{
+    if ( $start <= 0.0 && $end >= 1.0 ) return $curve ;
+    
+    //
+    //
+    //tolerance of swm_curveUParamAtDistance
+    float $tolerance = 0.01 ;    
+    //check curve real length
+    float $curveLength = `arclen -constructionHistory off $curve` ;
+    //calculate $startPosition
+    float $startDistance = $curveLength * $start ;
+    float $startUParam = `swm_curveUParamAtDistance $curve $startDistance $tolerance` ;
+    //calculate $endPosition
+    float $endDistance = $curveLength * $end ;
+    float $endUParam = `swm_curveUParamAtDistance $curve $endDistance $tolerance` ;
+    //
+    //curve detach at specified points
+    string $detachedCurves[] = `detachCurve -constructionHistory off -curveOnSurface on -replaceOriginal off -parameter $startUParam -parameter $endUParam -keep off -keep on -keep off $curve` ;
+    
+    //get rid of useless detached curve --
+    //determine curve form/type - Form (open = 0, closed = 1, periodic = 2)  
+    int $curveForm = `getAttr ($curve +".form")` ;
+    //open and closed create 3 curves from 2 dividing points
+    if ( $curveForm == 0 || $curveForm == 1 ) 
+    {
+        delete $detachedCurves[0] $detachedCurves[2] ;
+        $detachedCurves[0] = $detachedCurves[1] ;
+    }
+    //periodic after detaching will create 2 curves 
+    else
+    {
+        delete $detachedCurves[1] ;
+    }
+    //rename created part of the original curve
+    $detachedCurves[0] = `rename $detachedCurves[0] ($curve +"_part")` ;
+    return $detachedCurves[0] ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//insert any number of knots on curve in specified range - start and end in range od 0 1 - 0% - 100% of length
+//mode 0 will inset knots on curve  //mode 1 will return position of knots on curve //mode 2 will do both
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float[] swm_insertCurveKnots ( string $curveObject , float $start , float $end , int $spinsAmount , int $mode )
+{
+    //check curve real length
+    float $curveLength = `arclen -constructionHistory off $curveObject` ;
+    //calculate $startPosition
+    float $startDistance = $curveLength * $start ;
+    //calculate $endPosition
+    float $endDistance = $curveLength * $end ;
+    //calculate curveLength from startDist to endDist
+    float $chosenDistanceLength = abs ($endDistance - $startDistance) ;
+    //one section length between start and end distance
+    float $sectionLength = $chosenDistanceLength/($spinsAmount+1) ;
+    //tolerance of swm_curveUParamAtDistance
+    float $tolerance = 0.01 ;
+    
+    
+    //float $sectionDistance = $sectionLength ;
+    float $sectionDistance = $startDistance + $sectionLength ;
+    
+    float $knotsPositions[] = {} ;
+    //for loop -   s as spin
+    for ( $s = 0 ; $s < $spinsAmount ; ++$s )
+    {
+        
+        //print $s ; print " - " ; print $sectionDistance ; print "\n" ;
+        
+        //calls for swm_curveUParamAtDistance to get uParameter value at specified distance
+        float $uParamAtDistance = `swm_curveUParamAtDistance $curveObject $sectionDistance $tolerance` ;
+        //if mode is "insert knots"
+        if ( $mode == 0 )
+        {
+            //insert knot at uParamAtDistance value
+            insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots on -insertBetween off -replaceOriginal on  ( $curveObject + ".u[" +$uParamAtDistance +"]") ;
+        }
+        else if ( $mode == 1 )
+        {
+            //get knot position
+            float $currentKnotPosition[3] = `pointPosition -world ( $curveObject + ".u[" +$uParamAtDistance +"]")` ;
+            $knotsPositions = `swm_floatConcatenate $knotsPositions $currentKnotPosition` ;
+        }
+        else if ( $mode == 3 )
+        {
+            //insert knot at uParamAtDistance value
+            insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots on -insertBetween off -replaceOriginal on  ( $curveObject + ".u[" +$uParamAtDistance +"]") ;
+            //get knot position
+            float $currentKnotPosition[3] = `pointPosition -world ( $curveObject + ".u[" +$uParamAtDistance +"]")` ;
+            $knotsPositions = `swm_floatConcatenate $knotsPositions $currentKnotPosition` ;
+        }
+        else
+        {
+            print "wrong mode\n" ;
+            return {} ;
+        }
+        
+        $sectionDistance += $sectionLength ;
+    }
+    
+    /*
+    print "\n" ;
+    print $curveLength ; print " -curveLength\n" ;
+    
+    print $startDistance ; print " -startDist\n" ;
+    
+    print $endDistance ; print " -endDist\n" ;
+    
+    print $chosenDistanceLength ; print " -chosenDistanceLength\n" ;
+    
+    print $sectionLength ; print " -sectionLength\n" ;
+    */
+    
+    //be sure to return
+    return $knotsPositions ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//scene frame rate by using currentTime command
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc float swm_getSceneFrameRate ()
+{
+    //get current time(frame) value
+    float $currentTime = `currentTime -q` ;
+    //set current time to 1 second without animation update
+    currentTime -e "1sec" -update off ;
+    //read current frame value as scene fps
+    float $currentFPS = `currentTime -q` ;
+    //set curretn time to value "before procedure" without updating anim
+    currentTime -e $currentTime -update off ;
+    //return value
+    return $currentFPS ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//create particleSystem node with particles at specified positions ($positionArray)
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc string[] swm_createParticleArray ( float $positionArray[] )
+{
+    string $PARTICLE_CMD = "particle" ;
+    //division by 3 to get "particleCount" 3comonents xyz
+    for ($p = 0; $p < size($positionArray)/3 ; ++$p )
+    {
+        //multiplied by 3 because of same reason as above
+        int $baseIndex = $p * 3;
+        //get individual values from $positionArray and pass them to components
+        float $posX = $positionArray[$baseIndex] ;
+        float $posY = $positionArray[$baseIndex+1] ;
+        float $posZ = $positionArray[$baseIndex+2] ;
+        
+        //add current values to eval string $PARTICLE_CMD
+        $PARTICLE_CMD += (" -p " +$posX +" " +$posY +" " +$posZ) ;
+    }
+
+    //eval
+    string $particleNodes[2] = eval($PARTICLE_CMD) ;
+
+    //return and exit
+    return $particleNodes ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//proc. is evaluated inside of swm_applySamples and it is main procedure that will do sampling on specified element
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_sampleByParticle (string $distributionObjects[], string $componentType, float $count, int $seed, int $seedPerObj, float $start, float $end, int $spins)
+{
+    //
+    //
+    int $guiDerivedSeed = $seed ;
+    //
+    for ( $object in $distributionObjects )
+    {
+        //
+        //seed per object
+        if($seedPerObj) $seed = rand(0,$guiDerivedSeed) ;
+        //
+        //
+        //
+        switch ($componentType)
+        {
+            case "rotatePivot" :
+                //
+                //get object rotate pivot point
+                float $rotatePivotPosition[3] =  `xform -q -worldSpace -rotatePivot $object` ;            
+                //create particleNode with single point rPT -rotatePivotParticle
+                string $rPP[2] = `swm_createParticleArray $rotatePivotPosition` ;
+                //rename transform node only
+                $rPP[0] = `rename -ignoreShape $rPP[0] ($object +"_rotatePivot")`;
+                break;
+                //
+                //
+            case "boundingBoxCenter" :
+                //
+                //get object boundingBox
+                float $boundingBox[6] = `swm_placeBoundingBox $object` ;
+                //create particleNode with single point rPT -rotatePivotParticle
+                string $rPP[2] = `swm_createParticleArray {$boundingBox[0] , $boundingBox[1] , $boundingBox[2]}` ;
+                //rename transform node only
+                $rPP[0] = `rename -ignoreShape $rPP[0] ($object +"_boundingBoxCenter")`;
+                break;
+                //
+                //
+            case "vertex" :
+                //
+                //create soft body as duplicate to avoid needless/unnecessary vtx position querying -faster way I think
+                string $softBodyParticle[] = `soft -d $object` ;
+                //get particle parent before unparenting (geometry)
+                string $parentGeometryTranform[] = `listRelatives -parent -type "transform" $softBodyParticle[0]` ;
+                //get shapeNode (mesh/geometry) of object
+                string $parentGeometryShape[] = `listRelatives -shapes -noIntermediate -type "mesh" $parentGeometryTranform[0]` ;
+                //unparent particle trasform from duplicated geometry
+                $softBodyParticle = `parent -world $softBodyParticle` ;
+                //get softBody particleShape node (shapeNode)
+                string $softBodyParticleShape[1] = `listRelatives -shapes -type "particle" $softBodyParticle[0]` ;
+                //remove useless/unrequired connections from geometry to particleShape
+                //we should check for the connection first to avoid error
+                //instead of using disconnectAttr we can remove geo object
+                disconnectAttr ($softBodyParticleShape[0] +".targetGeometry") ("|" +$parentGeometryTranform[0] +"|" +$parentGeometryShape[0] +".inMesh") ;
+                disconnectAttr ("|" +$parentGeometryTranform[0] +"|" +$parentGeometryShape[0] +".worldMatrix") ($softBodyParticleShape[0] +".targetGeometryWorldMatrix") ;
+                //remove duplicated geometry
+                delete ("|" +$parentGeometryTranform[0]) ;
+                //rename particle transform node to avoid "More than one object matches name" error
+                $softBodyParticle[0] = `rename $softBodyParticle[0] ($object +"_vertex")` ;
+                break;
+                //
+                //
+            case "surface" :
+                //
+                //get scene FPS by swm_getSceneFrameRate proc
+                float $frameRate = `swm_getSceneFrameRate` ;
+                //calculate rate value to emit all particles in a single frame
+                float $emissionRate = $frameRate * $count ;
+                //
+                //create emitter $particleEmitter[2] - it returns also object that will emit
+                string $particleEmitter[2] = `emitter -type "surface" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+                - maxDistance 0.0 -rate $emissionRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+                -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -randomDirection 0.0
+                -directionalSpeed 0.0 -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off $object` ;
+                //create particle container
+                string $particleContainer[2] = `particle -name ($object +"_surface")` ;
+                //connectAttr - connectDynamic - way of creating connection between "dynamics" nodes
+                connectDynamic -em $particleEmitter[1] $particleContainer[0]; 
+                //set seed attribute
+                setAttr ($particleContainer[0] +".seed[0]") $seed ;
+                //
+                //go one simulation step forward
+                currentTime 1 ; currentTime 2 ;
+                //set initial state 
+                saveInitialState $particleContainer[0] ;
+                //delete emitter 
+                delete $particleEmitter[1] ;
+                break;
+                //
+                //
+            case "edge" :
+                //
+                //override object by converting object edges to curves 
+                $object = `swm_edgesToCurves $object` ;
+                //get scene FPS by swm_getSceneFrameRate proc
+                float $frameRate = `swm_getSceneFrameRate` ;
+                //calculate rate value to emit all particles in a single frame
+                float $emissionRate = $frameRate * $count ;
+                //
+                //create emitter $particleEmitter[2] - it returns also object that will emit
+                string $particleEmitter[2] = `emitter -type "curve" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+                - maxDistance 0.0 -rate $emissionRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+                -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -randomDirection 0.0
+                -directionalSpeed 0.0 -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off $object` ;
+                //create particle container
+                string $particleContainer[2] = `particle -name ($object +"_edge" )` ;
+                //connectAttr - connectDynamic - way of creating connection between "dynamics" nodes
+                connectDynamic -em $particleEmitter[1] $particleContainer[0]; 
+                //go one simulation step forward
+                currentTime 1 ; currentTime 2 ;
+                //set initial state 
+                saveInitialState $particleContainer[0] ;
+                //delete emitter 
+                delete $particleEmitter[1] ;
+                delete $object ;
+                break;
+                //
+                //
+            case "volume" :
+                //
+                //define particle expression
+                string $particleExpression = "" ;
+                //get scene FPS by swm_getSceneFrameRate proc
+                float $frameRate = `swm_getSceneFrameRate` ;
+                //calculate rate value to emit all particles in a single frame
+                float $emissionRate = $frameRate * $count ;
+                //
+                //create emitter $particleEmitter[2] - it returns also object that will emit
+                string $particleEmitter[2] = `emitter -type "volume" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+                - maxDistance 0.0 -rate $emissionRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+                -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -volumeShape "cube"  -volumeOffset 0.0 0.0 0.0 
+                -awayFromCenter 0.0 -awayFromAxis 0.0 -aroundAxis 0.0 -alongAxis 0.0 -randomDirection 0.0 -directionalSpeed 0.0 
+                -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off $object` ;
+                //create particle container
+                string $particleContainer[2] = `particle -name ($object +"_volume")` ;
+                //connectAttr - connectDynamic - way of creating connection between "dynamics" nodes
+                connectDynamic -em $particleEmitter[1] $particleContainer[0]; 
+                //unparent emitter from object
+                parent -world $particleEmitter[1] ;
+                //get connected geoConnector name
+                string $sourceConnections[] = `listConnections -s on -d off ($particleEmitter[1] +".translate")` ;
+                //remove connection to translation
+                disconnectAttr ($sourceConnections[0] +".ownerCentroidLocal") ($particleEmitter[1] +".translate") ;
+                //get bounding box position and scale
+                float $bb[6] = `swm_placeBoundingBox $object` ;
+                //set attributes (pos,scl) for volume ermitter
+                xform -worldSpace -absolute -translation $bb[0] $bb[1] $bb[2] $particleEmitter[1] ;
+                //volumeEmitter scale is 1 from center to any side so it needs to be scaled by 0.5 to be 1unit long
+                xform -worldSpace -absolute -scale ($bb[3]*0.5) ($bb[4]*0.5) ($bb[5]*0.5) $particleEmitter[1] ;
+                //
+                //
+                //create closestPointOnMesh node to get nearestPoint info for every particle
+                //there is a few nearestPoint nodes --nearestPointOnMesh --closestPointOnMesh
+                //we will use closestPointOnMesh because nearest works as a plugin
+                string $nearestPointNode = `createNode closestPointOnMesh` ;
+                //get $object shapeNode 
+                string $objectShape[1] = `listRelatives -children -shapes -type "mesh" $object` ;
+                //make connection between mesh shapeNode and closestPointOnMesh
+                connectAttr -force ($objectShape[0] +".worldMesh[0]") ($nearestPointNode +".inMesh") ;
+                connectAttr -force ($objectShape[0] +".worldMatrix[0]") ($nearestPointNode +".inputMatrix") ;
+                //--
+                //set lifespanMode to be PP basis
+                setAttr ($particleContainer[1] +".lifespanMode") 3 ;
+                
+                //
+                //particle expression creation (lifespanPP)---------------------------------------------------------------
+                $particleExpression += "vector $particlePosition = position ;" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "setAttr " +$nearestPointNode +".inPositionX ($particlePosition.x) ;" +"\n" ;
+                $particleExpression += "setAttr " +$nearestPointNode +".inPositionY ($particlePosition.y) ;" +"\n" ;
+                $particleExpression += "setAttr " +$nearestPointNode +".inPositionZ ($particlePosition.z) ;" +"\n" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "vector $nearestPointPosition = `getAttr " +$nearestPointNode +".position` ;" +"\n" ;
+                $particleExpression += "vector $nearestPointNormal = `getAttr " +$nearestPointNode +".normal` ;" +"\n" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "vector $nearestToParticle = position - $nearestPointPosition ;" +"\n" ;
+                $particleExpression += "vector $normalizedNearestToParticle = unit($nearestToParticle) ;" +"\n" ; 
+                $particleExpression += "\n" ;
+                $particleExpression += "float $dotProduct = `dot $nearestPointNormal $normalizedNearestToParticle` ;" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "\n" ;
+                $particleExpression += "if ($dotProduct > 0.0) lifespanPP = 0.0 ;" +"\n" ;
+                $particleExpression += "else lifespanPP = 10000.0 ;" ;
+                //end of particle expression-------------------------------------------------------------------------------
+                //append particle expression
+                dynExpression -c -s $particleExpression $particleContainer[1] ;
+                //set seed attribute
+                setAttr ($particleContainer[0] +".seed[0]") $seed ;
+                //go one simulation step forward
+                currentTime 1 ; currentTime 2 ;
+                //set initial state 
+                saveInitialState $particleContainer[0] ;
+                //delete emitter 
+                delete $particleEmitter[1] ;
+                break;
+                //
+                //
+            case "faceCenter" :
+                //
+                //number of object faces
+                int $facesNumber[1] = `polyEvaluate -face $object` ;
+                //create empty particle possitions array
+                float $positionArray[] = {} ;
+                //go through each face id and get its face center
+                for ($fId = 0; $fId <$facesNumber[0]; ++$fId)
+                {
+                    float $centerPosition[3] = `swm_getFaceCenter "centroid" $object $fId` ;
+                    //append values to $positionArray
+                    $positionArray[size($positionArray)] = $centerPosition[0] ;
+                    $positionArray[size($positionArray)] = $centerPosition[1] ;
+                    $positionArray[size($positionArray)] = $centerPosition[2] ;
+                }
+                //create particleNodes
+                string $rPP[2] = `swm_createParticleArray $positionArray` ;
+                //rename transform node only
+                $rPP[0] = `rename -ignoreShape $rPP[0] ($object +"_faceCenter")`;
+                break;
+                //
+                //
+            case "alongCurve-random" :
+                print "alongCrv\n" ;
+                //
+                //calling swm_curveInRange proc
+                string $tmpObj = `swm_curveInRange $object $start $end` ;
+                //
+                //get scene FPS by swm_getSceneFrameRate proc
+                float $frameRate = `swm_getSceneFrameRate` ;
+                //calculate rate value to emit all particles in a single frame
+                float $emissionRate = $frameRate * $count ;
+                //
+                //create emitter $particleEmitter[2] - it returns also object that will emit
+                string $particleEmitter[2] = `emitter -type "curve" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+                - maxDistance 0.0 -rate $emissionRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+                -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -randomDirection 0.0
+                -directionalSpeed 0.0 -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off $tmpObj` ;
+                //create particle container
+                string $particleContainer[2] = `particle -name ($object +"_curve")` ;
+                //connectAttr - connectDynamic - way of creating connection between "dynamics" nodes
+                connectDynamic -em $particleEmitter[1] $particleContainer[0]; 
+                //set seed attribute
+                setAttr ($particleContainer[0] +".seed[0]") $seed ;
+                //
+                //go one simulation step forward
+                currentTime 1 ; currentTime 2 ;
+                //set initial state 
+                saveInitialState $particleContainer[0] ;
+                //delete emitter 
+                delete $particleEmitter[1] ;
+                //delete temp curve emission object derived from "swm_curveInRange" proc
+                if ($tmpObj != $object) delete $tmpObj ;
+                break;
+                //
+                //
+            case "alongCurve-radial" :
+                print "alongCrv- radial\n" ;
+                //knots positions
+                float $knotsPositions[] = `swm_insertCurveKnots $object $start $end $spins 1` ;
+                //
+                string $rPP[2] = `swm_createParticleArray $knotsPositions` ;
+                //rename transform node only
+                $rPP[0] = `rename -ignoreShape $rPP[0] ($object +"_rotatePivot")`;
+                break ;
+                //
+                //
+            case "alongCurve-spiral" :
+                print "alongCrv- spiral\n" ;
+                //
+                int $curvesArrayCount = size( $distributionObjects ) ;
+                int $pointsToDistribute = $curvesArrayCount * $spins ;
+                float $angleBetween = 360/$curvesArrayCount ;
+                
+                /* //-------------------------------debug print
+                print ("size of curves array - " +$curvesArrayCount +"\n");
+                print ("points to distribute - " +$pointsToDistribute +"\n");
+                print ("angle between main strands - " +$angleBetween +"\n");
+                */
+                
+                string $particleCMD = "particle" ;
+                //
+                float $tmpStart = $start ;
+                float $tmpEnd = $end ;
+                //for every point to distribute
+                for ( $p = 0 ; $p < $pointsToDistribute ; ++$p )
+                {
+                    string $currentCurve = $distributionObjects[$p%$curvesArrayCount] ;
+                    
+                    //
+                    //check curve real length
+                    float $curveLength = `arclen -constructionHistory off $currentCurve` ;
+                    //calculate $startPosition
+                    $start = $curveLength * $tmpStart ;
+                    //calculate $endPosition
+                    $end = $curveLength * $tmpEnd ;
+                    //
+                    //calculate curveLength from startDist to endDist
+                    //float $chosenDistanceLength = abs ($endDistance - $startDistance) ;
+                    //
+                    
+                    //how much distIncrement is growing
+                    float $stepMultiplier = 1 ;//`smoothstep 0 $pointsToDistribute ($p+1)` ;
+                    
+                    float $distIncrement = $start + (($end - $start)/$pointsToDistribute)* ($p*$stepMultiplier) ;
+                    float $angleIncrement = deg_to_rad($angleBetween*$p) ;
+                    
+                    float $posX = sin($angleIncrement) * $distIncrement ;
+                    float $posZ = cos($angleIncrement) * $distIncrement ;
+                    
+                    //create temp vector        
+                    vector $posVec = <<$posX, 0.0 , $posZ>>;
+                    //get its magnitude 
+                    float $magnitude = mag($posVec) ;
+                    float $uParam = `swm_curveUParamAtDistance $currentCurve $magnitude 0.01` ;
+                    
+                    float $pPos[3] = `pointPosition -world ($currentCurve +".u[" +$uParam +"]")` ;
+                    
+                    //add particle position to eval string 
+                    $particleCMD += (" -p " +$pPos[0] +" " +$pPos[1] +" " +$pPos[2]) ;
+                }
+                
+                //
+                eval ( $particleCMD ) ;
+                //there is for loop so we need to exit after single execution
+                return;
+                //
+                //
+            case "curve.EP.Points" :
+                print "curve.EP.Points\n" ;
+                //
+                
+                //calling swm_curveInRange proc
+                string $tmpObj = `swm_curveInRange $object $start $end` ;
+                
+                //we need to select editPoints to emit from them
+                select -replace ( $tmpObj +".ep[*]" ) ;
+                //get scene FPS by swm_getSceneFrameRate proc
+                float $frameRate = `swm_getSceneFrameRate` ;
+                //calculate rate value to emit all particles in a single frame
+                float $emissionRate = $frameRate ; //* $count ;
+                //
+                //create emitter $particleEmitter[2] - it returns also object that will emit
+                string $particleEmitter[2] = `emitter -type "omni" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+                - maxDistance 0.0 -rate $emissionRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+                -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -randomDirection 0.0
+                -directionalSpeed 0.0 -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off ( $tmpObj +".ep[*]" )` ;
+                //create particle container
+                string $particleContainer[2] = `particle -name ($object +"_EPcurve")` ;
+                //connectAttr - connectDynamic - way of creating connection between "dynamics" nodes
+                connectDynamic -em $particleEmitter[1] $particleContainer[0]; 
+                //set seed attribute
+                setAttr ($particleContainer[0] +".seed[0]") $seed ;
+                //
+                //go one simulation step forward
+                currentTime 1 ; currentTime 2 ;
+                //set initial state 
+                saveInitialState $particleContainer[0] ;
+                //get rid of corresponding emission SET if exists
+                if ( `objExists ($particleEmitter[1] +"Set")` ) delete ($particleEmitter[1] +"Set") ;
+                //delete emitter 
+                delete $particleEmitter[1] ;
+                //delete temp curve emission object derived from "swm_curveInRange" proc
+                if ($tmpObj != $object) delete $tmpObj ;
+                break;
+                //
+                //
+            case "curve.CP.Points" :
+                print "curve.CP.Points\n" ;
+                //
+                //calling swm_curveInRange proc
+                string $tmpObj = `swm_curveInRange $object $start $end` ;
+                
+                
+                //get scene FPS by swm_getSceneFrameRate proc
+                float $frameRate = `swm_getSceneFrameRate` ;
+                //calculate rate value to emit all particles in a single frame
+                float $emissionRate = $frameRate ; //* $count ;
+                //
+                //create emitter $particleEmitter[2] - it returns also object that will emit
+                string $particleEmitter[2] = `emitter -type "omni" -directionX 0.0 -directionY 0.0 -directionZ 0.0 -minDistance 0.0 
+                - maxDistance 0.0 -rate $emissionRate -spread 0.0 -speedRandom 0.0 -cycleEmission "none" 
+                -cycleInterval 1 -speed 0.0 -normalSpeed 0.0 -tangentSpeed 0.0 -randomDirection 0.0
+                -directionalSpeed 0.0 -scaleSpeedBySize off -needParentUV off -scaleRateByObjectSize off $tmpObj` ;
+                //create particle container
+                string $particleContainer[2] = `particle -name ($object +"_CPcurve")` ;
+                //connectAttr - connectDynamic - way of creating connection between "dynamics" nodes
+                connectDynamic -em $particleEmitter[1] $particleContainer[0]; 
+                //set seed attribute
+                setAttr ($particleContainer[0] +".seed[0]") $seed ;
+                //
+                //go one simulation step forward
+                currentTime 1 ; currentTime 2 ;
+                //set initial state 
+                saveInitialState $particleContainer[0] ;
+                //delete emitter 
+                delete $particleEmitter[1] ;
+                //delete temp curve emission object derived from "swm_curveInRange" proc
+                if ($tmpObj != $object) delete $tmpObj ;
+                break;
+                //
+                //
+            default :
+                print "wrong placement specified try again with one of these 'faceCenter' 'volume' 'edge' 'surface' 'vertex' 'boundingBoxCenter' 'rotatePivot'\n " ;
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//random connection between points
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_randomConnection ( string $particleSystemArray[] , float $skipIfDistance , float $distanceThreshold[] , float $distanceThresholdRand[] ,
+                        float $distanceThresholdComponent[] , float $curveDegree , int $knotsPerCurve , 
+                        float $knotsPositionNoise[] , float $gravityPlacing , float $gravityPlacingRand[] ,
+                        vector $gravityVector , float $gravityMagMultiplier[] , float $gravityVectorRand[] , int $methodMode )
+{
+    
+    //define particlePositions array - 
+    float $particlePositions[] = {} ;
+    //walk through each particle system and collect its particle positions
+    for ( $particleSystem in $particleSystemArray )
+    {
+        //get $object shape node - (we don't have to because getParticleAttr could also be fulfilled with transformNode)
+        string $curSystemShapes[1] = `listRelatives -children -shapes -fullPath -type "particle" $particleSystem` ;
+        //get current system particle positions as array
+        float $curSystemPositions[] = `getParticleAttr -array on -attribute "worldPosition" $curSystemShapes[0]` ;
+        //use floatCncatenate def to collect every particle position from every particle systems in one single array
+        $particlePositions =  `swm_floatConcatenate $particlePositions $curSystemPositions` ;
+    }
+    
+    int $particlesCount = size($particlePositions)/3 ;
+    
+    //particle count below 1
+    if ( $particlesCount <= 1 ) return ;
+    
+    //-----------------------------Shuffling
+    //making two arrays - first
+    int $startIndices[] = {};
+    //create simple int array from 0 to $particlesCount e.g. {0,1,2,3,4,5,6,n}
+    for ( $i = 0 ; $i < $particlesCount ; ++$i ) $startIndices[ size($startIndices) ] = $i ;
+    //in mel there is no list/array reference so it makes simple copy - second
+    int $endIndices[] = $startIndices ;
+    //
+    //shuffle $startIndices array
+    $startIndices = `swm_intShuffle $startIndices`;
+    $endIndices = `swm_intShuffle $endIndices`;
+    
+    //$mode - "both" will take rangom both ends "start" will take random point from array and use it as source point when end point will be for loop index
+    // "end" will take random point from array and use it as end point
+    
+    float $startPoint[3] ;
+    float $endPoint[3] ;
+    //
+    //create empty array that will hold every curve
+    string $createdCurves[] ;
+    //
+    for ( $p = 0 ; $p < $particlesCount ; ++$p )
+    {
+        //random - both
+        if ( $methodMode == 3 )
+        {
+            //start point
+            $startPoint[0] = $particlePositions[$startIndices[$p]*3 +0] ;
+            $startPoint[1] = $particlePositions[$startIndices[$p]*3 +1] ;
+            $startPoint[2] = $particlePositions[$startIndices[$p]*3 +2] ;
+            //end point
+            $endPoint[0] = $particlePositions[$endIndices[$p]*3 +0] ;
+            $endPoint[1] = $particlePositions[$endIndices[$p]*3 +1] ;
+            $endPoint[2] = $particlePositions[$endIndices[$p]*3 +2] ;
+            //
+        }
+        //random start
+        else if ( $methodMode == 1 )
+        {
+            //start point
+            $startPoint[0] = $particlePositions[$startIndices[$p]*3 +0] ;
+            $startPoint[1] = $particlePositions[$startIndices[$p]*3 +1] ;
+            $startPoint[2] = $particlePositions[$startIndices[$p]*3 +2] ;
+            //end point
+            $endPoint[0] = $particlePositions[$p*3 +0] ;
+            $endPoint[1] = $particlePositions[$p*3 +1] ;
+            $endPoint[2] = $particlePositions[$p*3 +2] ;
+        }
+        //random end
+        else if ( $methodMode == 2 )
+        {
+            //start point
+            $startPoint[0] = $particlePositions[$p*3 +0] ;
+            $startPoint[1] = $particlePositions[$p*3 +1] ;
+            $startPoint[2] = $particlePositions[$p*3 +2] ;
+            //end point
+            $endPoint[0] = $particlePositions[$endIndices[$p]*3 +0] ;
+            $endPoint[1] = $particlePositions[$endIndices[$p]*3 +1] ;
+            $endPoint[2] = $particlePositions[$endIndices[$p]*3 +2] ;
+
+        }
+        //
+        else 
+        {
+            print "mode wrongly specified - possible methods- both , start , end\n" ;
+            return ;
+        }
+        //
+        //
+        vector $startPointVec = << $startPoint[0] , $startPoint[1] , $startPoint[2] >> ;
+        vector $endPointVec = << $endPoint[0] , $endPoint[1] , $endPoint[2] >> ;
+        //
+        //
+        //distance between start and end point
+        float $distance = `swm_computeDistance $startPointVec $endPointVec` ;
+        
+        //some debug prints
+        /*
+        print "\n\nstartPoint - endPoint\n" ;
+        print " x " ; print $startPoint[0] ; print " y " ; print $startPoint[1] ; print " z " ; print $startPoint[2] ;
+        print "\n" ;
+        print " x " ; print $endPoint[0] ; print " y " ; print $endPoint[1] ; print " z " ; print $endPoint[2] ;
+        print "\n" ;
+        print "dist. values from GUI from top to down...\n " ;
+        print $skipIfDistance ;
+        print "\n" ;
+        print $distanceThreshold[0] ; print "  " ; print $distanceThreshold[1] ;
+        print "\n" ;
+        print $distanceThresholdRand[0] ; print "  " ; print $distanceThresholdRand[1] ; print "  " ; print $distanceThresholdRand[2] ; print "  " ; print $distanceThresholdRand[3] ; print "  " ;
+        print "\n" ;
+        print $distanceThresholdComponent[0] ; print "  " ;print $distanceThresholdComponent[1] ; print "  " ; print $distanceThresholdComponent[2] ; print "  " ;
+        print "\n" ;
+        
+        print ("distance - " +$distance +"\n");
+        */
+            
+        
+        //checking general length for "skipIf" GUI field (it helps to avoid 0 length curve - distance between points was below GUI field value)
+
+        if ( $distance <= $skipIfDistance ) continue;
+
+        //calculate min threshold
+        float $minimumThreshold = $distanceThreshold[0] + rand($distanceThresholdRand[0],$distanceThresholdRand[1]);
+        //calculate max threshold
+        float $maximumThreshold = $distanceThreshold[1] + rand($distanceThresholdRand[2],$distanceThresholdRand[3]);
+        //component threshold
+        float $xThreshold = abs($startPoint[0] - $endPoint[0]) ;
+        float $yThreshold = abs($startPoint[1] - $endPoint[1]) ;
+        float $zThreshold = abs($startPoint[2] - $endPoint[2]) ;
+        //gravity
+        float $xGravityRand = rand(-$gravityVectorRand[0] ,$gravityVectorRand[0]) ;
+        float $yGravityRand = rand(-$gravityVectorRand[1] ,$gravityVectorRand[1]) ;
+        float $zGravityRand = rand(-$gravityVectorRand[2] ,$gravityVectorRand[2]) ;
+        //vector from floats
+        vector $gravityRandVec = << $xGravityRand , $yGravityRand , $zGravityRand >> ;
+        //calculate magnitude in range(GUI)
+        float $magnitude = rand( $gravityMagMultiplier[0] , $gravityMagMultiplier[1] ) ;
+        vector $finalGravityVector = $magnitude * ( $gravityRandVec + $gravityVector ) ;
+        //gravity placing
+        float $finalGravityPlacing = $gravityPlacing + rand( $gravityPlacingRand[0] , $gravityPlacingRand[1] ) ;
+
+        //next debug prints
+        /*
+        print "gravity from top...\n" ;
+        print $gravityVector; print "\n" ;
+        print $gravityVectorRand[0] ; print " "; print $gravityVectorRand[1] ; print " "; print $gravityVectorRand[2] ; print "\n";
+        print $gravityMagMultiplier[0] ; print " "; print $gravityMagMultiplier[1]; print "\n";
+        print $gravityPlacing; print "\n" ;
+        print $gravityPlacingRand[0] ; print " "; print $gravityPlacingRand[1] ; print "\n";
+            
+        print "\n";
+        print $finalGravityVector ; print "\n";
+        print "placing \n";
+        print $finalGravityPlacing ; print "\n";
+        */
+
+        string $currentCurve ;
+        //if distance is between min and max threshold
+        if ( ( $distance > $minimumThreshold ) && ( $distance < $maximumThreshold ) )
+        {
+            //and if distance between point same axis is lower than GUI xyz value (individual components)
+            if ( ( $distanceThresholdComponent[0] > $xThreshold ) && ( $distanceThresholdComponent[1] > $yThreshold ) && ( $distanceThresholdComponent[2] > $zThreshold ) )
+            {
+                //create Curve
+                $currentCurve = `curve -degree $curveDegree -worldSpace -name "thread_00" -ep $startPoint[0] $startPoint[1] $startPoint[2] -ep $endPoint[0] $endPoint[1] $endPoint[2]` ;
+                //add currentCurve to curvesArray
+                $createdCurves[size($createdCurves)] = $currentCurve ;
+                //put gravity onto curve
+                //curve min and max range/value
+                float $uMin = `getAttr ($currentCurve + ".minValue")` ;
+                float $uMax = `getAttr ($currentCurve + ".maxValue")` ;
+                //calculate/compute/estimate "length"
+                float $length = $uMin + $uMax ;
+                //gravity at u parameter position
+                float $uPrameter = $length * $finalGravityPlacing ;
+                //inserting (ep/cv) point on curve - gravity knot
+                insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on  ($currentCurve +".u[" +$uPrameter +"]") ;
+                //move "middle point" - gravity 
+                xform -relative -worldSpace -translation ($finalGravityVector.x) ($finalGravityVector.y) ($finalGravityVector.z) ($currentCurve +".ep[1]") ;
+                
+                /*
+                //additional knots inserting
+                float $divisionBy = $length/($knotsPerCurve+1) ;
+                $uPrameter = 0.0 ;
+                //prepare insertKnotCurve command as string 
+                string $insertKnotCurveCMD = "insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on " ;
+                //add each knot to insertKnotCurveCMD
+                for ( $i = 0 ; $i < ($knotsPerCurve+1) ; ++$i)
+                {
+                    $uPrameter += $divisionBy ;
+                    //add u parameter to string
+                    $insertKnotCurveCMD += $currentCurve +".u[" +$uPrameter +"] " ;
+                }
+                //eval inestKnotCurve
+                eval ($insertKnotCurveCMD) ;
+                */
+                
+            }
+        }
+    }
+    //parent every curve to group
+    string $createdCurvesGrp ;
+    if ( size($createdCurves) ) $createdCurvesGrp = `group -world -name "webGrp_00" $createdCurves` ;
+//
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//connects all selected particles/points to specified point in space or ... to average position of selected. particles
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_pointConnection ( string $particleSystemArray[] , float $skipIfDistance , float $distanceThreshold[] , float $distanceThresholdRand[] ,
+                        float $distanceThresholdComponent[] , float $curveDegree , int $knotsPerCurve , 
+                        float $knotsPositionNoise[] , float $gravityPlacing , float $gravityPlacingRand[] ,
+                        vector $gravityVector , float $gravityMagMultiplier[] , float $gravityVectorRand[] , string $objectPivot )
+{
+    
+    //define particlePositions array - 
+    float $particlePositions[] = {} ;
+    //walk through each particle system and collect its particle positions
+    for ( $particleSystem in $particleSystemArray )
+    {
+        //get $object shape node - (we don't have to because getParticleAttr could also be fulfilled with transformNode)
+        string $curSystemShapes[1] = `listRelatives -children -shapes -fullPath -type "particle" $particleSystem` ;
+        //get current system particle positions as array
+        float $curSystemPositions[] = `getParticleAttr -array on -attribute "worldPosition" $curSystemShapes[0]` ;
+        //use floatCncatenate def to collect every particle position from every particle systems in one single array
+        $particlePositions =  `swm_floatConcatenate $particlePositions $curSystemPositions` ;
+    }
+    
+    int $particlesCount = size($particlePositions)/3 ;
+    int $particleSystemsCount = size($particleSystemArray) ;
+    
+    //particle count below or equal 0
+    if ( $particlesCount <= 0 ) return ;
+
+    //start point is particle position
+    float $startPoint[3] ;
+    //endPoint is always center/objectPivot
+    float $endPoint[3] ;
+    
+    //check for endPoint and get its pivotPoint
+    //if we use object pivot as point and if object exists
+    if (`objExists $objectPivot`)
+    {
+        //get object pivot point and hold it as endPoint var
+        $endPoint = `xform -q -ws -rotatePivot $objectPivot` ;
+        print $endPoint ;
+        print "object" ;
+    }
+    //else - take world centroids of particleSystems and compute average position
+    else
+    {
+        //get average of all particle centroids and make it end point
+        //vector type because is easier to divide all components 
+        vector $sumedCentroids ;
+        for ( $particleSystem in $particleSystemArray )
+        {
+            //get particle system shape node
+            string $curSystemShapes[1] = `listRelatives -children -shapes -fullPath -type "particle" $particleSystem` ;
+            //retrieve its centroid "position" and add each component to $sumedCentroids
+            $sumedCentroids += `getAttr ($curSystemShapes[0] +".worldCentroid")` ;
+            //
+        }
+        //
+        //divide sumedCentroids by centroids count (particleSystems)
+        $sumedCentroids = $sumedCentroids / $particleSystemsCount ;
+        $endPoint = $sumedCentroids ;
+    }
+    //create empty array that will hold every curve
+    string $createdCurves[] ;
+    //go through each particle
+    for ( $p = 0 ; $p < $particlesCount ; ++$p )
+    {
+        //complete startPoint float array
+        $startPoint[0] = $particlePositions[$p*3+0] ;
+        $startPoint[1] = $particlePositions[$p*3+1] ;
+        $startPoint[2] = $particlePositions[$p*3+2] ;
+        //
+        
+        //
+        vector $startPointVec = << $startPoint[0] , $startPoint[1] , $startPoint[2] >> ;
+        vector $endPointVec = << $endPoint[0] , $endPoint[1] , $endPoint[2] >> ;
+        //
+        //
+        //distance between start and end point
+        float $distance = `swm_computeDistance $startPointVec $endPointVec` ;
+        
+        //checking general length for "skipIf" GUI field (it helps to avoid 0 length curve - distance between points was below GUI field value)
+
+        if ( $distance <= $skipIfDistance ) continue;
+
+        //calculate min threshold
+        float $minimumThreshold = $distanceThreshold[0] + rand($distanceThresholdRand[0],$distanceThresholdRand[1]);
+        //calculate max threshold
+        float $maximumThreshold = $distanceThreshold[1] + rand($distanceThresholdRand[2],$distanceThresholdRand[3]);
+        //component threshold
+        float $xThreshold = abs($startPoint[0] - $endPoint[0]) ;
+        float $yThreshold = abs($startPoint[1] - $endPoint[1]) ;
+        float $zThreshold = abs($startPoint[2] - $endPoint[2]) ;
+        //gravity
+        float $xGravityRand = rand(-$gravityVectorRand[0] ,$gravityVectorRand[0]) ;
+        float $yGravityRand = rand(-$gravityVectorRand[1] ,$gravityVectorRand[1]) ;
+        float $zGravityRand = rand(-$gravityVectorRand[2] ,$gravityVectorRand[2]) ;
+        //vector from floats
+        vector $gravityRandVec = << $xGravityRand , $yGravityRand , $zGravityRand >> ;
+        //calculate magnitude in range(GUI)
+        float $magnitude = rand( $gravityMagMultiplier[0] , $gravityMagMultiplier[1] ) ;
+        vector $finalGravityVector = $magnitude * ( $gravityRandVec + $gravityVector ) ;
+        //gravity placing
+        float $finalGravityPlacing = $gravityPlacing + rand( $gravityPlacingRand[0] , $gravityPlacingRand[1] ) ;
+
+        string $currentCurve ;
+        //if distance is between min and max threshold
+        if ( ( $distance > $minimumThreshold ) && ( $distance < $maximumThreshold ) )
+        {
+            //and if distance between point same axis is lower than GUI xyz value (individual components)
+            if ( ( $distanceThresholdComponent[0] > $xThreshold ) && ( $distanceThresholdComponent[1] > $yThreshold ) && ( $distanceThresholdComponent[2] > $zThreshold ) )
+            {
+                //create Curve
+                $currentCurve = `curve -degree $curveDegree -worldSpace -name "thread_00" -ep $startPoint[0] $startPoint[1] $startPoint[2] -ep $endPoint[0] $endPoint[1] $endPoint[2]` ;
+                //add currentCurve to curvesArray
+                $createdCurves[size($createdCurves)] = $currentCurve ;
+                //put gravity onto curve
+                //curve min and max range/value
+                float $uMin = `getAttr ($currentCurve + ".minValue")` ;
+                float $uMax = `getAttr ($currentCurve + ".maxValue")` ;
+                //calculate/compute/estimate "length"
+                float $length = $uMin + $uMax ;
+                //gravity at u parameter position
+                float $uPrameter = $length * $finalGravityPlacing ;
+                //inserting (ep/cv) point on curve - gravity knot
+                insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on  ($currentCurve +".u[" +$uPrameter +"]") ;
+                //move "middle point" - gravity 
+                xform -relative -worldSpace -translation ($finalGravityVector.x) ($finalGravityVector.y) ($finalGravityVector.z) ($currentCurve +".ep[1]") ;
+            }
+        }
+    }
+    //parent every curve to group
+    string $createdCurvesGrp ;
+    if ( size($createdCurves) ) $createdCurvesGrp = `group -world -name "webGrp_00" $createdCurves` ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//swm_orderConnection - connects points by -order/id inside of one or more particle systems
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_orderConnection ( string $particleSystemArray[] , float $skipIfDistance , float $distanceThreshold[] , float $distanceThresholdRand[] ,
+                        float $distanceThresholdComponent[] , float $curveDegree , int $knotsPerCurve , 
+                        float $knotsPositionNoise[] , float $gravityPlacing , float $gravityPlacingRand[] ,
+                        vector $gravityVector , float $gravityMagMultiplier[] , float $gravityVectorRand[] , int $orderMode , int $isClosed )
+{
+    
+    //querying the space of particle position - possible methods "worldPosition"(worldSpace) "position"(localSpace)
+    string $particleSpace = "worldPosition" ;
+    
+    //
+    int $particlesCount ;
+    int $particleSystemsCount = size($particleSystemArray) ;
+    //all particles from all particleSystem count
+    for ( $particleSystem in $particleSystemArray )
+    {
+        //get $object shape node - (we don't have to because getParticleAttr could also be fulfilled with transformNode)
+        string $curSystemShapes[1] = `listRelatives -children -shapes -fullPath -type "particle" $particleSystem` ;
+        //take particleCount attribute from current system
+        int $curSystemCount = `getAttr ($curSystemShapes[0] +".count")` ;
+        //add current system cout to general particlesCount variable
+        $particlesCount += $curSystemCount ;
+    }
+    
+    //check if whole particlesCount is more than 1 (single connection requires 2 particles-start and end point )
+    if ( $particlesCount <= 1) return ;
+    
+    //----------------------
+    //if particleSystemsCounts is 1 execute connection only inside of that particleSystem
+    if ( $particleSystemsCount == 1 )
+    {
+        print "single particle system selected \n" ;
+        //check particle count---------
+        //current particle shape 
+        string $curSystemShapes[1] = `listRelatives -shapes -children -type "particle" $particleSystemArray[0]` ;
+        //current particle size
+        int $curSystemCount = `getAttr ($curSystemShapes[0] +".count")` ;
+        
+        string $createdCurves[] ;
+        
+        //for loop - incrementation = 2 -> 0 2 4 ...
+        for ( $pID = 0 ; $pID < $curSystemCount ; ++$pID )
+        {
+            //nextIndex is id of next particle from current ... e.g. current = 1, next = 2 
+            int $nextIndex = $pID + 1 ;
+            //if nextIndex exists ?
+            if ( $nextIndex >= $curSystemCount )
+            {
+                //check for isClosed variable value
+                if (!$isClosed) break ;
+                $nextIndex = 0 ;                
+            }
+            
+            //start point is particle position
+            float $startPoint[3] ;
+            //endPoint is always center/objectPivot
+            float $endPoint[3] ;
+            
+            $startPoint = `particle -attribute $particleSpace -order $pID -q $curSystemShapes[0]` ;
+            $endPoint = `particle -attribute $particleSpace -order $nextIndex -q $curSystemShapes[0]` ;  
+            
+            
+            vector $startPointVec = << $startPoint[0] , $startPoint[1] , $startPoint[2] >> ;
+            vector $endPointVec = << $endPoint[0] , $endPoint[1] , $endPoint[2] >> ;
+            
+            //
+            //
+            //distance between start and end point
+            float $distance = `swm_computeDistance $startPointVec $endPointVec` ;
+
+            //checking general length for "skipIf" GUI field (it helps to avoid 0 length curve - distance between points was below GUI field value)
+    
+            if ( $distance <= $skipIfDistance ) continue;
+    
+            //calculate min threshold
+            float $minimumThreshold = $distanceThreshold[0] + rand($distanceThresholdRand[0],$distanceThresholdRand[1]);
+            //calculate max threshold
+            float $maximumThreshold = $distanceThreshold[1] + rand($distanceThresholdRand[2],$distanceThresholdRand[3]);
+            //component threshold
+            float $xThreshold = abs($startPoint[0] - $endPoint[0]) ;
+            float $yThreshold = abs($startPoint[1] - $endPoint[1]) ;
+            float $zThreshold = abs($startPoint[2] - $endPoint[2]) ;
+            //gravity
+            float $xGravityRand = rand(-$gravityVectorRand[0] ,$gravityVectorRand[0]) ;
+            float $yGravityRand = rand(-$gravityVectorRand[1] ,$gravityVectorRand[1]) ;
+            float $zGravityRand = rand(-$gravityVectorRand[2] ,$gravityVectorRand[2]) ;
+            //vector from floats
+            vector $gravityRandVec = << $xGravityRand , $yGravityRand , $zGravityRand >> ;
+            //calculate magnitude in range(GUI)
+            float $magnitude = rand( $gravityMagMultiplier[0] , $gravityMagMultiplier[1] ) ;
+            vector $finalGravityVector = $magnitude * ( $gravityRandVec + $gravityVector ) ;
+            //gravity placing
+            float $finalGravityPlacing = $gravityPlacing + rand( $gravityPlacingRand[0] , $gravityPlacingRand[1] ) ;
+    
+            string $currentCurve ;
+            //if distance is between min and max threshold
+            if ( ( $distance > $minimumThreshold ) && ( $distance < $maximumThreshold ) )
+            {
+                //and if distance between point same axis is lower than GUI xyz value (individual components)
+                if ( ( $distanceThresholdComponent[0] > $xThreshold ) && ( $distanceThresholdComponent[1] > $yThreshold ) && ( $distanceThresholdComponent[2] > $zThreshold ) )
+                {
+                    //create Curve
+                    $currentCurve = `curve -degree $curveDegree -worldSpace -name "thread_00" -ep $startPoint[0] $startPoint[1] $startPoint[2] -ep $endPoint[0] $endPoint[1] $endPoint[2]` ;
+                    //add currentCurve to curvesArray
+                    $createdCurves[size($createdCurves)] = $currentCurve ;
+                    //put gravity onto curve
+                    //curve min and max range/value
+                    float $uMin = `getAttr ($currentCurve + ".minValue")` ;
+                    float $uMax = `getAttr ($currentCurve + ".maxValue")` ;
+                    //calculate/compute/estimate "length"
+                    float $length = $uMin + $uMax ;
+                    //gravity at u parameter position
+                    float $uPrameter = $length * $finalGravityPlacing ;
+                    //inserting (ep/cv) point on curve - gravity knot
+                    insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on  ($currentCurve +".u[" +$uPrameter +"]") ;
+                    //move "middle point" - gravity 
+                    xform -relative -worldSpace -translation ($finalGravityVector.x) ($finalGravityVector.y) ($finalGravityVector.z) ($currentCurve +".ep[1]") ;
+                    
+                    /*
+                    //additional knots inserting
+                    float $divisionBy = $length/($knotsPerCurve+1) ;
+                    $uPrameter = 0.0 ;
+                    //prepare insertKnotCurve command as string 
+                    string $insertKnotCurveCMD = "insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on " ;
+                    //add each knot to insertKnotCurveCMD
+                    for ( $i = 0 ; $i < ($knotsPerCurve+1) ; ++$i)
+                    {
+                        $uPrameter += $divisionBy ;
+                        //add u parameter to string
+                        $insertKnotCurveCMD += $currentCurve +".u[" +$uPrameter +"] " ;
+                    }
+                    //eval inestKnotCurve
+                    eval ($insertKnotCurveCMD) ;
+                    */
+                    
+                }
+            }
+            print $pID ; print " ---- " ;
+            print $nextIndex ; print "\n" ;
+        }
+        //parent every curve to group
+        string $createdCurvesGrp ;
+        if ( size($createdCurves) ) $createdCurvesGrp = `group -world -name "webGrp_00" $createdCurves` ;
+    //
+    }
+    //-----------------------
+    //connect two or more particle systems
+    else if ( $particleSystemsCount >= 2  )
+    {
+        print "two or more p.system connection \n" ;
+        
+
+        //
+        //curves array
+        string $createdCurves[] ;
+        //
+        for ($ps = 0 ; $ps < size($particleSystemArray) ; ++$ps)
+        {
+            print "process.. " ;
+            print $particleSystemArray[$ps] ;
+            print "\n" ;
+            
+            //----------------------------------------------------------------------------------------------
+            //nextIndex is index of next particleSystem from array
+            int $nextIndex = $ps + 1 ;
+            //test for index number for next particle system, if index is above size of particleSystemsArray
+            if( $nextIndex >= size($particleSystemArray) )
+            {
+                //isClosed variable check
+                if (!$isClosed) break ;
+                print "\nout of range we need to take first arg\n" ;
+                //next index is first arg
+                $nextIndex = 0 ;
+            }
+            
+            //----------------------------------------------------------------------------------------------
+            //
+            //current particle shape 
+            string $curSystemShapes[1] = `listRelatives -shapes -children -fullPath -type "particle" $particleSystemArray[$ps]` ;
+            //current particle size
+            int $curSystemCount = `getAttr ($curSystemShapes[0] +".count")` ;
+            //current system position array -curSystemParticlePositions
+            float $curSystemPPos[] = `getParticleAttr -attribute $particleSpace -array true $curSystemShapes[0]` ;
+            //next particle shape
+            string $nextSystemShapes[1] = `listRelatives -shapes -children -fullPath -type "particle" $particleSystemArray[$nextIndex]` ;
+            //next particle size
+            int $nextSystemCount = `getAttr ($nextSystemShapes[0] +".count")` ;
+            //next system position array -nextSystemParticlePositions
+            float $nextSystemPPos[] = `getParticleAttr -attribute $particleSpace -array true $nextSystemShapes[0]` ;
+            
+            //temp variables ----------------
+            int $iterationSize = 0 ;
+            int $modulo = 0 ;
+            string $biggerCount[] = {} ;
+            string $smallerCount[] = {} ;
+            int $reverse = 0 ;
+            //--------------------------------
+            
+            //check for bigger particle size
+            if ($curSystemCount >= $nextSystemCount)
+            {
+                $iterationSize = $curSystemCount ;
+                $modulo = $nextSystemCount ;
+                $biggerCount = $curSystemShapes ;
+                $smallerCount = $nextSystemShapes ;
+            } 
+            else
+            {
+                $iterationSize = $nextSystemCount ;
+                $modulo = $curSystemCount ;
+                $biggerCount = $nextSystemShapes ;
+                $smallerCount = $curSystemShapes ;
+                $reverse = 1;
+            }
+            
+            //start point is particle position
+            float $startPoint[3] ;
+            //endPoint is always center/objectPivot
+            float $endPoint[3] ;
+            
+            
+            //-----------------------------Shuffling
+            //making "index" array 
+            int $startIndices[] = {};
+            //create simple int array from 0 to particle Count e.g. {0,1,2,3,4,5,6,n}
+            for ( $i = 0 ; $i < $iterationSize ; ++$i ) $startIndices[ size($startIndices) ] = $i ;
+            //shuffle $startIndices array
+            $startIndices = `swm_intShuffle $startIndices` ;
+            
+            //find connection pairs
+            for ($pID = 0 ; $pID < $iterationSize ; ++$pID)
+            {
+                //if order mode is set to RANDOM
+                if ( $orderMode == 1 )
+                {
+                    $startPoint = `particle -attribute $particleSpace -order $startIndices[$pID] -q $biggerCount[0]` ;
+                    //$startPoint = {1.0,1.0,1.0} ;
+                    int $endOrderVal = rand($modulo) ;
+                    $endPoint = `particle -attribute $particleSpace -order $endOrderVal -q $smallerCount[0]` ;
+                }
+                //---------------------------------
+                //if order mode is set to ORDER
+                else if ( $orderMode == 2)
+                {
+                    //sPID -smaller system count particle index
+                    int $sPID = $pID % $modulo ;
+                    $startPoint = `particle -attribute $particleSpace -order $pID -q $biggerCount[0]` ;
+                    $endPoint = `particle -attribute $particleSpace -order $sPID -q $smallerCount[0]` ;                    
+                }
+                //---------------------------------
+                //and last condition ... just in case
+                else
+                {
+                    print "wrong mode specified\n" ;
+                    return ;
+                }
+                
+                vector $startPointVec = << $startPoint[0] , $startPoint[1] , $startPoint[2] >> ;
+                vector $endPointVec = << $endPoint[0] , $endPoint[1] , $endPoint[2] >> ;
+                
+                //
+                //
+                //distance between start and end point
+                float $distance = `swm_computeDistance $startPointVec $endPointVec` ;
+                
+                //checking general length for "skipIf" GUI field (it helps to avoid 0 length curve - distance between points was below GUI field value)
+        
+                if ( $distance <= $skipIfDistance ) continue;
+        
+                //calculate min threshold
+                float $minimumThreshold = $distanceThreshold[0] + rand($distanceThresholdRand[0],$distanceThresholdRand[1]);
+                //calculate max threshold
+                float $maximumThreshold = $distanceThreshold[1] + rand($distanceThresholdRand[2],$distanceThresholdRand[3]);
+                //component threshold
+                float $xThreshold = abs($startPoint[0] - $endPoint[0]) ;
+                float $yThreshold = abs($startPoint[1] - $endPoint[1]) ;
+                float $zThreshold = abs($startPoint[2] - $endPoint[2]) ;
+                //gravity
+                float $xGravityRand = rand(-$gravityVectorRand[0] ,$gravityVectorRand[0]) ;
+                float $yGravityRand = rand(-$gravityVectorRand[1] ,$gravityVectorRand[1]) ;
+                float $zGravityRand = rand(-$gravityVectorRand[2] ,$gravityVectorRand[2]) ;
+                //vector from floats
+                vector $gravityRandVec = << $xGravityRand , $yGravityRand , $zGravityRand >> ;
+                //calculate magnitude in range(GUI)
+                float $magnitude = rand( $gravityMagMultiplier[0] , $gravityMagMultiplier[1] ) ;
+                vector $finalGravityVector = $magnitude * ( $gravityRandVec + $gravityVector ) ;
+                //gravity placing
+                float $finalGravityPlacing = $gravityPlacing + rand( $gravityPlacingRand[0] , $gravityPlacingRand[1] ) ;
+                
+                //create empty string to hold curve var        
+                string $currentCurve ;
+                
+                
+                //if distance is between min and max threshold
+                if ( ( $distance > $minimumThreshold ) && ( $distance < $maximumThreshold ) )
+                {
+                    //and if distance between point same axis is lower than GUI xyz value (individual components)
+                    if ( ( $distanceThresholdComponent[0] > $xThreshold ) && ( $distanceThresholdComponent[1] > $yThreshold ) && ( $distanceThresholdComponent[2] > $zThreshold ) )
+                    {
+                        //create curve
+                        if (!$reverse) $currentCurve = `curve -degree $curveDegree -ep $startPoint[0] $startPoint[1] $startPoint[2] -ep $endPoint[0] $endPoint[1] $endPoint[2]` ;
+                        //create curve
+                        else $currentCurve = `curve -degree $curveDegree -ep $endPoint[0] $endPoint[1] $endPoint[2] -ep $startPoint[0] $startPoint[1] $startPoint[2]` ;
+                        //add currentCurve to curvesArray
+                        $createdCurves[size($createdCurves)] = $currentCurve ;
+                        
+                        //put gravity onto curve
+                        //curve min and max range/value
+                        float $uMin = `getAttr ($currentCurve + ".minValue")` ;
+                        float $uMax = `getAttr ($currentCurve + ".maxValue")` ;
+                        //calculate/compute/estimate "length"
+                        float $length = $uMin + $uMax ;
+                        //gravity at u parameter position
+                        float $uPrameter = $length * $finalGravityPlacing ;
+                        //inserting (ep/cv) point on curve - gravity knot
+                        insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on  ($currentCurve +".u[" +$uPrameter +"]") ;
+                        //move "middle point" - gravity 
+                        xform -relative -worldSpace -translation ($finalGravityVector.x) ($finalGravityVector.y) ($finalGravityVector.z) ($currentCurve +".ep[1]") ;
+                        //
+                    //
+                    }
+                }
+            }
+        }
+        //parent every curve to group
+        string $createdCurvesGrp ;
+        if ( size($createdCurves) ) $createdCurvesGrp = `group -world -name "webGrp_00" $createdCurves` ;
+    //
+    }
+    //exit otherwise
+    else return ;
+    //
+//
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//swm_combinationConnection - connects any point to every other point without repetition
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_combinationConnection ( string $particleSystemArray[] , float $skipIfDistance , float $distanceThreshold[] , float $distanceThresholdRand[] ,
+                        float $distanceThresholdComponent[] , float $curveDegree , int $knotsPerCurve , 
+                        float $knotsPositionNoise[] , float $gravityPlacing , float $gravityPlacingRand[] ,
+                        vector $gravityVector , float $gravityMagMultiplier[] , float $gravityVectorRand[] )
+{
+    print "swm_combinationConnection\n" ;
+    
+    //querying the space of particle position - possible methods "worldPosition"(worldSpace) "position"(localSpace)
+    string $particleSpace = "worldPosition" ;
+    
+    //define particlePositions array - 
+    float $particlePositions[] = {} ;
+    //walk through each particle system and collect its particle positions
+    for ( $particleSystem in $particleSystemArray )
+    {
+        //get $object shape node - (we don't have to because getParticleAttr could also be fulfilled with transformNode)
+        string $curSystemShapes[1] = `listRelatives -children -shapes -fullPath -type "particle" $particleSystem` ;
+        //get current system particle positions as array
+        float $curSystemPositions[] = `getParticleAttr -array on -attribute $particleSpace $curSystemShapes[0]` ;
+        //use floatCncatenate def to collect every particle position from every particle systems in one single array
+        $particlePositions =  `swm_floatConcatenate $particlePositions $curSystemPositions` ;
+    }
+    
+    int $particlesCount = size($particlePositions)/3 ;
+    int $particleSystemsCount = size($particleSystemArray) ;
+    
+    //particle count below or equal 1 - we need at least 2 particles to make single connection
+    if ( $particlesCount <= 1 ) return ;
+
+    //start point is particle position
+    float $startPoint[3] ;
+    //endPoint is always center/objectPivot
+    float $endPoint[3] ;
+    
+    //create empty array that will hold every curve
+    string $createdCurves[] ;
+    
+    //combinations - further development (maybe variables for specifing subsetSize and setitself)
+    for ($pID_0 = 0 ; $pID_0 <$particlesCount ; ++$pID_0)
+    {
+        for ($pID_1 = $pID_0 +1 ; $pID_1 <$particlesCount ; ++$pID_1)
+        {
+            //
+            //complete startPoint float array
+            $startPoint[0] = $particlePositions[$pID_0 * 3+0] ;
+            $startPoint[1] = $particlePositions[$pID_0 * 3+1] ;
+            $startPoint[2] = $particlePositions[$pID_0 * 3+2] ;
+            
+            //complete endPoint float array
+            $endPoint[0] = $particlePositions[$pID_1 * 3 +0] ;
+            $endPoint[1] = $particlePositions[$pID_1 * 3 +1] ;
+            $endPoint[2] = $particlePositions[$pID_1 * 3 +2] ;
+            
+            //
+            //
+            vector $startPointVec = << $startPoint[0] , $startPoint[1] , $startPoint[2] >> ;
+            vector $endPointVec = << $endPoint[0] , $endPoint[1] , $endPoint[2] >> ;
+            //
+            //
+            //distance between start and end point
+            float $distance = `swm_computeDistance $startPointVec $endPointVec` ;
+            
+            //some debug prints
+            /*
+            print "\n\nstartPoint - endPoint\n" ;
+            print " x " ; print $startPoint[0] ; print " y " ; print $startPoint[1] ; print " z " ; print $startPoint[2] ;
+            print "\n" ;
+            print " x " ; print $endPoint[0] ; print " y " ; print $endPoint[1] ; print " z " ; print $endPoint[2] ;
+            print "\n" ;
+            print "dist. values from GUI from top to down...\n " ;
+            print $skipIfDistance ;
+            print "\n" ;
+            print $distanceThreshold[0] ; print "  " ; print $distanceThreshold[1] ;
+            print "\n" ;
+            print $distanceThresholdRand[0] ; print "  " ; print $distanceThresholdRand[1] ; print "  " ; print $distanceThresholdRand[2] ; print "  " ; print $distanceThresholdRand[3] ; print "  " ;
+            print "\n" ;
+            print $distanceThresholdComponent[0] ; print "  " ;print $distanceThresholdComponent[1] ; print "  " ; print $distanceThresholdComponent[2] ; print "  " ;
+            print "\n" ;
+            
+            print ("distance - " +$distance +"\n");
+            */
+                
+            
+            //checking general length for "skipIf" GUI field (it helps to avoid 0 length curve - distance between points was below GUI field value)
+    
+            if ( $distance <= $skipIfDistance ) continue;
+    
+            //calculate min threshold
+            float $minimumThreshold = $distanceThreshold[0] + rand($distanceThresholdRand[0],$distanceThresholdRand[1]);
+            //calculate max threshold
+            float $maximumThreshold = $distanceThreshold[1] + rand($distanceThresholdRand[2],$distanceThresholdRand[3]);
+            //component threshold
+            float $xThreshold = abs($startPoint[0] - $endPoint[0]) ;
+            float $yThreshold = abs($startPoint[1] - $endPoint[1]) ;
+            float $zThreshold = abs($startPoint[2] - $endPoint[2]) ;
+            //gravity
+            float $xGravityRand = rand(-$gravityVectorRand[0] ,$gravityVectorRand[0]) ;
+            float $yGravityRand = rand(-$gravityVectorRand[1] ,$gravityVectorRand[1]) ;
+            float $zGravityRand = rand(-$gravityVectorRand[2] ,$gravityVectorRand[2]) ;
+            //vector from floats
+            vector $gravityRandVec = << $xGravityRand , $yGravityRand , $zGravityRand >> ;
+            //calculate magnitude in range(GUI)
+            float $magnitude = rand( $gravityMagMultiplier[0] , $gravityMagMultiplier[1] ) ;
+            vector $finalGravityVector = $magnitude * ( $gravityRandVec + $gravityVector ) ;
+            //gravity placing
+            float $finalGravityPlacing = $gravityPlacing + rand( $gravityPlacingRand[0] , $gravityPlacingRand[1] ) ;
+    
+            //next debug prints
+            /*
+            print "gravity from top...\n" ;
+            print $gravityVector; print "\n" ;
+            print $gravityVectorRand[0] ; print " "; print $gravityVectorRand[1] ; print " "; print $gravityVectorRand[2] ; print "\n";
+            print $gravityMagMultiplier[0] ; print " "; print $gravityMagMultiplier[1]; print "\n";
+            print $gravityPlacing; print "\n" ;
+            print $gravityPlacingRand[0] ; print " "; print $gravityPlacingRand[1] ; print "\n";
+                
+            print "\n";
+            print $finalGravityVector ; print "\n";
+            print "placing \n";
+            print $finalGravityPlacing ; print "\n";
+            */
+    
+            string $currentCurve ;
+            //if distance is between min and max threshold
+            if ( ( $distance > $minimumThreshold ) && ( $distance < $maximumThreshold ) )
+            {
+                //and if distance between point same axis is lower than GUI xyz value (individual components)
+                if ( ( $distanceThresholdComponent[0] > $xThreshold ) && ( $distanceThresholdComponent[1] > $yThreshold ) && ( $distanceThresholdComponent[2] > $zThreshold ) )
+                {
+                    //create Curve
+                    $currentCurve = `curve -degree $curveDegree -worldSpace -name "thread_00" -ep $startPoint[0] $startPoint[1] $startPoint[2] -ep $endPoint[0] $endPoint[1] $endPoint[2]` ;
+                    //add currentCurve to curvesArray
+                    $createdCurves[size($createdCurves)] = $currentCurve ;
+                    //put gravity onto curve
+                    //curve min and max range/value
+                    float $uMin = `getAttr ($currentCurve + ".minValue")` ;
+                    float $uMax = `getAttr ($currentCurve + ".maxValue")` ;
+                    //calculate/compute/estimate "length"
+                    float $length = $uMin + $uMax ;
+                    //gravity at u parameter position
+                    float $uPrameter = $length * $finalGravityPlacing ;
+                    //inserting (ep/cv) point on curve - gravity knot
+                    insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on  ($currentCurve +".u[" +$uPrameter +"]") ;
+                    //move "middle point" - gravity 
+                    xform -relative -worldSpace -translation ($finalGravityVector.x) ($finalGravityVector.y) ($finalGravityVector.z) ($currentCurve +".ep[1]") ;
+                    
+                    /*
+                    //additional knots inserting
+                    float $divisionBy = $length/($knotsPerCurve+1) ;
+                    $uPrameter = 0.0 ;
+                    //prepare insertKnotCurve command as string 
+                    string $insertKnotCurveCMD = "insertKnotCurve -constructionHistory off -curveOnSurface on -numberOfKnots 1 -addKnots off -insertBetween off -replaceOriginal on " ;
+                    //add each knot to insertKnotCurveCMD
+                    for ( $i = 0 ; $i < ($knotsPerCurve+1) ; ++$i)
+                    {
+                        $uPrameter += $divisionBy ;
+                        //add u parameter to string
+                        $insertKnotCurveCMD += $currentCurve +".u[" +$uPrameter +"] " ;
+                    }
+                    //eval inestKnotCurve
+                    eval ($insertKnotCurveCMD) ;
+                    */
+                    
+                }
+            }
+        }
+    }
+    //parent every curve to group
+    string $createdCurvesGrp ;
+    if ( size($createdCurves) ) $createdCurvesGrp = `group -world -name "webGrp_00" $createdCurves` ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure for taking information which object pivot point will be used as end point of curve inside of swm_pointConnection proc.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc string swm_pointPickObject ()
+{
+    string $guiPath_methodPoint = "spidersWebWnd|mainColLayout|connectionFrameLayout|pointModeRowLayout|" ;
+    //get the selection
+    string $selection[] = `ls -selection -long -type "transform"` ;
+    //if selection was empty return empty string ""
+    if ( !size($selection) ) return "" ;
+    //else return first selected object and fill object textField in GUI
+    else 
+    {
+        textField -e -text $selection[0] ( $guiPath_methodPoint +"pointModeTextField" ) ;
+        return $selection[0] ;
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//swm_applyDisplay proc. will gain/get information from GUI about point display and then by using swm_particleDisplay
+//proc will change particle display style
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_applyDisplay ()
+{
+    string $particleSystems[] = `swm_checkSelection "particle"` ;
+    if ( !size($particleSystems) ) print "please ... select at least one particle transform or particle shape node" ;
+    else
+    {
+        //get values from GUI
+        string $guiPath = "spidersWebWnd|mainColLayout|displayFrameLayout|displayRowLayout|" ;
+        
+        float $size = `floatFieldGrp -q -value1 ( $guiPath +"sizeFloatField" )`*0.1 ;
+        string $type = `optionMenu -q -value ( $guiPath +"renderAsOptionMenu" )` ;
+        float $color[3] = `colorSliderGrp -q -rgbValue ( $guiPath +"colorColorSliderGrp" )` ;
+        int $colorPerObj = `checkBox -q -value ( $guiPath +"colorCheckBox" )` ;
+        
+        //go through each particle transform and change its display option
+        for ( $object in $particleSystems )
+        {
+            if($colorPerObj)
+            {
+                $color = `colorSliderGrp -q -rgbValue ( $guiPath +"colorColorSliderGrp" )` ;
+                //generate random color per object
+                $color[0] = rand(0,$color[0]) ;
+                $color[1] = rand(0,$color[1]) ;
+                $color[2] = rand(0,$color[2]) ;
+            }
+            //call swm_particleDisplay proc.
+            swm_particleDisplay $size $type $color $object ;
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//applySamples proc. will gain/get information from GUI about point sampling and then executes swm_sampleByParticle
+//proc. on a basis of gathered information
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_applySamples ()
+{
+    //get values from GUI
+    string $guiPath_row01 = "spidersWebWnd|mainColLayout|sampligFrameLayout|rateMethodRowLayout|" ;
+    string $guiPath_row02 = "spidersWebWnd|mainColLayout|sampligFrameLayout|seedCrvRangeRowLayout|" ;
+    string $guiPath_row02b = "spidersWebWnd|mainColLayout|sampligFrameLayout|seedCrvRangeRowLayout|crvRangeSampleRowLayout|" ;
+    
+    float $rate = `floatFieldGrp -q -value1 ( $guiPath_row01 +"rateFloatField" )` ;
+    string $type = `optionMenu -q -value ( $guiPath_row01 +"methodOptionMenu" )` ;
+    int $seed = `intFieldGrp -q -value1 ( $guiPath_row02 +"seedIntField" )` ;
+    int $seedPerObj = `checkBox -q -value ( $guiPath_row02 +"seedCheckBox" )` ;
+    
+    //curve related
+    float $start = `floatField -q -value ( $guiPath_row02b +"startFloatField" )` ;
+    float $end = `floatField -q -value ( $guiPath_row02b +"endFloatField" )` ;
+    float $spins = `intField -q -value ( $guiPath_row02b +"spinsIntField" )` ;
+    //
+    
+    string $distributionObjects[] = {} ;
+    
+    if ( $type == "alongCurve-random" || $type == "alongCurve-radial" || $type == "alongCurve-spiral" || 
+         $type == "curve.EP.Points" || $type == "curve.CP.Points" )
+    {
+        $distributionObjects = `swm_checkSelection "nurbsCurve"` ;
+        $rate = $spins ;
+        print $distributionObjects ;
+    }
+    else
+    {
+        $distributionObjects = `swm_checkSelection "mesh"` ;
+        print $distributionObjects ;
+    }
+    
+    
+    
+    if ( !size($distributionObjects) ) print "please ... select at least one object transform or object shape node" ;
+    else
+    {
+
+        //send selection and GUI values to swm_sampleByParticle proc
+        swm_sampleByParticle $distributionObjects $type $rate $seed $seedPerObj $start $end $spins ;
+        //
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//swm_applyConnection proc. gets executed when user pressed "connect" button - proc. just reads GUI vars and then 
+//on a basis of chosen options will connect selected points 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_applyConnection ()
+{
+    string $particleSystems[] = `swm_checkSelection "particle"` ;
+    if ( !size($particleSystems) ) print "please ... select at least one particle transform or particle shape node" ;
+    else
+    {
+        //
+        //get values from GUI
+        string $guiPath_row01 = "spidersWebWnd|mainColLayout|connectionFrameLayout|connectionMethodRowLayout|" ;
+        string $guiPath_dist = "spidersWebWnd|mainColLayout|connectionFrameLayout|distGravityRowLayout|distanceFrameLayout|" ;
+        string $guiPath_grav = "spidersWebWnd|mainColLayout|connectionFrameLayout|distGravityRowLayout|gravityFrameLayout|" ;
+        string $guiPath_crv = "spidersWebWnd|mainColLayout|connectionFrameLayout|curveOptionsRowLayout|curveOptionsCollLayout|" ;
+        string $guiPath_methodRandom = "spidersWebWnd|mainColLayout|connectionFrameLayout|randomModeRowLayout|" ;
+        string $guiPath_methodPoint = "spidersWebWnd|mainColLayout|connectionFrameLayout|pointModeRowLayout|" ;
+        string $guiPath_methodOrder = "spidersWebWnd|mainColLayout|connectionFrameLayout|orderModeRowLayout|" ;
+        //
+        //get connectionMethod value from GUI
+        string $connectionMethod[1] ;
+        $connectionMethod[0] = `optionMenu -q -value ( $guiPath_row01 +"connectionMethodOptionMenu" )` ;
+        //using tokenize because of string used in menuItem of optionMenu
+        tokenize $connectionMethod[0] " " $connectionMethod ;
+        
+        //
+        //
+        //
+        //random mode
+        int $randomMode = `radioButtonGrp -q -select ( $guiPath_methodRandom +"randomModeRadioButton" )` ;
+        //point mode
+        string $objectPivot = `textField -q -text ( $guiPath_methodPoint +"pointModeTextField" )` ;
+        //order mode
+        int $orderMode = `radioButtonGrp -q -select ( $guiPath_methodOrder +"orderModeRadioButton" )` ;
+        int $isClosed = `checkBox -q -value ( $guiPath_methodOrder +"orderModeCheckBox" )` ;
+        //
+        //
+        //
+                
+        //distance options
+        float $skipIfDistance = `floatFieldGrp -q -value1 ( $guiPath_dist +"skipIfDistThresholdFloatField" )` ;
+        //threshold
+        float $minDistThreshold = `floatFieldGrp -q -value1 ( $guiPath_dist +"distThresholdFloatField" )` ;
+        float $maxDistThreshold = `floatFieldGrp -q -value2 ( $guiPath_dist +"distThresholdFloatField" )` ;
+        float $distanceThreshold[2] = { $minDistThreshold , $maxDistThreshold } ;
+        //random
+        float $minMinRand = `floatFieldGrp -q -value1 ( $guiPath_dist +"distRandomFloatField" )` ;
+        float $minMaxRand = `floatFieldGrp -q -value2 ( $guiPath_dist +"distRandomFloatField" )` ;
+        float $maxMinRand = `floatFieldGrp -q -value3 ( $guiPath_dist +"distRandomFloatField" )` ;
+        float $maxMaxRand = `floatFieldGrp -q -value4 ( $guiPath_dist +"distRandomFloatField" )` ;
+        float $distanceThresholdRand[4] = { $minMinRand , $minMaxRand , $maxMinRand , $maxMaxRand } ;        
+        //x y z
+        float $xDist = `floatFieldGrp -q -value1 ( $guiPath_dist +"distXYZFloatField" )` ;
+        float $yDist = `floatFieldGrp -q -value2 ( $guiPath_dist +"distXYZFloatField" )` ;
+        float $zDist = `floatFieldGrp -q -value3 ( $guiPath_dist +"distXYZFloatField" )` ;
+        float $distanceThresholdComponent[3] = { $xDist , $yDist , $zDist } ;
+        //gravity options
+        //vector
+        float $vecX = `floatFieldGrp -q -value1 ( $guiPath_grav +"gravVectorFloatField" )` ;
+        float $vecY = `floatFieldGrp -q -value2 ( $guiPath_grav +"gravVectorFloatField" )` ;
+        float $vecZ = `floatFieldGrp -q -value3 ( $guiPath_grav +"gravVectorFloatField" )` ;
+        vector $gravityVector = << $vecX , $vecY , $vecZ >> ;
+        //random
+        float $gravXRand = `floatFieldGrp -q -value1 ( $guiPath_grav +"gravRandomFloatField" )` ;
+        float $gravYRand = `floatFieldGrp -q -value2 ( $guiPath_grav +"gravRandomFloatField" )` ;
+        float $gravZRand = `floatFieldGrp -q -value3 ( $guiPath_grav +"gravRandomFloatField" )` ;        
+        float $gravityVectorRand[3] = { $gravXRand , $gravYRand , $gravZRand } ;
+        //magnitude
+        float $magnitudeMin = `floatFieldGrp -q -value1 ( $guiPath_grav +"gravMagnitudeFloatField" )` ;
+        float $magnitudeMax = `floatFieldGrp -q -value2 ( $guiPath_grav +"gravMagnitudeFloatField" )` ;
+        float $gravityMagMultiplier[2] = { $magnitudeMin , $magnitudeMax } ;
+        //placing
+        float $gravityPlacing = `floatFieldGrp -q -value1 ( $guiPath_grav +"placingFloatField" )` ;
+        //random placing
+        float $randPlacingMin = `floatFieldGrp -q -value1 ( $guiPath_grav +"randPlacingFloatField" )` ;
+        float $randPlacingMax = `floatFieldGrp -q -value2 ( $guiPath_grav +"randPlacingFloatField" )` ;
+        float $gravityPlacingRand[2] = { $randPlacingMin , $randPlacingMax } ;
+        //
+        //curve options
+        int $curveDegree = `floatFieldGrp -q -value1 ( $guiPath_crv +"curveDegreeIntField" )` ;
+        
+        //we turned off some GUI fields because of lack of implementation yet
+        /*
+        int $knotsPerCurve = `intFieldGrp -q -value1 ( $guiPath_crv +"knotsPerCrvIntField" )` ;
+        //
+        float $randKnotPosX = `floatFieldGrp -q -value1 ( $guiPath_crv +"randKnotsPosFloatField" )` ;
+        float $randKnotPosY = `floatFieldGrp -q -value2 ( $guiPath_crv +"randKnotsPosFloatField" )` ;
+        float $randKnotPosZ = `floatFieldGrp -q -value3 ( $guiPath_crv +"randKnotsPosFloatField" )` ;
+        float $knotsPositionNoise[3] = { $randKnotPosX , $randKnotPosY , $randKnotPosZ } ;
+        */
+        
+        //as was said above... we need that variables to execute another functions so we can assign
+        //any value right now ...
+        int $knotsPerCurve = 0 ;
+        float $randKnotPosX = 0.0 ;
+        float $randKnotPosY = 0.0 ;
+        float $randKnotPosZ = 0.0 ;
+        float $knotsPositionNoise[3] = { $randKnotPosX , $randKnotPosY , $randKnotPosZ } ;
+        
+        //
+        switch ( $connectionMethod[0] )
+        {
+            //
+            case "random" :
+                swm_randomConnection $particleSystems $skipIfDistance $distanceThreshold $distanceThresholdRand 
+                                 $distanceThresholdComponent $curveDegree $knotsPerCurve
+                                 $knotsPositionNoise $gravityPlacing $gravityPlacingRand
+                                 $gravityVector $gravityMagMultiplier $gravityVectorRand $randomMode ;
+                break ;
+            //
+            case "point" :
+                swm_pointConnection $particleSystems $skipIfDistance $distanceThreshold $distanceThresholdRand 
+                                 $distanceThresholdComponent $curveDegree $knotsPerCurve
+                                 $knotsPositionNoise $gravityPlacing $gravityPlacingRand
+                                 $gravityVector $gravityMagMultiplier $gravityVectorRand $objectPivot ;
+                break ;
+            //
+            case "order" :
+                swm_orderConnection $particleSystems $skipIfDistance $distanceThreshold $distanceThresholdRand 
+                                 $distanceThresholdComponent $curveDegree $knotsPerCurve
+                                 $knotsPositionNoise $gravityPlacing $gravityPlacingRand
+                                 $gravityVector $gravityMagMultiplier $gravityVectorRand $orderMode $isClosed ;
+                break ;
+            //
+            case "combination(noRepetitions)" :
+                swm_combinationConnection $particleSystems $skipIfDistance $distanceThreshold $distanceThresholdRand
+                                      $distanceThresholdComponent $curveDegree $knotsPerCurve
+                                      $knotsPositionNoise $gravityPlacing $gravityPlacingRand
+                                      $gravityVector $gravityMagMultiplier $gravityVectorRand ;
+                break ;
+            //
+            default :
+                print "wrong connectionMethod at swm_applyConnection proc  ....   -return\n";
+                break ;
+            //
+        }
+    //restore selection
+    select -replace $particleSystems ;
+
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure that is called by gui button "mixReduceParticleSystemWith%Of" - procedure will gain percentage
+//slider value and selection - only particle systems and on a basis of that info it will evaluate swm_combineParticleSystem proc
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_applyMixReduce ()
+{
+    string $particleSystems[] = `swm_checkSelection "particle"` ;
+    if ( !size($particleSystems) ) print "please ... select at least one particle transform or particle shape node" ;
+    else
+    {
+        //get values from GUI
+        string $guiPath = "spidersWebWnd|mainColLayout|additionalFrameLayout|add01RowLayout|" ;
+        
+        float $percentage = `floatSliderGrp -q -value ( $guiPath +"mixReduceFloatSlider" )` ;
+        
+        //apply
+        swm_combineParticleSystem $particleSystems $percentage ;
+
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure that gets executed when user changed sampling method ... it will turn on/off some controls
+//that have to be visible only within "curve" type sampling
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_changedSamplingMethod ()
+{
+    //get changed value
+    string $guiPath01 = "spidersWebWnd|mainColLayout|sampligFrameLayout|rateMethodRowLayout|" ;
+    string $guiPath02 = "spidersWebWnd|mainColLayout|sampligFrameLayout|seedCrvRangeRowLayout|" ;
+    //
+    //get connectionMethod value from GUI
+    string $samplingMethod[1] ;
+    $samplingMethod[0] = `optionMenu -q -value ( $guiPath01 +"methodOptionMenu" )` ;
+    //
+    //display or hide controls on a basis of choosen option
+    if ( $samplingMethod[0] == "alongCurve-random" || $samplingMethod[0] == "alongCurve-radial" ||
+         $samplingMethod[0] == "alongCurve-spiral" || $samplingMethod[0] == "curve.EP.Points"   ||
+         $samplingMethod[0] == "curve.CP.Points" )
+    {
+        rowLayout -e -visible on ( $guiPath02 +"crvRangeSampleRowLayout" ) ;
+    }
+    else 
+    {
+        rowLayout -e -visible off ( $guiPath02 +"crvRangeSampleRowLayout" ) ;
+    }
+
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure will evaluate if user changed connection method ... proc. will control which GUI element/control
+//is currently visible or not
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_changedConnectionMethod ()
+{
+    //get changed value
+    string $guiPath01 = "spidersWebWnd|mainColLayout|connectionFrameLayout|connectionMethodRowLayout|" ;
+    string $guiPath02 = "spidersWebWnd|mainColLayout|connectionFrameLayout|" ;
+    //
+    //get connectionMethod value from GUI
+    string $connectionMethod[1] ;
+    $connectionMethod[0] = `optionMenu -q -value ( $guiPath01 +"connectionMethodOptionMenu" )` ;
+    //using tokenize because of string used in menuItem of optionMenu ("              random") etc
+    tokenize $connectionMethod[0] " " $connectionMethod ;
+    print $connectionMethod[0] ;print "\n";
+    //display or hide controls on a basis of choosen option
+    switch ( $connectionMethod[0] )
+    {
+        case "random" :
+            rowLayout -e -visible on ( $guiPath02 +"randomModeRowLayout" ) ;
+            rowLayout -e -visible off ( $guiPath02 +"pointModeRowLayout" ) ;
+            rowLayout -e -visible off ( $guiPath02 +"orderModeRowLayout" ) ;
+            break ;
+        case "point" :
+            rowLayout -e -visible off ( $guiPath02 +"randomModeRowLayout" ) ;
+            rowLayout -e -visible on ( $guiPath02 +"pointModeRowLayout" ) ;
+            rowLayout -e -visible off ( $guiPath02 +"orderModeRowLayout" ) ;
+            break ;
+        case "order" :
+            rowLayout -e -visible off ( $guiPath02 +"randomModeRowLayout" ) ;
+            rowLayout -e -visible off ( $guiPath02 +"pointModeRowLayout" ) ;
+            rowLayout -e -visible on ( $guiPath02 +"orderModeRowLayout" ) ;
+            break ;
+        default :
+            //turn off every additional controls
+            rowLayout -e -visible off ( $guiPath02 +"randomModeRowLayout" ) ;
+            rowLayout -e -visible off ( $guiPath02 +"pointModeRowLayout" ) ;
+            rowLayout -e -visible off ( $guiPath02 +"orderModeRowLayout" ) ;
+            break ;
+    }
+
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//used to swm_collapse or unswm_collapse frame layouts inside of GUI
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_collapse ( int $swm_collapseState )
+{
+    string $guiPath = "spidersWebWnd|mainColLayout|" ;
+    string $frameLayouts[] = { "sampligFrameLayout" , "displayFrameLayout" , "connectionFrameLayout" , "additionalFrameLayout" } ;
+    for ( $frmLay in $frameLayouts )
+    {
+        frameLayout -e -swm_collapse $swm_collapseState ($guiPath + $frmLay) ;
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//procedure that holds GUI "about" window - it is executed when user will press "about" menu button
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+global proc swm_aboutWnd ()
+{
+    print "\nAboutWindow\n" ;
+    
+    string $aboutText = "                                                              Spider's web maker"
+                      +"\n"
+                      +"--------------------------------------------------------------------------------------------------------------------------"
+                      +"--------------------------------------------------------------------------------------------------------------------------"
+                      +"\n\n"
+                      +"Feel free to contact me at |||||    http://bolekcg.blogspot.com/   |||||  supposedly I will share there some info about usage of this script"
+                      +"\n\n\n" ;
+    
+    if ( `window -exists "spidersWebAbout"` ) deleteUI "spidersWebAbout" ;
+    window 
+     -title "spider'sWeb - about "
+     -sizeable off
+     -toolbox on
+     spidersWebAbout ;
+        columnLayout 
+         -parent "spidersWebAbout"
+         aboutMainCollLayout ;
+            scrollField
+             -parent "aboutMainCollLayout"
+             -width 500
+             -height 300
+             -wordWrap on
+             -font "tinyBoldLabelFont"
+             -editable off
+             -text $aboutText
+             -backgroundColor 0.80 0.80 0.80
+             aboutScrollField ;
+    showWindow "spidersWebAbout" ;
+}
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+global proc spidersWebMaker ( ) 
+{
+	////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	//GUI
+	////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	if ( `window -exists "spidersWebWnd"` ) deleteUI "spidersWebWnd" ;
+	window -title "Spider's Web maker" 
+		   -menuBarVisible off
+		   -menuBar off 
+		   -resizeToFitChildren on 
+		   -sizeable off 
+		   -topLeftCorner 200 200 
+		   -width 100 
+		   -height 100 
+		   -backgroundColor 1.0 1.0 1.0/*0.80 0.80 1.0*/ 
+		   spidersWebWnd ;
+		//menu -label "about" -postMenuCommand "swm_aboutWnd" ;
+		columnLayout mainColLayout ;
+			//string $imagePath = "webGFX.bmp" ;
+			//image -parent "mainColLayout" -annotation "image" -height 200 -width 500 -image $imagePath;
+			button -label "IIIIII" -parent "mainColLayout" -width 500 -height 5 -command "swm_collapse 1" swm_collapseOnButton ;
+			button -label "IIIIII" -parent "mainColLayout" -width 500 -height 5 -command "swm_collapse 0" swm_collapseOffButton ;
+			//----
+			frameLayout -parent "mainColLayout" 
+						-width 500
+						-backgroundColor 0.38 0.50 0.79
+						-borderStyle "etchedOut" 
+						-collapsable on 
+						-label "particleSampling" 
+						-labelIndent 190 
+						-font "boldLabelFont" 
+						-marginHeight 10 
+						-marginWidth 10
+						sampligFrameLayout ;
+				rowLayout -parent "sampligFrameLayout"
+						  -numberOfColumns 2
+						  -columnWidth2 200 200
+						  -columnAttach2 "both" "both"
+						  //-backgroundColor 0.8 0.8 0.8
+						  rateMethodRowLayout ;
+					floatFieldGrp -parent "rateMethodRowLayout"
+								  -label "rate"
+								  -columnWidth2 50 100
+								  -columnAlign2 "both" "both"
+								  -columnAttach2 "both" "both"
+								  -value1 50.0
+								  //-backgroundColor 0.5 0.5 0.2 
+								  rateFloatField ;
+					optionMenu -parent "rateMethodRowLayout"
+							   -label "samplingMethod"
+							   -width 260
+							   -backgroundColor 0.48 0.60 0.89 
+							   -changeCommand "swm_changedSamplingMethod"
+							   methodOptionMenu ;
+					//use edit to make optionMenu/dropDown menu white 
+					optionMenu -e -enableBackground off methodOptionMenu ;
+					
+						menuItem -label "rotatePivot" ;
+						menuItem -label "boundingBoxCenter";
+						menuItem -label "vertex";
+						menuItem -label "edge";
+						menuItem -label "surface";
+						menuItem -label "faceCenter";
+						menuItem -label "volume";
+						menuItem -label "alongCurve-random";
+						menuItem -label "alongCurve-radial";
+						menuItem -label "alongCurve-spiral";
+						menuItem -label "curve.EP.Points";
+						menuItem -label "curve.CP.Points";
+				//endOf-rowLayout - rateMethodRowLayout
+				setParent.. ;
+				rowLayout -parent "sampligFrameLayout"
+						  -numberOfColumns 3
+						  -columnWidth3 100 120 260
+						  -columnAlign3 "center" "center" "center"
+						  -columnAttach3 "both" "both" "both"
+						  //-backgroundColor 0.5 0.6 0.8
+						  -adjustableColumn 2
+						  seedCrvRangeRowLayout ;
+					intFieldGrp -parent "seedCrvRangeRowLayout"
+								-label "seed"
+								-columnWidth2 50 35
+								-columnAlign2 "both" "both"
+								-columnAttach2 "both" "both"
+								-value1 1
+								//-backgroundColor 0.5 0.5 0.2
+								seedIntField ;
+					checkBox -parent "seedCrvRangeRowLayout"
+							 -label "  seedPerObject"
+							 -value on
+							 //-backgroundColor 0.0 1.0 1.0
+							 seedCheckBox ;
+					rowLayout -parent "seedCrvRangeRowLayout"
+							  -visible off
+							  -numberOfColumns 6
+							  -columnWidth6 35 56 20 56 25 60
+							  -columnAlign6 "left" "center" "left" "center" "left" "center"
+							  -columnAttach 1 "right" 4
+							  crvRangeSampleRowLayout ;
+						//
+						text -parent "crvRangeSampleRowLayout" -label "start" -font "smallPlainLabelFont" startText;    floatField -parent "crvRangeSampleRowLayout" -width 45 -value 0.0 -precision 3 -step 0.1 -editable on startFloatField;
+						text -parent "crvRangeSampleRowLayout" -label "end" -font "smallPlainLabelFont" endText;    floatField -parent "crvRangeSampleRowLayout" -width 45 -value 1.0 -precision 3 -step 0.1 -editable on endFloatField;
+						text -parent "crvRangeSampleRowLayout" -label "spins" -font "smallPlainLabelFont" spinsText;    intField -parent "crvRangeSampleRowLayout" -width 45 -value 5 -minValue 0 -step 1 -editable on spinsIntField;
+						//
+					setParent ..;
+				//endOf-rowLayout - seedRowLayout
+				setParent.. ;
+				button -label "sample" -command "swm_applySamples()" -height 40 -backgroundColor 0.9 0.90 1.0;
+			//endOf-frameLayout - sampligFrameLayout
+			setParent.. ;
+			//----
+			//----------DISPLAY TAB
+			frameLayout -parent "mainColLayout" 
+						-width 500 
+						-backgroundColor 0.38 0.50 0.79
+						-borderStyle "etchedOut" 
+						-collapsable on 
+						-label "samplesDisplay" 
+						-labelIndent 190 
+						-font "boldLabelFont" 
+						-marginHeight 10 
+						-marginWidth 10
+						displayFrameLayout ;
+				rowLayout -parent "displayFrameLayout"
+						  -numberOfColumns 4
+						  -columnWidth4 95 145 140 125
+						  -columnAttach4 "left" "left" "left" "left"
+						  -columnAlign4 "left" "left" "left" "left"
+						  displayRowLayout ;
+					floatFieldGrp -parent "displayRowLayout"
+								  -label "size"
+								  -columnWidth2 25 50
+								  -columnAlign2 "both" "left"
+								  -columnAttach2 "left" "left"
+								  -value1 0.1
+								  //-backgroundColor 0.5 0.5 0.2
+								  sizeFloatField ;
+					optionMenu -parent "displayRowLayout"
+							   -label "renderAs"
+							   -width 130
+							   -backgroundColor  0.48 0.60 0.89
+							   renderAsOptionMenu ;
+					//use edit to make optionMenu/dropDown menu white 
+					optionMenu -e -enableBackground off renderAsOptionMenu ;
+					
+						menuItem -label "spheres" ;
+						menuItem -label "points" ;
+					//
+					colorSliderGrp -parent "displayRowLayout"
+								   -label "color"
+								   -rgbValue 1.0 0.0 0.650
+								   -columnWidth3 25 50 30
+								   -columnAlign3 "left" "both" "left"
+								   -columnAttach3 "left" "left" "left"
+								   //-backgroundColor 0.5 0.2 0.4
+								   colorColorSliderGrp ;
+					checkBox -parent "displayRowLayout"
+							 -label "colorPerObj"
+							 -value on
+							 colorCheckBox ;
+				//endOf-rowLayout - displayRowLayout
+				setParent.. ;
+				button -label "apply" -command "swm_applyDisplay" -height 40 -backgroundColor 0.9 0.9 1.0;
+			//endOf-frameLayout - displayFrameLayout
+			setParent ..;
+			//---
+			//----------SAMPLES CONNECT
+			frameLayout -parent "mainColLayout" 
+						-width 500
+						-backgroundColor 0.38 0.50 0.79
+						-borderStyle "etchedOut" 
+						-collapsable on 
+						-label "samplesConnection" 
+						-labelIndent 190 
+						-font "boldLabelFont" 
+						-marginHeight 10 
+						-marginWidth 10
+						-expandCommand "swm_changedConnectionMethod" //update visibility for some controls
+						connectionFrameLayout ;
+				//
+				rowLayout -parent "connectionFrameLayout"
+						  -numberOfColumns 2
+						  connectionMethodRowLayout ;
+					//
+					optionMenu -parent "connectionMethodRowLayout"
+							   -label "connectionMethod  "
+							   -width 475
+							   -height 30
+							   -backgroundColor 0.48 0.60 0.89
+							   -changeCommand "swm_changedConnectionMethod"
+							   connectionMethodOptionMenu ;
+					//tuning off backgroundColor
+					optionMenu -e -enableBackground off connectionMethodOptionMenu ;
+					//
+						menuItem -label "                                         random" ;
+						menuItem -label "                                         point" ;
+						menuItem -label "                                         order" ;
+						menuItem -label "                                         combination(noRepetitions)" ;
+						//menuItem -divider on ;
+				//endOf-rowLayout - connectionMethodRowLayout
+				setParent ..;
+				
+				/*
+				----CHANGED CONNECTION METHOD CONTROLS---------------------------------------------------------------
+				*/
+				//
+				//random METHOD
+				rowLayout -parent "connectionFrameLayout"
+						  -numberOfColumns 1
+						  -columnWidth1 460
+						  -columnAttach1 "both"
+						  -visible on
+						  randomModeRowLayout ;
+					//
+					radioButtonGrp -parent "randomModeRowLayout"
+								   -label "mode" 
+								   -numberOfRadioButtons 3
+								   -labelArray3 "start" "end" "both"
+								   -columnWidth4 310 50 45 50
+								   -columnAlign4 "right" "left" "left" "left"
+								   -select 3
+								   randomModeRadioButton ;
+				//
+				setParent ..;
+				/*
+				----------------------------
+				*/
+				//
+				//
+				//point METHOD
+				rowLayout -parent "connectionFrameLayout"
+						  -numberOfColumns 3
+						  -columnWidth3 200 205 50
+						  -columnAttach3 "right" "both" "both"
+						  -visible off
+						  pointModeRowLayout ;
+					//
+					text -parent "pointModeRowLayout" -label "objectPivot" pointModeText ;
+					textField -parent "pointModeRowLayout" -text "pickObject" -editable on -backgroundColor 0.68 0.80 .9 pointModeTextField ;
+					button -parent "pointModeRowLayout" -label "pick" -command "swm_pointPickObject" pointModeButton ;
+				//
+				setParent ..;
+				/*
+				----------------------------
+				*/
+				//
+				//
+				//order METHOD
+				rowLayout -parent "connectionFrameLayout"
+						  -numberOfColumns 2
+						  -columnWidth2 380 80
+						  -columnAttach2 "right" "left" 
+						  -columnOffset2 0 30
+						  -visible off
+						  orderModeRowLayout ;
+					//
+					radioButtonGrp -parent "orderModeRowLayout"
+								   -label "mode" 
+								   -numberOfRadioButtons 2
+								   -labelArray2 "random" "order"
+								   -columnWidth3 30 60 60
+								   -columnAlign3 "left" "left" "left"
+								   -select 2
+								   orderModeRadioButton ;
+					//
+					checkBox -label "close" -value on orderModeCheckBox ;
+				//
+				setParent ..;
+				//
+				//
+				/*
+				----CHANGED CONNECTION METHOD CONTROLS---------------------------------------------------------------
+				*/
+				//
+				separator -style "out" -height 10;
+				
+				rowLayout -parent "connectionFrameLayout"
+						  -numberOfColumns 2
+						  -columnWidth2 237 238
+						  -rowAttach 1 "top" 0
+						  -rowAttach 2 "top" 0
+						  distGravityRowLayout ;
+					//
+					frameLayout -parent "distGravityRowLayout"
+								-backgroundColor 0.8 0.8 1.0
+								-borderStyle "etchedIn"
+								-label "distance options"
+								-labelIndent 70
+								-font "smallPlainLabelFont"
+								-marginHeight 0
+								-marginWidth 0
+								distanceFrameLayout ;
+					//
+					floatFieldGrp -parent "distanceFrameLayout"
+								  -label "skipIf"
+								  -numberOfFields 1
+								  -columnWidth2 55 85 
+								  -columnAlign2 "right" "center" 
+								  -precision 5
+								  -value1 0.0001
+								  skipIfDistThresholdFloatField ;
+					//
+					floatFieldGrp -parent "distanceFrameLayout"
+								  -label "threshold"
+								  -numberOfFields 2
+								  -columnWidth3 55 85 85 
+								  -columnAlign3 "right" "center" "center"
+								  -value1 0.0    -value2 50.0
+								  distThresholdFloatField ;
+					//
+					floatFieldGrp -parent "distanceFrameLayout"
+								  -label "random"
+								  -numberOfFields 4
+								  -columnWidth5 55 42 42 41 41
+								  -columnAlign5 "right" "left" "left" "left" "left"
+								  -value1 0.0    -value2 0.0    -value3 0.0    -value4 0.0
+								  distRandomFloatField ;
+					//
+					floatFieldGrp -parent "distanceFrameLayout"
+								  -label "x y z"
+								  -precision 4
+								  -numberOfFields 3
+								  -columnWidth4 55 57 56 56
+								  -columnAlign4 "right" "left" "left" "left"
+								  -value1 50.0    -value2 50.0    -value3 50.0
+								  distXYZFloatField ;
+					//
+					setParent ..;
+					//
+					frameLayout -parent "distGravityRowLayout"
+								-backgroundColor 0.8 0.8 1.0
+								-borderStyle "etchedIn"
+								-label "gravity options"
+								-labelIndent 75
+								-font "smallPlainLabelFont"
+								-marginHeight 0
+								-marginWidth 0
+								gravityFrameLayout ;
+					//
+					floatFieldGrp -parent "gravityFrameLayout"
+								  -label "vector"
+								  -numberOfFields 3
+								  -columnWidth4 55 57 56 56
+								  -columnAlign4 "right" "left" "left" "left"
+								  -value1 0.0    -value2 -9.8    -value3 0.0
+								  gravVectorFloatField ;
+					//
+					floatFieldGrp -parent "gravityFrameLayout"
+								  -label "random"
+								  -numberOfFields 3
+								  -columnWidth4 55 57 56 56 
+								  -columnAlign4 "right" "left" "left" "left"
+								  -value1 1.0    -value2 1.0    -value3 1.0
+								  gravRandomFloatField ;
+					//
+					floatFieldGrp -parent "gravityFrameLayout"
+								  -label "magnitude"
+								  -numberOfFields 2
+								  -columnWidth3 55 85 85
+								  -columnAlign3 "right" "left" "left"
+								  -precision 3
+								  -value1 0.01    -value2 0.1 
+								  gravMagnitudeFloatField ;
+					//
+					floatFieldGrp -parent "gravityFrameLayout"
+								  -label "placing"
+								  -numberOfFields 1
+								  -columnWidth2 55 85
+								  -columnAlign2 "right" "left"
+								  -value1 0.5
+								  placingFloatField ;
+					//
+					floatFieldGrp -parent "gravityFrameLayout"
+								  -label "random"
+								  -numberOfFields 2
+								  -columnWidth3 55 85 85
+								  -columnAlign3 "right" "left" "left"
+								  -value1 -0.1    -value2 0.1
+								  randPlacingFloatField ;
+					//
+					setParent ..;
+					//
+				//end of row
+				setParent ..;
+				
+				separator -style "out" -height 10;
+				
+				rowLayout -parent "connectionFrameLayout"
+						  -numberOfColumns 2
+						  -columnWidth2 240 240
+						  -columnAttach2 "both" "both"
+						  -columnOffset2 0 5
+						  -rowAttach 2 "both" 5
+						  curveOptionsRowLayout ;
+					//
+					columnLayout -parent "curveOptionsRowLayout"
+								 -rowSpacing 2
+								 curveOptionsCollLayout ;
+						//
+						floatFieldGrp -parent "curveOptionsCollLayout"
+									  -label "curveDegree"
+									  -columnWidth2 80 42
+									  -columnAlign2 "left" "left"
+									  -columnAttach2 "left" "left"
+									  -value1 1 
+									  curveDegreeIntField ;
+						/*
+						intFieldGrp -parent "curveOptionsCollLayout"
+									-label "knotsPerCurve"
+									-columnWidth2 80 42
+									-columnAlign2 "left" "left"
+									-columnAttach2 "left" "left"
+									-value1 0
+									knotsPerCrvIntField ;
+						floatFieldGrp -parent "curveOptionsCollLayout"
+									  -label "randKnotsPos"
+									  -numberOfFields 3
+									  -columnWidth4 80 42 42 42
+									  -columnAlign4 "left" "left" "left" "left"
+									  -value1 0.0    -value2 5.0
+									  randKnotsPosFloatField ;
+						*/
+					//end of columnLayout
+					setParent ..;
+					button -backgroundColor 0.6 0.6 0.8 -height 50 -label "connect" -command "swm_applyConnection" connectButton ;
+				//end of rowLayout 
+				setParent ..;
+			//
+			//endOf-frameLayout - connectionFrameLayout
+			setParent ..;
+			//---
+			//----------SAMPLES CONNECT
+			frameLayout -parent "mainColLayout" 
+				-width 500
+				-backgroundColor 0.38 0.50 0.79
+				-borderStyle "etchedOut" 
+				-collapsable on 
+				-label "additionalOptions" 
+				-labelIndent 190 
+				-font "boldLabelFont" 
+				-marginHeight 10 
+				-marginWidth 20
+				additionalFrameLayout ;
+				rowLayout -parent "additionalFrameLayout"
+						  -numberOfColumns 4
+						  -columnWidth4 90 90 150 118
+						  -columnAttach4 "left" "left" "left" "left"
+						  add01RowLayout ;
+					button -parent "add01RowLayout" -label "rebuildCurve" -command "RebuildCurveOptions" rebuildCrvButton ;
+					button -parent "add01RowLayout" -label "attachCurves" -command "AttachCurveOptions" attachCrvButton ;
+					button -parent "add01RowLayout" -label "mix/reduce ParticleSystems\nwith % of" -backgroundColor 0.9 0.9 1.0 -height 50 -command "swm_applyMixReduce" mixReduceButton ; 
+					floatSliderGrp -parent "add01RowLayout" -columnWidth2 48 70 -field on -minValue 0.0 -maxValue 100.0 -value 100.0 mixReduceFloatSlider ;
+				//endOf-rowLayout - add01RowLayout
+				setParent ..;
+				separator ;
+				rowLayout -parent "additionalFrameLayout"
+						  -numberOfColumns 4
+						  -columnWidth4 127 127 128 1
+						  -columnAttach4 "left" "left" "left" "left"
+						  add02RowLayout ;
+					button -parent "add02RowLayout" -height 15 -label "editCurves" editCrvButton ;
+					
+						popupMenu -parent "editCrvButton" -button 1 editCrvPopup ;
+						ModEditCurvesMenu editCrvPopup ;
+						
+					button -parent "add02RowLayout" -height 15 -label "editNurbs" editNurbsButton ;
+					
+						popupMenu -parent "editNurbsButton" -button 1 editNurbsPopup ;
+						ModEditSurfacesMenu editNurbsPopup ;
+						
+					button -parent "add02RowLayout" -height 15 -label "surfaces" surfacesButton ;
+					
+						popupMenu -parent "surfacesButton" -button 1 surfacesPopup ;
+						ModCreateSurfacesMenu surfacesPopup ;
+						
+					button -parent "add02RowLayout" -height 15 -label "paintEffects" paintEffectsButton ;
+					
+						popupMenu -parent "paintEffectsButton" -button 1 paintEffectsPopup ;
+						buildCreatorMenu paintEffectsPopup ;
+				//
+				//endOf-rowLayout - add02RowLayout
+				setParent ..;
+				separator ;
+			//endOf-frameLayout - additionalFrameLayout
+			setParent ..;
+			//we are in mailCollLayout
+			
+			
+	showWindow "spidersWebWnd";
+}

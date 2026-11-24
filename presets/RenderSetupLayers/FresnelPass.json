@@ -1,0 +1,210 @@
+[
+  {
+    "renderSetupLayer": {
+      "collections": [
+        {
+          "renderSettingsCollection": {
+            "children": [
+              {
+                "absUniqueOverride": {
+                  "attrValue": {
+                    "connectable": true, 
+                    "max": 1000.0, 
+                    "min": 1.0, 
+                    "softMax": 10.0, 
+                    "softMin": 1.0, 
+                    "type": "Int", 
+                    "value": 1
+                  }, 
+                  "attribute": "dmcMinSubdivs", 
+                  "localRender": false, 
+                  "name": "dmcMinSubdivs", 
+                  "selfEnabled": true, 
+                  "targetNodeName": "vraySettings"
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "RenderSettingsCollection2", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "", 
+                "pattern": "", 
+                "staticSelection": "defaultRenderGlobals\ndefaultResolution\nvraySettings\ndefaultRenderQuality", 
+                "typeFilter": 0
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }, 
+        {
+          "aovCollection": {
+            "children": [
+              {
+                "aovChildCollection": {
+                  "children": [
+                    {
+                      "absOverride": {
+                        "attrValue": {
+                          "connectable": true, 
+                          "keyable": true, 
+                          "type": "Bool", 
+                          "value": true
+                        }, 
+                        "attribute": "enabled", 
+                        "localRender": false, 
+                        "name": "enabled1", 
+                        "selfEnabled": true
+                      }
+                    }
+                  ], 
+                  "isolateSelected": false, 
+                  "name": "DepthPass_col", 
+                  "selector": {
+                    "vrayAOVChildSelector": {
+                      "customFilterValue": "VRayRenderElement", 
+                      "pattern": "", 
+                      "staticSelection": "DepthPass", 
+                      "typeFilter": 8
+                    }
+                  }, 
+                  "selfEnabled": true
+                }
+              }, 
+              {
+                "aovChildCollection": {
+                  "children": [
+                    {
+                      "absOverride": {
+                        "attrValue": {
+                          "connectable": true, 
+                          "keyable": true, 
+                          "type": "Bool", 
+                          "value": true
+                        }, 
+                        "attribute": "enabled", 
+                        "localRender": false, 
+                        "name": "enabled2", 
+                        "selfEnabled": true
+                      }
+                    }
+                  ], 
+                  "isolateSelected": false, 
+                  "name": "EnvironmentPass_col", 
+                  "selector": {
+                    "vrayAOVChildSelector": {
+                      "customFilterValue": "VRayRenderElement", 
+                      "pattern": "", 
+                      "staticSelection": "EnvironmentPass", 
+                      "typeFilter": 8
+                    }
+                  }, 
+                  "selfEnabled": true
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "AOVCollection1", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "VRayRenderElement VRayRenderElementSet", 
+                "pattern": "*", 
+                "staticSelection": "", 
+                "typeFilter": 8
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }, 
+        {
+          "collection": {
+            "children": [
+              {
+                "collection": {
+                  "children": [
+                    {
+                      "shaderOverride": {
+                        "attribute": "", 
+                        "connectionStr": "Fresnel_shdr.outColor", 
+                        "localRender": false, 
+                        "name": "AOOverride1", 
+                        "selfEnabled": true
+                      }
+                    }
+                  ], 
+                  "isolateSelected": false, 
+                  "name": "AllObjects_shadingEngines9", 
+                  "selector": {
+                    "simpleSelector": {
+                      "customFilterValue": "", 
+                      "pattern": "*", 
+                      "staticSelection": "", 
+                      "typeFilter": 11
+                    }
+                  }, 
+                  "selfEnabled": true
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "AllObjects8", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "", 
+                "pattern": "", 
+                "staticSelection": "|Render:Scene|Render:Tools\n|Render:Scene|Render:Anatomy", 
+                "typeFilter": 1
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }, 
+        {
+          "collection": {
+            "children": [
+              {
+                "collection": {
+                  "children": [
+                    {
+                      "shaderOverride": {
+                        "attribute": "", 
+                        "connectionStr": "Matte_BlackHole.outColor", 
+                        "localRender": false, 
+                        "name": "BlackHoleOverride9", 
+                        "selfEnabled": true
+                      }
+                    }
+                  ], 
+                  "isolateSelected": false, 
+                  "name": "Blackhole_shadingEngines9", 
+                  "selector": {
+                    "simpleSelector": {
+                      "customFilterValue": "", 
+                      "pattern": "*", 
+                      "staticSelection": "", 
+                      "typeFilter": 11
+                    }
+                  }, 
+                  "selfEnabled": true
+                }
+              }
+            ], 
+            "isolateSelected": false, 
+            "name": "Blackhole9", 
+            "selector": {
+              "simpleSelector": {
+                "customFilterValue": "", 
+                "pattern": "", 
+                "staticSelection": "", 
+                "typeFilter": 1
+              }
+            }, 
+            "selfEnabled": true
+          }
+        }
+      ], 
+      "name": "FresnelPass", 
+      "renderable": true
+    }
+  }
+]

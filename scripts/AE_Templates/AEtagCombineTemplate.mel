@@ -1,0 +1,67 @@
+// Attribute Editor layout for tagCombine
+
+// ---- input[]: one row per source mesh, with Select / Remove, and Add Selected
+global proc AEtagCombineInputsNew(string $plug)
+{
+    columnLayout -adjustableColumn 1 -rowSpacing 2 AEtagCombineInputsCol;
+    setParent ..;
+    AEtagCombineInputsReplace $plug;
+}
+
+global proc AEtagCombineInputsReplace(string $plug)
+{
+    string $node = plugNode($plug);
+    setParent AEtagCombineInputsCol;
+    string $kids[] = `columnLayout -q -childArray AEtagCombineInputsCol`;
+    for ($k in $kids) deleteUI $k;
+
+    int $ids[] = `getAttr -multiIndices ($node + ".input")`;
+    int $any = 0;
+    for ($i in $ids) {
+        string $src[] = `listConnections -s 1 -d 0 -sh 1 ($node + ".input[" + $i + "].inMesh")`;
+        if (!size($src)) continue;
+        string $xf[] = `listRelatives -p $src[0]`;
+        string $label = size($xf) ? $xf[0] : $src[0];
+        rowLayout -numberOfColumns 3 -columnWidth3 210 60 60 -columnAttach3 "left" "both" "both";
+            text -label ("  " + $label) -align "left";
+            button -label "Select" -command ("select -r " + $label);
+            button -label "Remove" -command ("python(\"import tag_mesh_ops as tmo; tmo.remove_inputs('" + $node + "', ['"
+                                             + $src[0] + "'])\"); AEtagCombineInputsReplace " + $node + ".input");
+        setParent ..;
+        $any = 1;
+    }
+    if (!$any) text -label "  No sources: select meshes and press Add Selected." -align "left";
+    rowLayout -numberOfColumns 2 -columnWidth2 210 120;
+        text -label "";
+        button -label "Add Selected" -annotation "Add the selected meshes (shown as wireframe from now on)"
+            -command ("AEtagCombineAdd " + $node);
+    setParent ..;
+}
+
+global proc AEtagCombineAdd(string $node)
+{
+    string $meshes[];
+    for ($s in `ls -sl -o -l`)
+        if (`nodeType $s` == "mesh" || size(`listRelatives -s -ni -type mesh $s`)) $meshes[size($meshes)] = $s;
+    if (!size($meshes)) { warning "Select one or more meshes first."; return; }
+    python("import tag_mesh_ops as tmo; tmo.add_inputs('" + $node + "', ['" + stringArrayToString($meshes, "', '") + "'])");
+    AEtagCombineInputsReplace ($node + ".input");
+}
+
+global proc AEtagCombineTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Sources" -collapse 0;
+        editorTemplate -callCustom "AEtagCombineInputsNew" "AEtagCombineInputsReplace" "input";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Tags" -collapse 0;
+        editorTemplate -label "Tag Each Source" -addControl "tagInputs";
+        editorTemplate -addControl "carryInputTags";
+        editorTemplate -addControl "tagPrefix";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "input";
+    editorTemplate -suppress "outMesh";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

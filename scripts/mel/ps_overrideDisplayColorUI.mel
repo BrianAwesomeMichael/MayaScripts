@@ -1,0 +1,50 @@
+global proc ps_overrideColor(int $direction)
+{	
+	string $sel[] = `ls -sl`;
+	if ((size($sel)) != 0)
+	{
+		string $acceptTypes[] = {"mesh","renderSphere","nurbsSurface","subdiv","renderBox","renderCone","camera","nurbsCurve","locator","distanceDimShape","annotationShape"};	
+		string $filteredSel[] = {};
+		string $remainder[];
+		for ($eachType in $acceptTypes)
+		{
+			$remainder = `ls -sl -type $eachType -dag -lf`; 
+			for ($eachRemains in $remainder)
+			{
+				stringArrayInsertAtIndex((size($filteredSel)), $filteredSel, $eachRemains);
+			}
+		}
+		int $overrideColorVal = `getAttr ($filteredSel[0]+".overrideColor")`;
+		if(($overrideColorVal + $direction)<0 || ($overrideColorVal + $direction)>31 )
+		{
+			headsUpMessage -selection -verticalOffset 20 -time 5.0 ("Value = "+($overrideColorVal)+",min=0, max =31");
+		}
+		else
+		{
+			headsUpMessage -selection -verticalOffset 20 -time 5.0 ("Override Color = "+($overrideColorVal + $direction));
+			for ($eachFilter in $filteredSel)
+			{
+				setAttr ($eachFilter+".overrideEnabled") 1;
+				setAttr ($eachFilter+".overrideColor") ($overrideColorVal + $direction);
+			}
+		}
+	}
+	else
+	{
+		headsUpMessage -verticalOffset 20 -time 5.0 "There is nothing selected on which to Override Color";
+	}
+}
+global proc ps_overrideDisplayColorUI()
+{
+	if (`window -exists ps_overrideColorWindow`)deleteUI ps_overrideColorWindow;
+	string $window = `window -title "Override Drawing Color UI"
+		  -iconName "Short Name"
+		   ps_overrideColorWindow`;
+	columnLayout -adjustableColumn true;
+		text -label "  1. Select Object(s)\n  2. Click Next or Previous\n  Min Value = 0\n  Max Value = 31\n  Each Value is a different maya-defined color"   -align "left";
+		button -label "Previous -1" -command  "ps_overrideColor(-1)";
+		button -label "Next +1"     -command  "ps_overrideColor(1)";
+	setParent ..;
+	showWindow $window;
+	window -e -widthHeight 300 150 ps_overrideColorWindow;
+}

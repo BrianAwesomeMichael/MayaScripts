@@ -1,0 +1,319 @@
+//build Soup Wetmap
+proc string[] getShapes( string $xform )
+{
+   string $shapes[];
+
+   $shapes[0] = $xform;
+
+   if ( "transform" == `nodeType $xform` )
+   // If given node is not a transform, assume it is a shape
+   // and pass it through
+   {
+      $shapes = `listRelatives -fullPath -shapes $xform`;
+   }
+
+   return $shapes;
+}
+
+proc string getTransform( string $shape )
+{
+   string $transform = "";
+
+   if ( "transform" != `nodeType $shape` )
+   // If given node is already a transform, just pass on through
+   {
+      string $parents[] = `listRelatives -fullPath -parent $shape`;
+      $transform = $parents[0];
+   }
+
+   return $transform;
+}
+
+//start proceedure here.
+global proc buildWetmap ( )
+{
+    //Painted object first, painter second. 
+    string $mySel [] = `ls -sl` ;
+    
+	if ( size($mySel) != 2 )
+    {
+        error "Must select two objects" ;
+        return ;
+    }
+    
+    //prepare to figure out the types
+    string $nType[] = { } ;
+    string $originalName = $mySel[0];
+	
+    //get the shape nodes.
+    string $painted[] = getShapes( $mySel[0] ) ;
+    string $painter[] = getShapes( $mySel[1] ) ;
+    
+    //get the type of nodes
+    $nType[0] = `nodeType $painted[0]` ;
+    $nType[1] = `nodeType $painter[0]` ;
+    
+	 //check if painted already has attributeTransfer node
+	string $hasAT[] = `listConnections -s on -d off -type "arrayToPointColor" ($painted)` ;
+	
+	if ( size($hasAT) == 0 ) // before we get to far rename original objects name.
+	{
+		///rename orignal shape so people dont get confused.
+		$mySel[0] = `rename $mySel[0] ( $mySel[0] + "_TransformWetmap" )` ;
+		$painted = getShapes ( $mySel[0] ) ;
+	}
+	
+	//nodes we will use
+	string $attrTrans  ;
+    string $boundingObj = `createNode boundingObject` ; // will always need a new.
+    string $bbTransform =  getTransform ( $boundingObj ) ;
+    string $atPointColor  ;
+    string $adContainer  ;
+    string $timeNode = "time1" ;
+	
+	if ( size($hasAT) != 0 )
+	{
+	    //grab existing nodes.
+	    $atPointColor = $hasAT[0] ;
+	    string $buf[] = `listConnections -s on -d off -type "attributeTransfer" ($atPointColor)` ;
+	    $attrTrans = $buf[0] ;
+	    string $buf[] = `listConnections -s on -d off -type "arrayDataContainer" ($atPointColor)` ;
+	    $adContainer = $buf[0] ;
+	   
+	}
+	else
+	{
+        //create and connect our main group of soup nodes.
+        $attrTrans = `createNode attributeTransfer` ;
+        $atPointColor = `createNode arrayToPointColor` ;
+        $adContainer = `createNode arrayDataContainer` ;
+        
+    	//get start stop time
+    	float $minTime = `playbackOptions -q -minTime`;
+    	float $maxTime = `playbackOptions -q -maxTime`;
+    
+        //setAttributes
+        setAttr ( $attrTrans + ".weight" ) 1 ;
+    	setAttr ( $atPointColor + ".solidAlpha" ) 1 ;
+    	setAttr ( $adContainer + ".startTime" ) $minTime ;
+    	setAttr ( $adContainer + ".endTime" ) $maxTime ;
+    	
+        //connect main attributes
+        connectAttr -f ( $timeNode + ".outTime" ) ( $adContainer + ".inTime" ) ; //connect main time to the data container.
+        connectAttr -f ( $attrTrans + ".outGeometry" ) ( $atPointColor + ".inGeometry" ) ; //connect to point color
+        connectAttr -f ( $attrTrans + ".outWeightPP" ) ( $adContainer + ".inArray" ) ;
+        connectAttr -f ( $adContainer + ".outArray" ) ( $atPointColor + ".inRgbaPP" ) ;
+    }
+		
+	//our new object. -plus the attribute number its on.
+	string $ourMaster ;
+	string $attrToSet ;
+	int $curNum = 0 ;
+	
+	//If our input is a mesh and not currently connected.
+	if ( $nType[0] == "mesh"  )
+	{
+	    
+		if ( size ( $hasAT ) == 0 ) // already assigned and created.
+		{
+			//duplicate so we have a new object.
+			string $ourDouble[] = `polyPlane -ch on -o on -w 10 -h 10 -sw 1 -sh 1 -cuv 2 ` ;
+			$ourDouble[0] = `rename $ourDouble[0] ( $originalName + "_wetmap" )`;
+			string $duplicateShape[] = getShapes ( $ourDouble[0] ) ;
+			xform -ws -t 0 0 0 -ro 0 0 0 -s 1 1 1 $ourDouble[0] ;
+			
+			//setup our attributes
+			setAttr ( $painted[0] + ".intermediateObject" ) 1 ;
+			setAttr ( $duplicateShape[0] + ".displayColors" ) 1 ;
+			
+			//setup our connections
+			connectAttr -f ($painted[0] + ".worldMesh" ) ($attrTrans + ".inGeometry" ) ;
+			connectAttr -f ($atPointColor + ".outGeometry" ) ($duplicateShape[0] + ".inMesh" ) ;
+			
+			$ourMaster = $ourDouble[0] ;
+			
+			// add wemap info
+    		$attrToSet = "WETMAP_CONTROLS" ;
+    		addAttr -ln $attrToSet  -at double  -dv 0 $ourMaster;
+    		setAttr -e-keyable true -l true  ( $ourMaster + "."+ $attrToSet );
+    
+    		//add fall off time 
+    		$attrToSet = "Sink" ;
+    		addAttr -ln $attrToSet  -at double  -dv 0 $ourMaster ;
+    		setAttr -e-keyable true  ( $ourMaster + "."+ $attrToSet );
+			setAttr ( $ourMaster + "."+ $attrToSet ) 1 ;
+			
+    		string $tmpMult = `createNode "multiplyDivide"` ;
+			setAttr ( $tmpMult  + ".operation" ) 2 ;
+            setAttr ( $tmpMult  + ".input2X" ) 1000 ;
+            connectAttr -f ( $ourMaster + "."+ $attrToSet ) ($tmpMult + ".input1X" ) ;
+            connectAttr -f ($tmpMult + ".output.outputX" ) ($adContainer + ".sink" ) ;
+            
+			//lock and hide our transform attributes
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".tx" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".ty" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".tz" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".rx" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".ry" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".rz" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".sx" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".sy" ) ;
+			setAttr -lock true -keyable false -channelBox false ( $ourMaster + ".sz" ) ;
+		}
+		else
+		{
+		    $ourMaster = $mySel[0] ;
+		}
+		
+		int $found = 0 ;
+		
+		do 
+		{
+		    if ( !` attributeExists ("BB_Size"+ $curNum ) $ourMaster` )
+		    {
+		        $found = 1 ;
+		        
+		        //add falloff size controls
+        		$attrToSet = "BB_Size" + $curNum ;
+        		addAttr -ln $attrToSet  -at double  -dv 0 $ourMaster ;
+        		setAttr -e -keyable true  ( $ourMaster + "."+ $attrToSet );
+				setAttr ( $ourMaster + "."+ $attrToSet ) 1 ;
+        		connectAttr -f ( $ourMaster + "."+ $attrToSet ) ($boundingObj + ".overrideData.pointRadius" ) ;
+        		
+        		$attrToSet = "BB_Weight" + $curNum ;
+        		addAttr -ln $attrToSet  -at double  -dv 0 $ourMaster ;
+        		setAttr -e -keyable true  ( $ourMaster + "."+ $attrToSet );
+				setAttr ( $ourMaster + "."+ $attrToSet ) 1 ;
+        		connectAttr -f ( $ourMaster + "."+ $attrToSet ) ($boundingObj + ".overrideData.pointWeight" ) ;
+		    }  
+		    else
+		    {
+		        $curNum ++ ;
+		    }
+		    
+		}
+		while ( $found == 0 ) ;
+		
+		select $ourMaster ;  //select our current master object.
+	}
+	
+	//if our painting object is a mesh.
+	if ( $nType[1] == "mesh" )
+	{
+	    //add Needed Attributes 
+		if ( !` attributeExists "weightPP" $painter[0]` )
+		{
+			addAttr -ln "weightPP" -at double -dv 0 $painter[0] ;
+			setAttr -e -keyable true ( $painter[0] + ".weightPP" ) ;
+		}
+		
+		//setup our attributes
+		setAttr ( $painter[0] + ".weightPP" ) 1 ;
+		
+		//setup our connections
+		connectAttr -f ($painter[0] + ".worldMesh" ) ($boundingObj + ".inMeshData.inMesh" ) ;
+		connectAttr -f ($painter[0] + ".weightPP" ) ($boundingObj + ".inMeshData.inMeshUseWeightPP" ) ;
+	}
+	else if ( $nType[1] == "pointEmitter" || $nType[1] == "nParticle"  )
+	{
+	    if ( $nType[1] == "pointEmitter"  )
+	    {
+	        string $particles[] = `listConnections -type "nParticle" ($painter[0] )` ;
+	        string $particleShapes[] = getShapes( $particles[0] ) ;
+	        $painter[0] = $particleShapes[0] ;
+	    }
+	    
+	     //add Needed Attributes 
+		if ( !` attributeExists "weightPP" $painter[0]` )
+		{
+			addAttr -ln "weightPP" -dt doubleArray $painter[0] ;
+			setAttr -e -keyable true ( $painter[0] + ".weightPP" ) ;
+		}
+		
+		 //add Needed Attributes 
+		if ( !` attributeExists "radiusPP" $painter[0]` )
+		{
+			addAttr -ln "radiusPP" -dt doubleArray $painter[0] ;
+			setAttr -e -keyable true ( $painter[0] + ".radiusPP" ) ;
+		}
+		
+		//add Needed Attributes - create these so they dont f' with someones radiusPP expressions.
+		if ( !` attributeExists "bbRadiusPP" $painter[0]` )
+		{
+			addAttr -ln "bbRadiusPP" -dt doubleArray $painter[0] ;
+			setAttr -e -keyable true ( $painter[0] + ".bbRadiusPP" ) ;
+			
+			addAttr -ln "bbAddRadius" -at double -dv 0 $painter[0] ;
+			setAttr -e -keyable true ( $painter[0] + ".bbAddRadius" ) ;
+			
+			$attrToSet = "BB_Size" + $curNum ;
+			setAttr ( $ourMaster + "."+ $attrToSet ) 2 ;
+			connectAttr -f ( $ourMaster + "."+ $attrToSet ) ( $painter[0] + ".bbAddRadius" ) ;
+		}
+		
+		//setup our attributes
+		//setAttr ( $painter[0] + ".weightPP" ) 1 ;
+		dynExpression -s "weightPP=1;" -c $painter[0] ;
+		dynExpression -s "bbRadiusPP=bbAddRadius*radiusPP;weightPP=1;" -rbd $painter[0] ;
+		
+		//setup our connections
+		connectAttr -f ($painter[0] + ".worldPosition" ) ($boundingObj + ".inParticleData.inParticlePositionPP" ) ;
+		connectAttr -f ($painter[0] + ".weightPP" ) ($boundingObj + ".inParticleData.inParticleWeightPP" ) ;
+		connectAttr -f ($painter[0] + ".bbRadiusPP" ) ($boundingObj + ".inParticleData.inParticleRadiusPP" ) ;
+	}
+	
+	///likes to be setup last.
+	//set BB type 
+    setAttr ( $boundingObj + ".type" ) 3 ;
+    
+    //figure out connections on boundingbox.
+    string $bbSize[] = `listConnections ($attrTrans + ".boundingObjects" )` ;
+    connectAttr -f ( $boundingObj + ".outData" ) ( $attrTrans + ".boundingObjects[" + ( size($bbSize) ) + "]" ) ;
+	connectAttr -f ( $boundingObj + ".outData.outParentMatrix" ) ( $attrTrans + ".boundingObjects[" + ( size($bbSize) ) + "].boundParentMatrix" ) ;
+    connectAttr -f ( $bbTransform + ".worldMatrix[0]" ) ( $boundingObj + ".inParentMatrix" ) ;
+}
+
+//scene setup test
+/*
+select -all ;
+delete ;
+polyPlane -ch on -o on -w 10 -h 10 -sw 1 -sh 1 -cuv 2 ;
+setAttr "polyPlane1.subdivisionsWidth" 50;
+setAttr "polyPlane1.subdivisionsHeight" 50;
+scale -r 10.613853 10.613853 10.613853 ;
+polySphere -ch on -o on -r 10 ;
+move -r -65.696626 0 0 ;
+setSmartAllKeyframes();
+currentTime 78 ;
+move -r 131.478202 0 0 ;
+setSmartAllKeyframes();
+select -r pPlane1 ;
+makeCollideNCloth;
+emitter -pos 0 0 0 -type volume -r 100 -sro 0 -nuv 0 -cye none -cyi 1 -spd 0 -srn 0 -nsp 0 -tsp 0 -mxd 0 -mnd 0 -dx 1 -dy 0 -dz 0 -sp 0 -vsh cube -vof 0 0 0 -vsw 360 -tsr 0.5 -afc 1 -afx 1 -arx 0 -alx 0 -rnd 0 -drs 0 -ssz 0 ;
+nParticle;
+select -r emitter1 ;
+connectDynamic -em emitter1 nParticle1;
+move -r 0 17.39582 0 ;
+move -r 0 0 27.252912 ;
+scale -r 14.171758 14.171758 14.171758 ;
+scale -r 1 0.200132 1 ;
+setAttr "nParticleShape1.lifespanMode" 1;
+setAttr "nParticleShape1.lifespan" 5;
+setAttr "nParticleShape1.radiusScaleInput" 2;
+setAttr |nParticle1|nParticleShape1.radiusScale[1].radiusScale_FloatValue 0.82;
+setAttr |nParticle1|nParticleShape1.radiusScale[1].radiusScale_Position 0.886957;
+setAttr |nParticle1|nParticleShape1.radiusScale[1].radiusScale_Interp 1;
+setAttr "nParticleShape1.radiusScale[1].radiusScale_Position" 1;
+setAttr "nParticleShape1.radiusScale[1].radiusScale_FloatValue" 0;
+setAttr |nParticle1|nParticleShape1.radiusScale[2].radiusScale_FloatValue 0.46;
+setAttr |nParticle1|nParticleShape1.radiusScale[2].radiusScale_Position 0.426087;
+setAttr |nParticle1|nParticleShape1.radiusScale[2].radiusScale_Interp 1;
+setAttr "nParticleShape1.radiusScale[2].radiusScale_Position" 0.426087;
+setAttr "nParticleShape1.radiusScale[2].radiusScale_FloatValue" 0.48;
+setAttr "nParticleShape1.radius" 2.93578;
+setAttr "nParticleShape1.radius" 1.46789;
+setAttr "nParticleShape1.radius" 2.293578;
+setAttr "nParticleShape1.radiusScale[0].radiusScale_Position" 0;
+setAttr "nParticleShape1.radiusScale[0].radiusScale_FloatValue" 0;
+
+*/

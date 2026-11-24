@@ -1,0 +1,21 @@
+global proc AEvolumeHandleTemplate(string $nodeName){
+	editorTemplate -beginScrollLayout;
+		editorTemplate -suppress "minRadius";
+		editorTemplate -suppress "maxRadius";
+		editorTemplate -suppress "minHeight";
+		editorTemplate -suppress "maxHeight";
+		editorTemplate -suppress "type";
+	
+		editorTemplate -beginLayout "Locator Attributes" -collapse 0;
+			AElocatorCommon $nodeName;
+		editorTemplate -endLayout;
+
+		AElocatorInclude $nodeName;
+
+		//	This will add the standard UI controls for the node		//
+		editorTemplate -addExtraControls;
+	editorTemplate -endScrollLayout;
+
+	
+}
+

@@ -1,0 +1,140 @@
+global proc setMentalRayToIBL ( )
+{
+	// do our default bitches!
+	if(!`pluginInfo -query -loaded -name "Mayatomr"`) 
+	{
+		loadPlugin Mayatomr;
+		pluginInfo -edit -autoload true Mayatomr;
+	}
+	 
+	//sets Renderer to MentalRay
+	setAttr -type "string" defaultRenderGlobals.currentRenderer "mentalRay";
+
+	//2014 and up, make sure we are using legacy sampling... because we hate unified.
+	//setAttr "miDefaultOptions.miRenderUsing" 2;
+	//setAttr "miDefaultOptions.maxSamples" 2;
+	//setAttr "miDefaultOptions.minSamples" 0;
+	
+	//set our resolution
+	setAttr "defaultResolution.width" 1280 ;
+	setAttr "defaultResolution.height" 720 ;
+	
+	//setup our color management
+	setAttr "defaultRenderGlobals.colorProfileEnabled" 1;
+	setAttr "defaultRenderGlobals.inputColorProfile" 2;
+	setAttr "defaultRenderGlobals.outputColorProfile" 2;
+	catchQuiet ( updateCommonColorProfile() ) ; //if renderview never been opened it doesnt work.
+
+	//Update render view
+	setAttr "defaultViewColorManager.imageColorProfile" 2;
+	setAttr "defaultViewColorManager.displayColorProfile" 3;
+	
+	//set our output
+	setAttr "defaultRenderGlobals.imageFormat" 51;
+	setAttr "defaultRenderGlobals.imfPluginKey" -type "string" "exr";
+	
+	
+	if ( catch ( `setAttr "miDefaultFramebuffer.datatype" 16` ) )
+	{
+		warning "Mental Ray is not loaded, attempting again..." ;
+		loadPlugin -qt Mayatomr ;
+		if ( catch ( `setAttr "miDefaultFramebuffer.datatype" 16` ) )
+		{
+			error "Mental Ray Cannot be loaded!" ;
+			return ;
+		}
+		else
+		{
+			setAttr "miDefaultFramebuffer.datatype" 16 ;
+			setAttr "mentalrayGlobals.imageCompression" 5 ;
+		}
+	}
+	else
+	{
+		setAttr "miDefaultFramebuffer.datatype" 16 ;
+		setAttr "mentalrayGlobals.imageCompression" 5 ;
+	}
+	
+	//set extension padding
+	setAttr "defaultRenderGlobals.outFormatControl" 0;
+	setAttr "defaultRenderGlobals.animation" 1;
+	setAttr "defaultRenderGlobals.putFrameBeforeExt" 1;
+	setAttr "defaultRenderGlobals.extensionPadding" 4;
+
+	// create our needed string values
+	//select miDefaultOptions;
+	//sorta a hack, but also not, because we need to see if it already exists
+	int $count = 0 ;
+	int $running = 1 ;
+	string $curObj = "" ;
+	
+	do
+	{
+	
+		$curObj = "miDefaultOptions.stringOptions[" + $count + "]" ;
+
+		int $myCatch = catchQuiet ( `getAttr ($curObj + ".name")` == "" ) ;
+		if ($myCatch ) //or if it doesnt exist.
+		{
+			$running = 0 ;
+			if ( $myCatch )
+			{
+				//some fucking reason i have to deffer the evaluation... fucking maya!
+				evalDeferred ( "setAttr -type \"string\" ($curObj + \".name\") \"light relative scale\"; setAttr -type \"string\" ($curObj + \".value\") \"0.31831\"; setAttr -type \"string\" ($curObj + \".type\") \"scalar\";" ) ;
+			}
+		}
+		else if ( `getAttr ($curObj + ".name")` == "light relative scale" )
+		{
+			$running = 0 ;
+			 //make sure our settings are still correct.
+			setAttr -type "string" ($curObj + ".name") "light relative scale";
+			setAttr -type "string" ($curObj + ".value") "0.31831";
+			setAttr -type "string" ($curObj + ".type") "scalar";
+			
+		}
+		else
+		{
+			$count ++ ;
+		}
+	}
+	while( $running == 1 );
+
+	
+	string $lightName = `shadingNode -asLight areaLight`;
+	string $iblName = `shadingNode -au user_ibl_env` ;
+	string $miTexture = `shadingNode -at mentalrayTexture` ;
+
+	//area light settings
+	setAttr ( $lightName + ".areaLight") 1;
+	setAttr ( $lightName + ".areaType") 4;
+	setAttr ( $lightName + ".areaHiSamples") 40;
+	setAttr ( $lightName + ".areaHiSampleLimit") 40;
+	setAttr ( $lightName + ".areaLoSamples") 40;
+	setAttr ( $lightName + ".areaVisible") 1;
+	
+	//ibl settings
+	setAttr ( $iblName + ".samples") 40;
+
+	//texture settings
+	setAttr ( $miTexture + ".colorProfile") 2;
+
+	connectAttr -force ( $iblName + ".message" ) ( $lightName + ".miLightShader" );
+	connectAttr -force ( $iblName + ".samples" ) ( $lightName + ".areaHiSamples" );
+	connectAttr -force ( $iblName + ".samples" ) ( $lightName + ".areaHiSampleLimit" );
+	connectAttr -force ( $iblName + ".samples" ) ( $lightName + ".areaLoSamples" );
+	
+	connectAttr -f ( $miTexture + ".message" ) ( $iblName + ".texture") ;
+	
+	//get our file for our IBL
+	string $directory = `workspace -q -dir`;
+	string $saveFile[] = `fileDialog2 -cap "Select HDRI Image."
+									  -fm 1 
+							          -ds 1 -dir $directory ` ;
+	if ( $saveFile[0] != "" )
+	{
+		//set the texture to use
+		setAttr -type "string" ( $miTexture + ".fileTextureName") $saveFile[0] ;
+	}
+	
+	select $iblName ;
+}

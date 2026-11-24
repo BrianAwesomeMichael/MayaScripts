@@ -1,0 +1,124 @@
+global proc ps_softMod()
+{
+    string $ps_softMod[] = `softMod 
+                                -falloffRadius 2
+                                -falloffMode 0
+                                -falloffCenter 0 0 0 	
+                                -falloffBasedOnX 1
+                                -falloffBasedOnY 1
+                                -falloffBasedOnZ 1
+                                -falloffAroundSelection 0
+                                -falloffMasking 1`; // create the softMod
+    string $ps_nurbCircle[] = `circle -c 0 0 0 -nr 0 1 0 -sw 360 -r 1 -d 3 -ut 0 -tol 1000 -s 8 -ch 1 -n "softModRig#" `; // create a nurbs circle (which is the main rig control)
+    string $ps_offsetLoc[] = `spaceLocator -p 0 0 0 -n "offsetLoc#"`; // create a locator for the offset-visualization
+    string $ps_centerLoc[] = `spaceLocator -p 0 0 0 -n "centerLoc#"`; // create a locator for the falloffCenter 
+    string $ps_deformer[] = `listConnections $ps_softMod[1]`; // find the name of the softModDeformer
+    parent $ps_offsetLoc[0] $ps_nurbCircle[0]; // parent offsetLoc -> mainRigCtrl
+    parent $ps_centerLoc[0] $ps_nurbCircle[0]; // parent centerLoc -> mainRigCtrl
+    connectAttr -f ($ps_centerLoc[0]+".translate") ($ps_deformer[0]+".falloffCenter"); // connect the centerLoc.translate  -> softMod.falloffcenter 
+    connectAttr -f ($ps_nurbCircle[1]+".radius") ($ps_deformer[0]+".falloffRadius"); // connect mainRigCtrl.radius -> softMod.falloffRadius
+    addAttr -ln "falloff_radius" -k on -at double  -min .01 -dv 1 $ps_nurbCircle[0]; // add attr "falloff_radius" -> mainRigCtrl
+    connectAttr -f ($ps_nurbCircle[0]+".falloff_radius") ($ps_nurbCircle[1]+".radius"); // connect the mainRigCtrl.falloff_radius -> mainRigCtrlSHAPE.radius
+    select -r $ps_nurbCircle[0]; // select the mainRigCtrl
+    pickWalk -d down; // pickWalk to the curveShape
+    reorder -relative -1; // slide it over in the Outliner order (better for rig pickWaling up and down the controls)
+    setAttr ($ps_softMod[1]+".inheritsTransform") 0; // turn off softModHandle.inheritTransform 
+    setAttr ($ps_centerLoc[0]+".inheritsTransform") 0; // turn off centerLoc.inheritTransform 
+    setAttr ($ps_softMod[1]+".visibility") 0; // turn off softModHandle.visibility
+    parent $ps_softMod[1] $ps_nurbCircle[0]; // parent softModHandle -> mainRigCtrl
+    //setAttr -lock true -keyable false -channelBox false ($ps_nurbCircle[0]+".rx");
+    //setAttr -lock true -keyable false -channelBox false ($ps_nurbCircle[0]+".ry");
+    //setAttr -lock true -keyable false -channelBox false ($ps_nurbCircle[0]+".rz");
+    setAttr -keyable false -channelBox false ($ps_nurbCircle[0]+".sx"); // set attribute hidden 
+    setAttr -keyable false -channelBox false ($ps_nurbCircle[0]+".sy"); // set attribute hidden 
+    setAttr -keyable false -channelBox false ($ps_nurbCircle[0]+".sz"); // set attribute hidden 
+    setAttr -keyable false -channelBox false ($ps_nurbCircle[0]+".v");// set attribute mainRigCtrl.visibility off
+    parentConstraint -weight 1 $ps_nurbCircle[0] $ps_centerLoc[0]; // parentConstrain centerLoc -> mainRigCtrl
+    setAttr ($ps_centerLoc[0]+".v") 0; // hide centerLoc 
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".rx"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".ry"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".rz"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".sx"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".sy"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".sz"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLoc[0]+".v");  // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".tx"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".ty"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".tz"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".rx"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".ry"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".rz"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".sx"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".sy"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".sz"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_centerLoc[0]+".v");  // set attribute hidden and locked
+    string $ps_softCirc =  $ps_nurbCircle[0]; // make a convenient var name for mainRigCtrl
+    string $ps_offsetLocator = $ps_offsetLoc[0]; // make convenient var name for offsetLoc
+    string $ps_centerLocator = $ps_centerLoc[0]; // make convenient var name for centerLoc
+    addAttr -ln "offset_X"  -at double -dv 0 $ps_softCirc; // add attribute mainRigCtrl.offset_X
+    addAttr -ln "offset_Y"  -at double -dv 0 $ps_softCirc; // add attribute mainRigCtrl.offset_Y
+    addAttr -ln "offset_Z"  -at double -dv 0 $ps_softCirc; // add attribute mainRigCtrl.offset_Z
+    addAttr -ln "scale_X" -at double -min 0 -dv 1 $ps_softCirc; // add attribute mainRigCtrl.scale_X
+    addAttr -ln "scale_Y" -at double -min 0 -dv 1 $ps_softCirc; // add attribute mainRigCtrl.scale_Y
+    addAttr -ln "scale_Z" -at double -min 0 -dv 1 $ps_softCirc; // add attribute mainRigCtrl.scale_Z
+    setAttr ($ps_offsetLocator+".template") 1;
+    setAttr -e -keyable true ($ps_softCirc+".scale_X"); // set attribute unhidden 
+    setAttr -e -keyable true ($ps_softCirc+".scale_Y"); // set attribute unhidden 
+    setAttr -e -keyable true ($ps_softCirc+".scale_Z"); // set attribute unhidden 
+    setAttr -e -keyable true ($ps_softCirc+".offset_X"); // set attribute unhidden 
+    setAttr -e -keyable true ($ps_softCirc+".offset_Y"); // set attribute unhidden 
+    setAttr -e -keyable true ($ps_softCirc+".offset_Z"); // set attribute unhidden 
+    connectAttr -f ($ps_softCirc+".scale_X") ($ps_softCirc+".scaleX"); // connect mainRigCtrl.scale_X -> mainRigCtrl.scaleX
+    connectAttr -f ($ps_softCirc+".scale_Y") ($ps_softCirc+".scaleY"); // connect mainRigCtrl.scale_Y -> mainRigCtrl.scaleY
+    connectAttr -f ($ps_softCirc+".scale_Z") ($ps_softCirc+".scaleZ"); // connect mainRigCtrl.scale_Z -> mainRigCtrl.scaleZ
+    setAttr ($ps_softCirc+".overrideEnabled") 1; // enable display overrides
+    setAttr ($ps_softCirc+".overrideColor") 12; // override display color to dark-red
+    connectAttr -f ($ps_softCirc+".offset_X") ($ps_offsetLocator+".translateX"); // connect mainRigCtrl.offset_X -> offsetLoc.translateX
+    connectAttr -f ($ps_softCirc+".offset_Y") ($ps_offsetLocator+".translateY"); // connect mainRigCtrl.offset_Y -> offsetLoc.translateY
+    connectAttr -f ($ps_softCirc+".offset_Z") ($ps_offsetLocator+".translateZ"); // connect mainRigCtrl.offset_Z -> offsetLoc.translateZ
+    connectAttr -f ($ps_offsetLocator+".translateX") ($ps_softMod[1]+".translateX"); // connect mainRigCtrl.offset_X -> softModHandle.translateX    
+    connectAttr -f ($ps_offsetLocator+".translateY") ($ps_softMod[1]+".translateY"); // connect mainRigCtrl.offset_Y -> softModHandle.translateY    
+    connectAttr -f ($ps_offsetLocator+".translateZ") ($ps_softMod[1]+".translateZ"); // connect mainRigCtrl.offset_Z -> softModHandle.translateZ    
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLocator+".translateX"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLocator+".translateY"); // set attribute hidden and locked
+    setAttr -lock true -keyable false -channelBox false ($ps_offsetLocator+".translateZ"); // set attribute hidden and locked
+    connectAttr -f ($ps_softCirc+".scale_X") ($ps_softMod[1]+".scaleX"); // connect mainRigCtrl.scale_X -> softModHandle.scaleX
+    connectAttr -f ($ps_softCirc+".scale_Y") ($ps_softMod[1]+".scaleY"); // connect mainRigCtrl.scale_X -> softModHandle.scaleX
+    connectAttr -f ($ps_softCirc+".scale_Z") ($ps_softMod[1]+".scaleZ"); // connect mainRigCtrl.scale_X -> softModHandle.scaleX
+    connectAttr -f ($ps_centerLocator+".translateX") ($ps_softMod[1]+".scalePivotX"); 
+    connectAttr -f ($ps_centerLocator+".translateY") ($ps_softMod[1]+".scalePivotY"); 
+    connectAttr -f ($ps_centerLocator+".translateZ") ($ps_softMod[1]+".scalePivotZ"); 
+    connectAttr -f ($ps_softCirc+".rotateX") ($ps_softMod[1]+".rotateX");
+    connectAttr -f ($ps_softCirc+".rotateY") ($ps_softMod[1]+".rotateY");
+    connectAttr -f ($ps_softCirc+".rotateZ") ($ps_softMod[1]+".rotateZ");
+    connectAttr -f ($ps_centerLocator+".translateX") ($ps_softMod[1]+".rotatePivotX");
+    connectAttr -f ($ps_centerLocator+".translateY") ($ps_softMod[1]+".rotatePivotY");
+    connectAttr -f ($ps_centerLocator+".translateZ") ($ps_softMod[1]+".rotatePivotZ");
+    parentConstraint -weight 1 $ps_softCirc $ps_centerLocator;
+    select -r $ps_offsetLocator;
+    string $softLocShape[] = `pickWalk -d down`;
+    setAttr -lock true -keyable false -channelBox false ($softLocShape[0]+".lpx");
+    setAttr -lock true -keyable false -channelBox false ($softLocShape[0]+".lpy");
+    setAttr -lock true -keyable false -channelBox false ($softLocShape[0]+".lpz");
+    setAttr -lock true -keyable false -channelBox false ($softLocShape[0]+".lsx");
+    setAttr -lock true -keyable false -channelBox false ($softLocShape[0]+".lsy");
+    setAttr -lock true -keyable false -channelBox false ($softLocShape[0]+".lsz");
+    setAttr -lock true -keyable false -channelBox false ($ps_softMod[1]+".tx");
+    setAttr -lock true -keyable false -channelBox false ($ps_softMod[1]+".ty");
+    setAttr -lock true -keyable false -channelBox false ($ps_softMod[1]+".tz");
+    //setAttr -keyable false -channelBox false ($ps_softMod[1]+".rx");
+    //setAttr -keyable false -channelBox false ($ps_softMod[1]+".ry");
+    //setAttr -keyable false -channelBox false ($ps_softMod[1]+".rz");
+    setAttr -keyable false -channelBox false ($ps_softMod[1]+".sx");
+    setAttr -keyable false -channelBox false ($ps_softMod[1]+".sy");
+    setAttr -keyable false -channelBox false ($ps_softMod[1]+".sz");
+    setAttr ($ps_deformer[0]+".relative") 0;
+    setAttr -lock true -keyable false -channelBox false ($ps_softMod[1]+".v");
+    //select -r $ps_softCirc; // select the mainRigCtrl
+    //pickWalk -d down; // pickWalk to the curveShape
+    //reorder -relative -1; // slide it over in the Outliner order (better for rig pickWaling up and down the controls)
+    select -r $ps_softCirc; // finally, select the mainRigCtrl
+}
+
+
+

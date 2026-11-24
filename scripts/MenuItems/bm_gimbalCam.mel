@@ -1,0 +1,298 @@
+/**********************************************************************************************
+Procedure: bm_gimbalFreeCam()
+Version: 1.0
+Date: 08-17-10
+Description: This procedure creates the camera setup used by Matt T. and Patrick S.
+
+**********************************************************************************************/
+
+global proc bm_gimbalCamWithName ( )
+{
+	string $result = `promptDialog 
+			-title "Create a Gimbal camera"
+			-message "Enter Name Of your New Camera"
+			-button "OK" -button "Cancel"
+			-defaultButton "OK" -cancelButton "Cancel"
+			-dismissString "Cancel"`;
+
+	if ( $result == "OK") 
+	{	
+		string $cameraText = `promptDialog -query -text`;
+		bm_gimbalCamName( $cameraText );
+	}
+}
+
+global proc string[] bm_gimbalCamName( string $name ) {
+	//first create the camera
+	string $mattCam[] = `camera
+				-centerOfInterest 5
+				-focalLength 35
+				-lensSqueezeRatio 1
+				-cameraScale 1
+				-horizontalFilmAperture 1.4173
+				-horizontalFilmOffset 0
+				-verticalFilmAperture 0.9449
+				-verticalFilmOffset 0
+				-filmFit Fill
+				-overscan 1
+				-motionBlur 0
+				-shutterAngle 144
+				-nearClipPlane 0.01
+				-farClipPlane 1000
+				-orthographic 0
+				-orthographicWidth 30
+				-n ( $name )`;
+	
+	//this command takes the selected camera and 
+	//turns it into a 3node camera
+	cameraMakeNode 3 $mattCam[0];
+
+	//get the parent of the new 3node Camera
+	string $objParent[] = `listRelatives -p $mattCam`;
+
+	//create the top node
+	string $topControlNode = `group -em -n ( $name + "_ctrl#")` ;
+
+	//parent the 3node camera to the top node
+	parent $objParent $topControlNode ;
+
+	//create the zoom node
+	string $zoomNode = `group -em -n ( $name + "_CamZoomNode" )` ;
+
+	//for clear execution I'm combining the obj parent and attr in a string variable
+	string $matrixAttr = ($objParent[0] + ".worldUpMatrix");
+
+	//find the up object for parenting to the zoom node
+	string $upObj[] = `listConnections -d off -s on $matrixAttr`;
+
+	//parent the up and camera to the zoom node
+	parent $upObj[0] ("|" + $zoomNode) ;
+	parent $mattCam[0] ("|" + $zoomNode) ;
+
+	//then parent the zoomNode back into the 3 node group
+	parent ("|" + $zoomNode) $objParent[0] ;
+
+	//just to mimic the original heirarchy of the rig...
+	//I will unparent the aim and reparent it
+
+
+	//find the up object for parenting to the zoom node
+	string $aimObj[] = `listConnections -d off -s on $objParent[0]`;
+
+	//remove the aim from the heirarchy
+	//kinda ghetto but I'm picking the aim off of the return from the 
+	//list connections above--could be nicer coded
+	///so [1] == aim node
+	parent -w $aimObj[1] ;
+
+	//then parent it back in
+	parent $aimObj[1] $objParent[0] ;
+
+	//move the various objects back in space like the rig
+	setAttr (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".translateZ") 3.5;
+	setAttr ($aimObj[1] + ".translateZ") 0 ;
+	setAttr ($upObj[0] + ".translateY") 3.188 ;
+
+	//now phase 2
+	//lock and hiding attrs
+
+	//pruning the top node
+	setAttr -lock true -keyable false ($topControlNode + ".rx");
+	setAttr -lock true -keyable false ($topControlNode + ".rz");
+	setAttr -lock true -keyable false ($topControlNode + ".sx");
+	setAttr -lock true -keyable false ($topControlNode + ".sy");
+	setAttr -lock true -keyable false ($topControlNode + ".sz");
+	setAttr -lock false -keyable false ($topControlNode + ".v");
+
+	//add in some custom attrs to control the children nodes
+	addAttr -ln "rotationX" -at double -k 1 $topControlNode ;
+	addAttr -ln "zoom" -at double -k 1 -dv 3.5 $topControlNode ;
+    addAttr -ln "focalLength"  -at double -k 1 -min .00001 -dv 35 $topControlNode ;
+    addAttr -ln "offsetX"  -at double $topControlNode;
+    addAttr -ln "offsetY"  -at double $topControlNode;
+	addAttr -ln "offsetZ" -at double -k 1 $topControlNode ;
+    setAttr -e -keyable true ($topControlNode + ".offsetX");
+    setAttr -e -keyable true ($topControlNode + ".offsetY");
+
+	
+
+	//connect the new attrs of the top node to the rotates/offsets of the 3 node grp
+	connectAttr ($topControlNode + ".rotationX") ($objParent[0] + ".rx");
+    connectAttr ($topControlNode + ".offsetX") ($objParent[0] + ".offsetX");
+    connectAttr ($topControlNode + ".offsetY") ($objParent[0] + ".offsetY");
+	connectAttr ($topControlNode + ".offsetZ") ($objParent[0] + ".offsetZ");
+	connectAttr ($topControlNode + ".zoom") (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".tz");
+    connectAttr -f ($topControlNode + ".focalLength") ($objParent[1] + ".focalLength");
+
+	//lock and hide...everything
+	setAttr -lock true -keyable false ($objParent[0] + ".tx");
+	setAttr -lock true -keyable false ($objParent[0] + ".ty");
+	setAttr -lock false -keyable false ($objParent[0] + ".rx");
+	setAttr -lock true -keyable false ($objParent[0] + ".ry");
+	setAttr -lock true -keyable false ($objParent[0] + ".rz");
+	setAttr -lock true -keyable false ($objParent[0] + ".sx");
+	setAttr -lock true -keyable false ($objParent[0] + ".sy");
+	setAttr -lock true -keyable false ($objParent[0] + ".sz");
+	setAttr -lock true -keyable false ($objParent[0] + ".v");
+	setAttr -lock true -keyable false ($objParent[0] + ".offsetX");
+	setAttr -lock true -keyable false ($objParent[0] + ".offsetY");
+	setAttr -lock false -keyable false ($objParent[0] + ".offsetZ");
+	setAttr -lock true -keyable false ($objParent[0] + ".twist");
+	setAttr -lock true -keyable false ($objParent[0] + ".tz");
+
+	//zoomNode locking
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".tx");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".ty");
+	setAttr -lock false -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".tz");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".rx");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".ry");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".rz");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".sx");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".sy");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".sz");
+	setAttr -lock true -keyable false (($topControlNode + "|" + $objParent[0] + "|" + $zoomNode) + ".v");
+
+	//upObject locking
+	setAttr -lock true -keyable false ($upObj[0] + ".tx");
+	setAttr -lock true -keyable false ($upObj[0] + ".ty");
+	setAttr -lock true -keyable false ($upObj[0] + ".tz");
+	setAttr -lock true -keyable false ($upObj[0] + ".rx");
+	setAttr -lock true -keyable false ($upObj[0] + ".ry");
+	setAttr -lock true -keyable false ($upObj[0] + ".rz");
+	setAttr -lock true -keyable false ($upObj[0] + ".sx");
+	setAttr -lock true -keyable false ($upObj[0] + ".sy");
+	setAttr -lock true -keyable false ($upObj[0] + ".sz");
+	setAttr -lock false -keyable false ($upObj[0] + ".v");
+
+	//camera locking
+	setAttr -lock true -keyable false ($mattCam[0] + ".tx");
+	setAttr -lock true -keyable false ($mattCam[0] + ".ty");
+	setAttr -lock true -keyable false ($mattCam[0] + ".tz");
+	setAttr -lock false -keyable false ($mattCam[0] + ".rx");
+	setAttr -lock false -keyable false ($mattCam[0] + ".ry");
+	setAttr -lock false -keyable false ($mattCam[0] + ".rz");
+	setAttr -lock true -keyable false ($mattCam[0] + ".sx");
+	setAttr -lock true -keyable false ($mattCam[0] + ".sy");
+	setAttr -lock true -keyable false ($mattCam[0] + ".sz");
+	setAttr -lock false -keyable false ($mattCam[0] + ".v");
+
+	//upObject locking
+	setAttr -lock true -keyable false ($aimObj[1] + ".tx");
+	setAttr -lock true -keyable false ($aimObj[1] + ".ty");
+	setAttr -lock true -keyable false ($aimObj[1] + ".tz");
+	setAttr -lock true -keyable false ($aimObj[1] + ".rx");
+	setAttr -lock true -keyable false ($aimObj[1] + ".ry");
+	setAttr -lock true -keyable false ($aimObj[1] + ".rz");
+	setAttr -lock true -keyable false ($aimObj[1] + ".sx");
+	setAttr -lock true -keyable false ($aimObj[1] + ".sy");
+	setAttr -lock true -keyable false ($aimObj[1] + ".sz");
+	setAttr -lock false -keyable false ($aimObj[1] + ".v");
+
+	//Attach Depth of field locator
+	string $distance = `createNode distanceDimShape -n ($mattCam[0]+"_DistanceCalc")`;
+	string $worldMatrix = `createNode "decomposeMatrix"` ;
+	string $worldMatrix2 = `createNode "decomposeMatrix"` ;
+	string $focusPoint[] = `spaceLocator -n ($mattCam[0]+"_FocusPoint")`;
+
+	connectAttr -f ($mattCam[0]+ ".worldMatrix[0]" ) ($worldMatrix + ".inputMatrix" ) ; 
+	connectAttr -f ($focusPoint[0]+ ".worldMatrix[0]" ) ($worldMatrix2 + ".inputMatrix" ) ; 
+	connectAttr -f ($worldMatrix + ".outputTranslate" ) ($distance + ".startPoint" ) ; 
+	connectAttr -f ($worldMatrix2 + ".outputTranslate" ) ($distance + ".endPoint" ) ; 
+	connectAttr -f ($distance + ".distance" ) ($mattCam[1] + ".focusDistance" ) ; 
+
+	
+	string $distanceNode[] = `listRelatives -p  $distance` ;
+	parent $distanceNode[0] $topControlNode ;
+	parent $focusPoint[0] $aimObj[1] ;
+
+
+	//select the top node in the end
+	select $topControlNode ;
+    ps_processNoiseygimbalFreeCamAimNode({$aimObj[1], $topControlNode});
+
+	source BM_CreateFullDagPath.mel; 
+	string $fullPath = `BM_CreateFullDagPath("Scene|Cameras")`;
+	parent $topControlNode $fullPath ;
+
+    return {$aimObj[1], $topControlNode};
+}
+	
+	
+global proc string ps_noiseyGimbalAimGroup(string $camNodes[]) {
+    // noise be set to 1.0 (non-keyable)
+    // mag to be set to 1.0 (keyable)
+    // noiseSpeed to 1.0 (non-keyable)
+    // noiseMagnitude would be what you want to animate "amount" of noise
+    // attr to be named "noiseSeed" "amount" and "noiseSpeed"
+
+    // coding process:
+    // 1) create a group node, and name it
+    // 2) add the required attrs to the group node
+    // 3) add the expressions to the group node
+
+
+    // user directions:
+    // 1) select an object
+    // 2) run this script: ps_noiseyGimbalAimGroup;
+    string $ga = $camNodes[0];// gimbal aim
+    string $gc = $camNodes[1];// gimbal cam node
+    string $ng = `group -name ( $camNodes[1] + "NoiseyAimGroup#")`;//new group
+    addAttr -ln "noiseMagnitude"  -at double;
+    addAttr -ln "noiseSpeed"  -at double;
+    addAttr -ln "noiseSeed"  -at double;
+    setAttr -e -keyable true ($ng + ".noiseMagnitude");
+    setAttr -e -keyable true ($ng + ".noiseSpeed");
+    setAttr -e -keyable false -cb true ($ng + ".noiseSeed");    
+    setAttr ($ng+".noiseMagnitude") 0;
+    setAttr ($ng+".noiseSpeed") 0;
+    setAttr ($ng+".noiseSeed") 10;
+    connectAttr -f ($gc+".noiseMagnitude") ($ng+".noiseMagnitude");
+    connectAttr -f ($gc+".noiseSpeed") ($ng+".noiseSpeed");
+    connectAttr -f ($gc+".noiseSeed") ($ng+".noiseSeed");
+
+    setAttr -lock true -keyable false -channelBox false ($ng+".rx");
+    setAttr -lock true -keyable false -channelBox false ($ng+".ry");
+    setAttr -lock true -keyable false -channelBox false ($ng+".rz");
+    setAttr -lock true -keyable false -channelBox false ($ng+".sx");
+    setAttr -lock true -keyable false -channelBox false ($ng+".sy");
+    setAttr -lock true -keyable false -channelBox false ($ng+".sz");
+    setAttr -lock true -keyable false -channelBox false ($ng+".v");
+
+    expression -s 
+        ("float $mag = "+$ng+".noiseMagnitude;\n"+
+        "float $speed = "+$ng+".noiseSpeed;\n"+
+        "float $zoom = "+$gc+".zoom;\n"+
+        "float $seed = "+$ng+".noiseSeed;\n"+
+        "translateX = sin(time*$speed+$seed)*($zoom/200)*$mag*noise(time*$speed+$seed);\n"+
+        "translateY = cos(time*$speed*1.3+$seed)*($zoom/200)*$mag*noise(time*$speed*1.3+$seed);\n"+
+        "translateZ = sin(time*$speed*1.1+$seed)*($zoom/200)*$mag*noise(time*$speed*1.1+$seed);" )
+        -o $ng 
+        -ae 1 
+        -name "gimbalFreeCamEXPR#"
+        -uc all ;
+    select -r $gc;
+    return $ng;
+}
+
+
+
+
+global proc string ps_processNoiseygimbalFreeCamAimNode(string $camNodes[]) {
+    string $ga = $camNodes[0];// gimbal aim
+    string $gc = $camNodes[1];// gimbal cam node
+    addAttr -ln "noiseMagnitude"  -at double $gc;
+    addAttr -ln "noiseSpeed"  -at double $gc;
+    addAttr -ln "noiseSeed"  -at double $gc; 
+    setAttr -e-keyable true ($gc + ".noiseMagnitude");
+    setAttr -e-keyable true ($gc + ".noiseSpeed");
+    setAttr -e-keyable true -cb true ($gc + ".noiseSeed");          
+    setAttr ($gc + ".noiseMagnitude") 0;
+    setAttr ($gc + ".noiseSpeed") 0;
+    setAttr ($gc + ".noiseSeed") 10;
+    select -r $ga;
+    ps_noiseyGimbalAimGroup($camNodes);
+    return $ga;
+
+    
+
+}

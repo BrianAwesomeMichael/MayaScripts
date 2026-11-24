@@ -1,0 +1,4336 @@
+/*
+The Shotlist Manager is used to keep track of shots within a 
+scene file.  With the accompanying shotlistManagerRenderFarm script,
+a user can submit shots to render via RenderPal or BackBurner.  If
+you don't have a render farm, you can create batch scripts for rendering.
+
+Sam Gannaway
+sam_gannaway@siggraph.org
+*/
+
+//	To Do
+// addAttr -longName "shot1_layers" -attributeType "message" -multi -indexMatters false
+// connectAttr -na layer1.message shotlistScriptNode.shot1_layers;
+
+// -check for full path file textures?
+// -add option to send layers as separate jobs
+// -add option to submit in background
+// -use filename flag in textFieldGrp?
+// -link to cross scene notes
+// -fix local batch script for mac
+// -fix %l naming in renderpal
+// -save local file/scene to Renderdrive; submit remote file
+// -note SM version number at top
+// -write out process for adding to renderpal window
+// -check frame ranges
+// X-add new frame range = current min/max
+// X-renumber shots
+// X-drag and drop reordering
+
+//Brian Versions --look for BM_UPDATE
+//2.1 -Added Auto Select Renderer.
+//2.1.1 - Fix bug in Auto Select Renderer.
+//2.1.2 - Fixed Namespace/Reference Issues --added ignore namespace to settings and optionvars
+//2.2 - Added support for the new render setup in extension 2 and above.
+
+//================================================================================================
+//================================================================================================
+
+//======   			
+//======   	   		
+//======   	   		Misc utilities
+//======   	   		
+//======    	   		
+
+// add leading 0's to the number
+proc string padNumber(int $num, int $padding)
+{
+	string $number =			$num+1;		//input is the current number of shots
+	while(`size $number`<$padding)
+	{
+		$number = "0"+$number;
+	}
+	return $number;
+}
+
+// get all the render layers except for the masterLayer
+proc string[] getRenderLayers()
+{
+	string $layers[];
+	int $i;
+	int $renderSetup = 0 ;
+	string $rl;
+	string $rls[];
+	string $ver =			`about -version`;
+	
+	if ( `optionVar -q "renderSetupEnable"` ) //doing this incase RS doesnt exist.
+	{
+		$renderSetup = 1 ;
+	}
+	
+	if ( $ver != "2016 Extension 2" )  // put in unique cases like 2016.5 //
+	{
+		$ver = `substring $ver 1 4` ;
+	}
+	
+	switch( $ver )
+	{
+		case "2023" :
+		case "2022" :
+		case "2020" :
+		case "2019" :
+		case "2018" :
+		case "2017" :
+		case "2016 Extension 2" :
+			if ( $renderSetup )
+			{
+				$rls = `renderSetup -q -rl` ;
+			}
+			else
+			{
+				$rls = `ls -type renderLayer` ;
+			}
+			break ;
+			
+		case "2016":
+		case "2015":
+		case "2014":
+		case "2013":
+		case "2012":
+		case "2011":
+			$rls = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`;
+			break ;
+		
+		case "2010":
+		case "2009":
+			$rls = `treeView -q -ch RenderLayerTabRenderLayerEditor`;
+			break ;
+		
+		case "8.5 ":
+			$rls = `layout -query -childArray LayerEditorRenderLayerLayout`;
+			break ;
+		
+		default:
+			// lets warn the user it might not work.
+			//warning("Unknown Maya version:" +$ver +" Shotlist Manager Might be unstable. Please check compatibility.");
+			//$layers = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`; // attempt it.
+			if ( $renderSetup )
+			{
+				$rls = `renderSetup -q -rl` ;
+			}
+			else
+			{
+				$rls = `ls -type renderLayer` ;
+			}
+			break ;
+	}
+	
+	for($rl in $rls)
+	{
+		if(! `gmatch $rl "*:defaultRenderLayer"`)
+		{
+			
+			if ( $renderSetup ) //lets fix the names.
+			{
+				$layers[$i++] =	"rs_" + $rl;
+			}
+			else
+			{
+				$layers[$i++] =	$rl;
+			}			
+		}
+	}		
+	
+	return $layers;
+}
+
+
+//BM_UPDATE - duplicated GetRenderLayers, but without namespace 
+proc string[] getRenderLayersNoNamespace()
+{
+	string $layers[];
+	int $i;
+	string $rl;
+	string $rls[];
+	string $ver =			`about -version`;
+	switch(`substring $ver 1 4`)
+	{
+		case "2016":
+		case "2015":
+		case "2014":
+		case "2013":
+		case "2012":
+		case "2011":
+			$rls = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`;
+		break;
+		case "2010":
+		case "2009":
+			$rls = `treeView -q -ch RenderLayerTabRenderLayerEditor`;
+		break;
+		case "8.5 ":
+			$rls = `layout -query -childArray LayerEditorRenderLayerLayout`;
+		break;
+		default:
+			// lets warn the user it might not work.
+			warning("Unknown Maya version:" +$ver +" Shotlist Manager Might be unstable. Please check compatibility.");
+			$layers = `treeView -q -ch "" RenderLayerTabRenderLayerEditor`; // attempt it. 
+	}
+	for($rl in $rls)
+//	for($rl in `ls -type "renderLayer"`)			// ** not in same order as layer editor
+		if(! `gmatch $rl "*:defaultRenderLayer"`)
+			$layers[$i++] =	$rl;
+			
+
+	//BM_UPDATE
+	if ( `optionVar -exists "SMRF_IgnoreNamespaces"` == 0 )
+	{
+		optionVar -iv "SMRF_IgnoreNamespaces" 0 ;
+	}
+	
+	if ( `optionVar -q "SMRF_IgnoreNamespaces"` == 1 )
+	{
+		for ( $j = 0;  $j< size ( $layers) ; $j++  )
+		{
+			string $buffer[];
+			$numTokens = `tokenize $layers[$j] ":" $buffer` ;
+			
+			if ( size ( $buffer ) > 1 )
+			{
+				$layers[$j]= $buffer[size($buffer)-1] ;
+			}
+			
+		}
+	}
+	
+	//BM_END
+	return $layers;
+}
+//BM_END
+
+proc createModeMenu(string $mbl)
+{
+	setParent $mbl;
+	menu -label "Mode";
+		menuItem -label "Shotlist"			-ecr 0 -c "SMSwitchTabs \"Shotlist\" ";
+		menuItem -label "Playblast"			-ecr 0 -c "SMSwitchTabs \"Playblast\" ";
+		menuItem -label "Submit to Render Farm" -ecr 0 -c "SMSwitchTabs \"SubmitRF\"";
+		menuItem -divider 1;
+		menuItem -label "Reorder"			-ecr 0 -c "SMSwitchTabs \"Reorder\" ";
+		menuItem -label "Edit Job Info"		-ecr 0 -c "SMSwitchTabs \"JobInfo\" ";
+		menuItem -divider 1;
+		menuItem -label "View OptionVars"		-ecr 0 -c "SMSwitchTabs \"OptionVars\" ";
+		
+	setParent -m ..;
+}
+
+
+
+proc int cameraExists(string $camera)
+{
+	int $exists =			false;
+	if(`objExists $camera`)
+	{
+		string $name_cameras[] =		`ls ("*|"+$camera)`;
+		if(`size $name_cameras` > 1)
+		{
+			string $cmd =				"confirmDialog ";
+			$cmd+=					"-title \"Camera\" ";
+			$cmd+=					"-message \"More than one camera named "+$camera+".  Pick one.\" ";
+			for($cam in $name_cameras)
+				$cmd+=					"-button \""+$cam+"\" ";
+			$cmd+=					"-dismissString \"persp\"";
+
+			$camera =		`eval $cmd`; 
+		}
+		string $shapes[];	
+		if(catch($shapes =			`listRelatives -s -f $camera`))
+		{
+			warning("Could not confirm camera: "+$camera);
+			$exists =	true;
+		}else
+			$exists =					( `size $shapes`!=0 && `objectType -isAType "camera" $shapes[0]`);
+	}
+	return $exists;
+}
+
+
+//======   			       ##  ###  ##### #####  ##  #   # #   #  ###  ###    ###                	======
+//======   	   		      #  # #  #   #     #   #  # ##  # #   # #   # #  #  #                  	======
+//======   	   		      #  # ###    #     #   #  # # # # #   # ##### ###    ##               	======
+//======   	   		      #  # #      #     #   #  # #  ##  # #  #   # #  #     #               	======
+//======    	  	       ##  #      #   #####  ##  #   #   #   #   # #  #  ###               	======
+
+// return the option vars used by Shotlist Manager
+ proc string[] SMGetOptionVars ( )
+{
+	//_BM_added email address so it sends the submitter an email upon completion/error
+	//insert all option vars here, along with type.
+	string $optionVars[] = {
+		"SM_CheckJobInfo",				"int",
+		"SM_AutoSetJobInfo",				"int",
+		"SM_ShotNameTemplate",			"string",
+		"SM_NameFieldWidth",			"int",
+		"SM_CameraFieldWidth",			"int",
+		"SM_LayersFieldWidth",			"int",
+		"SM_PlayblastFieldWidth",		"int",
+		"SM_PlayblastUseRenderLayers",	"int",
+		"SM_OptionVarEnableAdvanced",		"int",
+		"SM_CompressionType",		"string",
+		"SM_PlayblastOffscreen",		"int",
+		"SM_PlayblastType",			"string",
+		"SM_RenderFarm",				"string",
+		"SM_ShowShotHUD",				"int",
+		"SM_ImagePathMaxLength" ,		"int",
+		"SMDL_location",			"string",
+		"SMDL_Pools",				"string",
+		"SMDL_Group",				"string",
+		"SMDL_Priority",				"int",
+		"SMDL_MachineLimit",			"int",
+		"SMDL_ConTasks",				"int",
+		"SMDL_Timeout",					"int",
+		"SMDL_GroupTasks",				"int",
+		"SMDL_CacheAssets",				"int",
+		"SMDL_SmartSubmission",			"int",
+		"SMDL_QuickPools",				"string",
+		"SMDL_QuickPoolNameCheck",		"string",
+		"SMDL_QuickPoolPacketMult",		"int",
+		"SMDL_QuickPoolConcurrentAdd",	"int",
+		"SMRF_JobNameTemplate",			"string",
+		"SMRF_PacketSize",				"int",
+		"SMRF_UseNameNumberExtension",	"string",
+		"SMRF_AllMayaRenderers",			"string array",
+		"SMRF_SeparateLayers" ,			"int",
+		"SMRF_IgnoreNamespaces" ,			"int",
+		"SMRF_ImagePathTemplate",		"string",
+		"SMRF_UseNameNumberExtension",	"int",
+		"SMRF_ImageNameTemplateIndex",	"int",
+		"SMRF_CheckFileOnSharedDrive",	"int",
+		"SMRF_SharedDrive",				"string",
+		"SMRF_ImagesDrive",				"string",
+		"SMRF_AutopickRenderer" ,       		 "int" ,
+		"SMRF_Renderer" ,       		 		"string array" ,
+		"SMRF_Renderer_label" ,       		 "string array" ,
+		"SMLBS_MayaRenderers",			"string array",
+		"SMRP_MacConvertSharedDrivePath",	"string",
+		"SMRP_MacConvertImagesDrivePath",	"string",
+		"SMRP_LastKnownRenderers",		"string array",
+		"SMRP_UseRenderers",			"string array",
+		"SMRP_LastKnownPools", 			"string array",
+		"SMRP_UsePools",				"int array",
+		"SMRP_RemoteControllerPath",		"string",
+		"SMRP_Login",					"string",
+		"SMRP_EmailAddress",			"string",
+		"SMBB_MayaRenderers",			"string array",
+		"bb_ManagerName",				"string",
+		"bb_ServerGroup",				"string",
+		"bb_RendererPath",				"string",
+		"bb_BackburnerPath",			"string"
+		};
+	return $optionVars;
+}
+
+global proc SMRefreshOptionVarFields(string $layout)
+{
+	int $enable_advanced =			`optionVar -q SM_OptionVarEnableAdvanced`;
+	if(`layout -q -nch $layout` > 0)
+		deleteUI `layout -q -ca $layout`;
+	setParent $layout;
+	string $optionVars[] =		`SMGetOptionVars`;
+
+	for ($i=0; $i<`size $optionVars`; $i= $i+2)
+	{
+		string $set_str =			"";
+		string $ov =				$optionVars[$i];
+		string $ov_str =			"";
+		int $array_size =			`optionVar -as $ov`;
+//		if($array_size == 0) // var does not exist
+//		{
+//			$ov_str =			"optionVar does not exist";
+//			$set_str =		"optionVar does not exist: "+ $ov;
+//		}
+		switch($optionVars[$i+1])
+		{
+			case "string":
+				$ov_str =		($array_size == 0) ? "The optionVar (type: string) does not exist" : `optionVar -q $ov`;
+				$set_str =	"optionVar -sv "+$ov+" \""+$ov_str+"\"";
+			break;
+			case "string array":
+				switch($array_size)
+				{
+					case 0:
+						$ov_str =			"The optionVar (type: string array) does not exist";
+					break;
+					case 1:
+						$ov_str =			`optionVar -q $ov`;
+					break;
+					default:
+						$ov_str =			"\"";
+						$ov_str +=		stringArrayToString(`optionVar -q $ov`, "\", \"");
+						$ov_str +=		"\"";
+				}
+				$set_str =	"{optionVar -clearArray "+$ov+"; for($item in {"+$ov_str+"}) optionVar -sva "+$ov+" $item; }";
+			break;
+			case "int":
+				$ov_str =		($array_size == 0) ? "The optionVar (type: int) does not exist" : ""+`optionVar -q $ov`;
+				$set_str =	"optionVar -iv "+$ov+" "+$ov_str;
+			break;
+			case "int array":
+				switch($array_size)
+				{
+					case 0:
+						$ov_str =			"The optionVar (type: int array) does not exist";
+					break;
+					case 1:
+						$ov_str =			(string) `optionVar -q $ov`;
+					default:
+						int $values[] =		`optionVar -q $ov`;
+						$ov_str =			""+ $values[0];
+						for($k=1; $k<$array_size; $k++)
+							$ov_str +=			", "+ $values[$k];
+				}
+				$set_str =	"{optionVar -clearArray "+$ov+"; for($item in {"+$ov_str+"}) optionVar -iva "+$ov+" $item; }";
+		}
+		string $field =		`textFieldGrp -l $ov -text $ov_str -ed $enable_advanced -cw 1 200 -adj 2 `;
+		textFieldGrp -e -cc ("SMUpdateOptionVar "+$ov +" "+$field)
+			$field;
+		popupMenu -mm true -button 3;
+			menuItem -label "Print Value Set Expression" -c ("print ( \""+ `encodeString $set_str`+"\"); print \"\\n\";") -ecr false;
+			menuItem -divider true;
+			menuItem -label "Remove" -c ("optionVar -rm "+$ov) -enable $enable_advanced -ecr false;
+		setParent -m ..;
+	}
+}
+
+
+global proc SMUpdateOptionVar ( string $ov, string $var_tfg ) 
+{
+	string $text =			`textFieldGrp -q -text $var_tfg`;
+	if ( $text == "" )				//if blank remove.
+	{
+		optionVar -rm $ov ;	
+	} else 
+	{
+		string $optionVars[] =		`SMGetOptionVars`;
+		
+		//look for our option var and input new AWESOME value.
+		for ($i=0; $i<`size $optionVars`; $i =$i +2 )
+		{
+			if ( $optionVars[$i] == $ov )
+			{
+				switch ( $optionVars[$i+1] )
+				{
+					case "string":
+						optionVar -sv $ov $text ;
+					break;
+					case "int":
+						optionVar -iv $ov ((int) $text) ;
+					break ;
+					case "string array":
+						string $bits[];
+						tokenize $text "," $bits ;
+						optionVar -clearArray $ov;
+						for($item in $bits) 
+						{
+							string $stripped_item =			`match "[^\" ]+.*[^\"]" $item`;
+							optionVar -sva	$ov $stripped_item; 
+						}
+					break;
+						
+					case "int array":
+						string $smrf_bits[];
+						tokenize $text ", " $smrf_bits;
+						optionVar -clearArray $ov;
+						for($item in $smrf_bits) 
+							optionVar -iva	$ov ((int) $item); 
+					break;
+				}
+			}
+		}
+	}
+}
+
+global proc SMClearAllOptionVars()
+{
+	string $optionVars[] =		`SMGetOptionVars`;
+	
+	for ($i=0; $i<`size $optionVars`; $i =$i +2 )
+	{
+		optionVar -rm $optionVars[$i];
+	}	
+}
+
+proc string createOptionVarLayout()
+{
+	string $mbl =				`menuBarLayout `;
+	string $form =				`formLayout`;
+	string $layout =			`frameLayout -label "OptionVars"`; 
+		string $scroll =			`scrollLayout -hst 0 -cr true -bgc .3 .3 .3 `;
+			string $list_cl =			`columnLayout -adj 1`;
+	setParent $form;
+
+	string $refresh_b =			`button -l "Refresh" -h 40`;
+	string $close_b =			`button -l "Close" -h 40`;
+
+	formLayout -edit
+			-attachForm		$layout	     "top"		3
+			-attachForm		$layout		"left"		3	
+			-attachControl		$layout		"bottom"		3	$close_b
+			-attachForm		$layout		"right"		1
+
+			-attachForm		$refresh_b	"left"		3
+			-attachForm		$refresh_b	"bottom"		3
+			-attachPosition	$refresh_b	"right"		3	50
+
+			-attachPosition	$close_b		"left"		3	50
+			-attachForm		$close_b		"bottom"		3
+			-attachForm		$close_b		"right"		3
+		$form;
+
+	createModeMenu($mbl);
+	int $enable_advanced =				`optionVar -q SM_OptionVarEnableAdvanced`;
+	menu -label "Options";
+		string $enable_advanced_mcb =			`menuItem -label "Enable Advanced Functions" -checkBox $enable_advanced -ecr 0 `;
+		menuItem -divider 1;
+		string $clearall_mi =				`menuItem -label "Clear All OptionVars" -en false -ecr 0 -c ("SMClearAllOptionVars; SMRefreshOptionVarFields "+$list_cl+";" )` ;
+
+		menuItem -e -c ("SMRefreshOptionVarFields "+$list_cl+" ; menuItem -e -enable " + $enable_advanced+" "+$clearall_mi+"; optionVar -iv \"SM_OptionVarEnableAdvanced\" (!`optionVar -q SM_OptionVarEnableAdvanced`)" )
+				$enable_advanced_mcb;
+
+	button -e -c ("SMRefreshOptionVarFields "+$list_cl+";")
+		$refresh_b ;
+	button -e -c ("setJobInfo; SMSwitchTabs \"Shotlist\" ;")
+		$close_b ;
+			
+
+	SMRefreshOptionVarFields $list_cl;
+
+	return $mbl;
+}
+
+
+
+//======            ###   ###  ###    ###  #   # ####  ###           ======
+//======             #   #   # #  #    #   ##  # #    #   #          ======
+//======             #   #   # ###     #   # # # ###  #   #          ======
+//======          #  #   #   # #  #    #   #  ## #    #   #          ======
+//======           ##     ###  ###    ###  #   # #     ###           ======
+
+global proc SMRemoveSpaces(string $textfieldgrp)
+{
+	string $text =		`textFieldGrp -q -text $textfieldgrp`;
+	textFieldGrp -e -text `substituteAllString $text " " "" ` $textfieldgrp;
+}
+
+
+proc string createJobInfoLayout()
+{
+	string $mbl =				`menuBarLayout `;
+	string $form =				`formLayout`;
+	string $close_b =			`button -l "Apply and Close" -h 40`;
+	string $auto_b = 			`button -l "Auto Set Info" -h 40`;
+	string $layout =			`frameLayout -label "Job Information"`; 
+	
+	columnLayout -rs 10 SM_JobInfo_column; 
+		string $filepath_tfg = 		`textFieldGrp -label "Job File" -vis false ` ; //-vis false
+		string $client_tfg =		`textFieldGrp -label "Client"`;
+		string $code_tfg =			`textFieldGrp -label "Job Code"`;
+		string $name_tfg =			`textFieldGrp -label "Job Name"`;
+		
+	//rowLayout -noc 2 ;
+		
+	
+	formLayout -edit
+			-attachForm		$layout	     "top"		3
+			-attachForm		$layout		"left"		3	
+			-attachControl		$layout		"bottom"		3	$auto_b
+			-attachForm		$layout		"right"		1
+			
+			-attachPosition	$auto_b		"left"	3	0
+			-attachControl	$auto_b		"right"	3	$close_b
+			-attachPosition	$auto_b		"bottom"	3	100
+			
+			-attachPosition		$close_b		"left"		3 50
+			-attachPosition		$close_b		"bottom"		3 100
+			-attachPosition		$close_b		"right"		3 100
+
+		$form;
+
+	textFieldGrp -e -cc ("SMRemoveSpaces "+$client_tfg) $client_tfg;
+	textFieldGrp -e -cc ("SMRemoveSpaces "+$code_tfg) $code_tfg;
+	textFieldGrp -e -cc ("SMRemoveSpaces "+$name_tfg) $name_tfg;
+	textFieldGrp -e -cc ("SMRemoveSpaces "+$filepath_tfg) $filepath_tfg;
+	
+	button -e -c ("setJobInfo;SMSwitchTabs \"Shotlist\" ;")
+		$close_b ;
+	
+	button -e -c "SM_AutoSetJobBTN();" $auto_b; 
+	
+	createModeMenu($mbl);
+	
+	menu -label "Settings" ;
+	menuItem -divider true;
+		menuItem -label "Check Job Info at Launch" -ecr false -cb `optionVar -q SM_CheckJobInfo` -c "optionVar -iv \"SM_CheckJobInfo\" (!`optionVar -q SM_CheckJobInfo`)";
+		menuItem -label "Autoset Project info" -ecr false -cb `optionVar -q SM_AutoSetJobInfo` -c "optionVar -iv \"SM_AutoSetJobInfo\" (!`optionVar -q SM_AutoSetJobInfo`)";
+	
+	
+	
+	return $mbl;
+}
+
+global proc string SM_getJobInfo(string $query)
+{
+	string $answer;
+	string $list[];
+	string $col_kids[]=			`layout -q -childArray SM_JobInfo_column`;
+	for($i=0; $i<`size $col_kids`; $i++)
+		$list[$i] =				`textFieldGrp -q -text $col_kids[$i]`;
+	switch($query)
+	{
+		case "client":
+			$answer =		$list[1];
+		break;
+		case "jobcode":
+			$answer =		$list[2];
+		break;
+		case "jobname":
+			$answer =		$list[3];
+		break;
+		case "filepath":
+			$answer =		$list[0];
+		break; 
+		case "formatted":
+			$answer =		$list[1]+"   -   "+$list[2]+"  "+$list[3]  ;
+		break;
+		case "tabbed":
+			$answer =		$list[0]+"\t"+$list[1]+"\t"+$list[2]+"\t"+$list[3];
+		break;
+	}
+	return $answer;
+}
+
+proc updateWindowName()
+{
+	window -e -t ("Shotlist Manager:     "+`SM_getJobInfo "formatted"`+"   -   "+`file -q -sn -shn`) 
+		ShotlistManagerWindow;
+
+}
+global proc setJobInfo()
+{
+
+	
+//	for($i=0; $i<`size $col_kids`; $i++)
+//		$list[$i] =				`textFieldGrp -e -text $jobinfo[$i] $col_kids[$i]`;
+	eval "saveShotlistScriptNode \"info\";";
+	updateWindowName;
+}
+proc int checkJobInfo()
+{
+	int $filled;
+
+	string $job_info_str =		`scriptNode -q -as shotlistScriptNode`;
+	if($job_info_str != "")
+	{
+		string $lines[];
+		int $num_lines =			`tokenize $job_info_str "\n" $lines`;
+		if($num_lines == 2)
+		{
+			string $bits[] =			`stringToStringArray $lines[1] "\t"`;
+			if($bits[0] != "Client" && $bits[0] != "")
+				$filled = true;
+		}
+	}
+	return $filled;
+}
+
+proc loadJobInfoFromScriptNode()
+{
+	string $job_info_str =		`scriptNode -q -as shotlistScriptNode`;
+	if($job_info_str != "")
+	{
+		string $lines[];
+		int $num_lines =			`tokenize $job_info_str "\n" $lines`;
+		if($num_lines == 2)
+		{
+			string $bits[] =			`stringToStringArray $lines[1] "\t"`;
+			string $col_kids[]=			`layout -q -childArray SM_JobInfo_column`;
+			for($i=0; $i<`size $col_kids`; $i++)
+				$list[$i] =				`textFieldGrp -e -text $bits[$i] $col_kids[$i]`;
+		}
+	}
+
+}
+
+
+//======          ###  #      #   #   # ###  #      #    ### #####         ======
+//======          #  # #     # #   # #  #  # #     # #  #      #           ======
+//======          ###  #    #   #   #   ###  #    #   #  ###   #           ======
+//======          #    #    #####   #   #  # #    #####     #  #           ======
+//======          #    #### #   #   #   ###  #### #   #  ###   #           ======
+
+proc string getImagesFolder()
+{
+	string $images_path =	`workspace -q -act` +"/"+ `workspace -q -fileRuleEntry "movie"`;	
+	if(!`filetest -d $images_path`)										// if the workspace folder doesn't exist find a folder based on the scene name
+	{
+		warning("The path specified in the Project definintion does not exist: "+$images_path);
+		string $dir =			`file -q -exn`;
+		$dir =				dirname($dir);
+		$images_path =			substitute("scenes", $dir, "images");
+		while(!`filetest -d $images_path`)
+			$images_path =				`dirname $images_path`;
+	}
+	return $images_path;
+}
+
+proc string findPathTextbox ( )
+{
+	string $returnValue ;
+	string $textBoxGrps[] = `lsUI -type textFieldButtonGrp` ;
+	
+	for ( $i in $textBoxGrps )
+	{
+		string $myPath = `textFieldButtonGrp -q -label $i` ;
+		if ( $myPath == "Path:" )
+		{
+			$returnValue = $i ;
+		}
+	}
+	
+	return $returnValue ;
+}
+
+proc checkFileLocation(string $file)
+{
+	if(`file -q -sn` != "")
+	{
+		int $match_end =	size(`optionVar -q SMRF_SharedDrive`);
+
+		string $project =		`workspace -q -rd`;
+		int $p_length =		`size $project`;
+		
+		// checking project
+		if(`substring $file 1 $p_length`!= $project )
+		{
+			string $DialogBox = `confirmDialog -title "Warning" 
+                               -message ("Current file is not in the current project: \nProject: "+$project+"\nFile: "+$file)
+                              -button "Set Project"
+                              -button "Continue"
+                              -cancelButton "Continue"`;
+                              
+			if ($DialogBox =="Set Project")
+			{
+				//method found in autoSetProject.mel - by Brian Michael
+			    source autoSetProject.mel; autoSetProject ( ) ;
+				
+				string $path_tfbg = findPathTextbox ( ) ;
+				string $newPath = getImagesFolder ( ) ;
+				
+				textFieldButtonGrp -e -text $newPath $path_tfbg ;
+			}
+		}//end project check.
+	}
+}
+
+// modify the checked shots for playblasting - column of checkBoxes
+global proc SMPlayblastSelect(string $mode, string $shot_cl, int $selected, int $multiplier)
+{ 
+	int $val;
+	string $rows[] =		`layout -q -ca $shot_cl`;
+	for($i=0; $i<`size $rows`; $i=$i+$multiplier)
+	{
+		string $kids[] =		($multiplier ==2) ? `layout -q -ca $rows[$i]`: {$rows[$i]};   // UGLY: if it's the render layers, then there isn't a second layout
+		switch($mode)
+		{
+			case "all":
+				$val =			true;
+				break;
+			case "none":
+				$val =			false;
+				break;
+			case "inverse":
+				$val =			(!`checkBox -q -v $kids[0]`);
+				break;
+			case "solo":
+				$val =			(($selected*$multiplier) == $i);	// If the index matches the $selected, set that one to on. All other are set off.
+				break;
+		}
+		checkBox -e -v $val $kids[0];
+	}
+}
+
+// playblast a shot from its rowLayout
+proc SMPlayblaster(string $shot_rl[] , string $cam_cbs[], string $path, string $suffix, int $setOverscan)
+{
+	/*
+	string $children[] =		`layout -q -ca $shot_rl`;
+	string $shot =				`textField -q -text $children[0]`;
+	float $start =				`floatField -q -v    $children[2]`;
+	float $end =				`floatField -q -v    $children[4]`;
+	*/  //changed these to below so you can edit values just for playblast.
+	string $shot = `checkBox -q -label $shot_rl[0]` ;
+	//BM_UPDATE
+	string $pathNiceSuffix = $suffix ;
+	
+	if ( `optionVar -exists "SMRF_IgnoreNamespaces"` == 0 )
+	{
+		optionVar -iv "SMRF_IgnoreNamespaces" 1 ;
+	}
+	
+	if ( `optionVar -q "SMRF_IgnoreNamespaces"` == 1 )
+	{
+		string $buffer[];
+		$numTokens = `tokenize $suffix ":" $buffer` ;
+		if ( size ( $buffer ) > 1 )
+		{
+			$pathNiceSuffix = "_" + $buffer[size($buffer)-1] ;
+		}
+	}
+	else
+	{
+		$pathNiceSuffix = substituteAllString($suffix, ":", "_") ; 
+	}
+	//BM_END
+	
+	float $start = `floatField -q -v $shot_rl[1]` ;
+	float $end = `floatField -q -v $shot_rl[3]` ;
+	
+	if ( $end < $start )
+	{
+		error ( "Cant Playblast Shot: " + $shot + " - End Time is before start time" ) ;
+		return ;
+	}
+	
+	string $TypeValue_ov = `optionVar -q "SM_PlayblastType" ` ;
+	string $compression_ov = `optionVar -q "SM_CompressionType" ` ;
+	int $renderOffscreen = `optionVar -q "SM_PlayblastOffscreen" ` ;
+	
+	playbackOptions -min $start -max $end;
+
+	int $num_cams =				`size $cam_cbs`;
+	for($cam_cb in $cam_cbs)
+	{
+		refresh;
+		if (`getModifiers` == 5)			// Ctrl+Shift
+		{
+			print "// Playblast batch cancelled \n";
+			break;
+		}
+		else
+		{
+			if(`checkBox -q -v $cam_cb`)
+			{
+			
+				string $cam =				`checkBox -q -label $cam_cb`; 
+				float $overscan =			`camera -q -overscan $cam`;
+				if($setOverscan)
+					camera -e -overscan 1 $cam;
+				lookThru $cam ;
+				string $basename_cam =		($num_cams > 1) ? ($shot+$pathNiceSuffix+"_"+$cam) : $shot+$pathNiceSuffix;
+				//string $filename =			((`optionVar -q playblastOutputFormat` == "iff") || (`optionVar -q playblastFormat` == "image") || (`optionVar -q playblastFormat` == "iff")) ? $path +"/"+$basename_cam +"/"+$basename_cam : $path +"/"+$basename_cam;		// add a subfolder for image sequences
+				string $filename =	( `optionVar -q "SM_PlayblastType"` == "image") ? $path +"/"+$basename_cam +"/"+$basename_cam : $path + "/" + $basename_cam ;		// add a subfolder for image sequences
+				optionVar -stringValue playblastFile $filename;
+				//performPlayblast 3;
+				
+				int $pWidth = `getAttr "defaultResolution.width"` ;
+				int $pHeight = `getAttr "defaultResolution.height"` ;
+				//print $filename ;
+				if ( $renderOffscreen == 0 )
+				{
+					playblast 
+						-fo 
+						-filename  $filename
+						-sequenceTime 0 
+						-fp 4
+						-clearCache 1 
+						-viewer 0 
+						-showOrnaments 0 
+						-percent 100 
+						-quality 100 
+						-compression $compression_ov //"Sorenson Video 3" //"H.264" //
+						-width $pWidth
+						-height $pHeight
+						-format $TypeValue_ov ; 
+				}
+				else
+				{
+					//Added the offscreen flag.
+					playblast 
+						-fo 
+						-filename  $filename
+						-sequenceTime 0 
+						-fp 4
+						-clearCache 1 
+						-viewer 0 
+						-showOrnaments 0 
+						-percent 100 
+						-quality 100 
+						-offScreen 
+						-compression $compression_ov //"Sorenson Video 3" //"H.264" //
+						-width $pWidth
+						-height $pHeight
+						-format $TypeValue_ov ; 
+				}
+					
+				camera -e -overscan $overscan $cam;
+				
+				camera -e -overscan $overscan $cam;
+			}
+		}
+	}
+//		switchModelView Perspective;
+}
+
+proc SMPlayblasterWithRenderLayers(string $shot_rl[] , string $cam_cbs[], string $layer_cbs[], string $path, int $setOverscan)
+{
+	int $num_layers =				`size $layer_cbs`;
+	for($rl_cb in $layer_cbs)
+	{
+		if(`checkBox -q -v $rl_cb`)
+		{
+			string $suffix =		"";
+			if(`checkBox -q -label $rl_cb` != "Renderable")
+			{
+				string $rl =			`checkBox -q -label $rl_cb`;
+				editRenderLayerGlobals -currentRenderLayer $rl;
+				$suffix =				($num_layers > 1) ? ("_"+$rl) : "";		// create renderlayer suffix to add to playblast name
+				if ( `optionVar -q "renderSetupEnable"` ) //doing this incase RS doesnt exist.
+				{
+					int $suffix_size = size($suffix);
+					$suffix = `substring $suffix 4 $suffix_size`;
+				}	
+			}
+			SMPlayblaster $shot_rl $cam_cbs $path $suffix $setOverscan;
+		}
+	}
+}
+
+
+proc string getModelPanel()
+{
+	string $panel =			"";
+	if(`paneLayout -q -cn viewPanes` == "single")
+	{
+		$panel =			`paneLayout -q -pane1 viewPanes`;
+		if(`getPanel -typeOf $panel` == "modelPanel")
+			return $panel;
+	}
+	$panel =			`getPanel -wf`;
+	if(`getPanel -typeOf $panel` == "modelPanel")
+		return $panel;
+	$panel =			`getPanel -up`;
+	if(`getPanel -typeOf $panel` == "modelPanel")
+		return $panel;
+	return $panel;
+}
+
+
+proc string checkPanelForPlayblast(int $checkRes)							//check for modelPanel focus and size
+{
+	string $panel =			`getModelPanel`;
+	if($panel != "")						//we found one
+	{
+		if ( `window -q -ex "hyperShadePanel1Window"`)
+		{
+			string $hypershadeOpen = `confirmDialog -title "Hypershade Panel is Open" -message "Maya likes to use the material editor as playblast no matter what you do when the hypershade panel is open. Beware of dangers ahead."
+				-button "Close hypershade and continue" -button "Continue with the dangers" -button "I made a big mistake!"  -defaultButton "I made a big mistake!"
+				-cancelButton "I made a big mistake!" -dismissString "I made a big mistake!"`;
+
+			if ($hypershadeOpen == "I made a big mistake!" )
+			{
+				return "" ;
+			}
+
+			if ($hypershadeOpen == "Close hypershade and continue" )
+			{
+				deleteUI hyperShadePanel1Window ;
+				refresh -f ;
+			}
+		}
+
+		string $playblastModelPanel = `playblast -ae` ;
+
+		if (`match "hyperShadePanel" $playblastModelPanel` != "")
+		{
+			string $isntHypershade = `confirmDialog -title "Hypershade Panel Selected" -message "Playblast out of the hypershade panel? You really want to do that? I'll answer you. No. You don't. Please close hypershade."
+				-button "Yes, I'm dumb, and want to anyways." -button "No, I don't" -defaultButton "No, I don't"
+				-cancelButton "No, I don't" -dismissString "No, I don't"`;
+			if ($isntHypershade == "No, I don't" )
+			{
+				return "" ;
+			}
+			if ($isntHypershade == "Yes, I'm dumb, and want to anyways." )
+			{
+				confirmDialog -title "Hypershade Panel Selected" -message "I'll save you some time. You don't." 
+						-button "Yes, my overlord." ;
+				return "" ;
+			}
+		}
+
+		if ($checkRes && $panel != "" && !`panel -q -to $panel`) 
+		{
+			int $displaySource =		`optionVar -query playblastDisplaySizeSource`;
+			if($displaySource != 1)					// 0 = window size, so don't check
+			{
+				float $view_w =				`paneLayout -q -w viewPanes`;
+				float $view_h =				`paneLayout -q -h viewPanes`;
+				float $width =					`optionVar -query playblastWidth`;
+				float $height =				`optionVar -query playblastHeight`;
+				if($displaySource == 2)					// from render globals
+				{
+					// from playBlastArgsList.mel
+					string $warnMsg = (uiRes("m_doPlayblastArgList.kNoResolutionSpecified"));
+					string $renderGlobals[] = `ls -type renderGlobals`;
+					if (size ($renderGlobals) == 0) {
+						warning ( (uiRes("m_doPlayblastArgList.kUnableToFindRenderGlobals")) );
+						return $panel;
+					}
+					string $connections[] = `listConnections $renderGlobals[0]`;
+					if (size ($connections) == 0) {
+						warning ($warnMsg);
+						return $panel;
+					}
+					string $resolutionNode = "";
+					for ($i = 0; $i < size ($connections); $i++) {
+						if (`nodeType $connections[$i]` == "resolution") {
+							$resolutionNode = $connections[$i];
+						}
+					}
+					if (size ($resolutionNode) == 0) {
+						warning ($warnMsg);
+						return $panel;
+					}
+					$width =					`getAttr ($resolutionNode + ".width")`;
+					$height =					`getAttr ($resolutionNode + ".height")`;
+					//
+				}
+				
+				float $scale =				`optionVar -query playblastScale`;
+				
+				if(($view_w<($width*$scale)) || ($view_h<($height*$scale)))
+				{
+					if(`window -q -iconify "ShotlistManagerWindow"`)					// if minimized, just show
+						showWindow "ShotlistManagerWindow";
+					string $result =		`confirmDialog -title "Viewport" 
+													-message ("Viewport is too small ("+$view_w+"x"+$view_h+") to playblast at resolution: "+ ($width*$scale) +" x "+($height*$scale)) 
+													-defaultButton "Maximize viewport"
+													-button "Maximize viewport"
+													-cancelButton "Cancel"
+													-button "Cancel"
+													-dismissString "Cancel"
+													-icon "question"`;
+					switch($result)
+					{
+						case "Maximize viewport":
+							toggleMainWindowComponents;
+							//checkPanelForPlayblast($checkRes);  //dont do it again.
+						break;
+						default:
+							//error("Viewport is too small ("+$view_w+"x"+$view_h+") to playblast at resolution: "+ ($width*$scale) +" x "+($height*$scale));
+					}
+				}
+			}
+		}
+	} else
+	{
+		confirmDialog -title "Viewport" -message  ("Set focus to a modelPanel viewport and try again.");
+		error("Set focus to a modelPanel viewport and try again.");
+	}
+	return $panel;
+}
+// for the playblast button  
+global proc SMPlayblastSubmitter(string $shotsck_cl, string $options_cbg)
+{
+	window -e -iconify true "ShotlistManagerWindow";					// minimize
+
+	global string $gMainPane;
+	int $go_back;												// set if we switch panel layout to single
+	
+	//grab path from the textbox object -- of course! - BM_UPDATE
+	string $path_tfbg = findPathTextbox ( ) ;
+	string $path =	`textFieldButtonGrp -q -text $path_tfbg` ;
+	
+	// store render global settings that we will change during playblasting
+	string $prefix =			`getAttr "defaultRenderGlobals.imageFilePrefix"` ;
+	float $start =				`getAttr "defaultRenderGlobals.startFrame"`;
+	float $end =				`getAttr "defaultRenderGlobals.endFrame"`;
+	
+	// viewer 
+	int $isViewer =			`optionVar -query playblastViewerOn`;
+	optionVar -intValue playblastViewerOn 0;
+	float $timeline_min =		`playbackOptions -q -min `;
+	float $timeline_max =		`playbackOptions -q -max `;
+	string $cur_layer =			`editRenderLayerGlobals -q -currentRenderLayer`;
+
+	select -cl;
+	if(`paneLayout -q -cn $gMainPane` != "single")
+	{
+		switchPanes "single" 1;
+//		setNamedPanelLayout "Single Perspective View";
+		$go_back =		1;
+	}
+	
+	string $modelpanel =		checkPanelForPlayblast(`checkBoxGrp -q -v3 $options_cbg`);
+	string $curr_cam =			`modelPanel -q -camera $modelpanel`;
+	int $setOverscan =			`checkBoxGrp -q -v2 $options_cbg`;
+
+	string $cl_kids[] =			`layout -q -ca $shotsck_cl`;
+	string $rows[] =			`layout -q -ca shotlistManagerRows`;
+	int $j =					0;
+	for($i=0;$i<`size $cl_kids`;$i=$i+2)
+	{
+		if(`getModifiers`==1)					// 
+		{
+			break;								// break the loop if holding Ctrl-Shift
+			warning("Exiting batch playblast ");
+		}
+		string $pb_kids[] =			`layout -q -ca $cl_kids[$i]`;
+		if(`checkBox -q -v $pb_kids[0]`)							//if the shot is checked 
+		{
+			string $row_kids[] =		`layout -q -ca $rows[$j]`;
+			string $cam_cbs[] =			`layout -q -ca $pb_kids[4]`;
+			string $layer_cbs[] =		`layout -q -ca $pb_kids[5]`;
+			if(`optionVar -q SM_PlayblastUseRenderLayers`)
+				SMPlayblasterWithRenderLayers $pb_kids $cam_cbs $layer_cbs $path $setOverscan;		
+			else
+				SMPlayblaster $pb_kids $cam_cbs $path "" $setOverscan;		
+		}
+		$j++;
+	}
+	optionVar -intValue playblastViewerOn $isViewer;
+	editRenderLayerGlobals -currentRenderLayer $cur_layer ;
+	playbackOptions -min $timeline_min -max $timeline_max;
+	setAttr "defaultRenderGlobals.imageFilePrefix" -type "string" $prefix ;
+	setAttr "defaultRenderGlobals.startFrame"	$start;
+	setAttr "defaultRenderGlobals.endFrame"		$end;
+	if($go_back)
+		switchPanes "goBack" 1;
+	modelPanel -e -camera $curr_cam $modelpanel;
+	if(`window -q -iconify "ShotlistManagerWindow"`)					// if minimized, just show
+		showWindow "ShotlistManagerWindow";
+	print("// Playblast complete.");
+}
+
+//proc string padName(string $name, int $length)
+//{
+//	string $padded_name =			$name;
+//	for($i=0; $i <$length-`size $name`; $i++)
+//		$padded_name += " ";
+//	print ($padded_name+"1");
+//	return $padded_name;
+//}
+
+proc string[] getRenderable(string $type, string $field_text)
+{
+	string $return[];
+	int $i;
+	switch($type)
+	{
+		case "cameras":
+			if($field_text == "Renderable")
+			{
+				string $perspCameras[] = `listCameras -p`;
+					for($cam in $perspCameras)
+						if(`getAttr ($cam+".renderable")`)
+							$return[$i++]=			$cam;
+			}else
+			{
+				$return = `stringToStringArray $field_text ";"`;
+			}
+		break;
+		case "layers":
+			if($field_text == "Renderable")
+			{
+				for($layer in `getRenderLayers`)
+					if(`getAttr ($layer+".renderable")`)
+							$return[$i++]=			$layer;
+			}else
+			{
+				$return = `stringToStringArray $field_text ";"`;
+			}
+		break;
+	}
+	return $return;
+}
+
+// reload the playblast tab with the list of shots
+proc updatePlayblast()
+{
+	//textFieldButtonGrp -e -text `getImagesFolder`
+	//	$path_tfbg;
+	string $file = `file -q -sceneName`;
+	
+	if ( $file == "" )
+	{
+		//confirmDialog -title "File not saved" -message "Please save the file and restart Shotlist Manager." -button "Continue";
+		warning("We recommend saving the file before play-blasting.");
+	}
+	else
+	{
+		checkFileLocation ( $file ) ;
+	}
+	
+	string $shotsck_cl=			"SMPlayblastCheckColumn";
+	if(`layout -q -nch $shotsck_cl`!=0)
+		deleteUI `layout -q -ca $shotsck_cl`;
+
+	setParent $shotsck_cl;
+		string $rows[] =			`layout -q -ca shotlistManagerRows`;
+		if ( `size $rows` == 0 )  
+			error("There are no shots to playblast");
+
+		int $name_width =			`optionVar -q "SM_NameFieldWidth"`;
+		int $cam_width =			`optionVar -q "SM_CameraFieldWidth"`;
+		int $layers_width =			`optionVar -q "SM_LayersFieldWidth"`;
+
+		float $colors[] =				{.5, .7};
+		int $index =0;
+		for($row in $rows)					// all rowLayouts
+		{
+			string $row_kids[] =		`layout -q -ca $row`;
+			string $column_kids[] =		`layout -q -ca $row_kids[1]`;
+			string $shot =				`textField -q -text $column_kids[0]`;
+//			$shot =					`padName $shot 40`;
+			string $note =				`textField -q -text $column_kids[8]`;
+			float $start =				`floatField -q -v    $column_kids[2]`;
+			float $end =				`floatField -q -v    $column_kids[4]`;
+			string $cam_text =			`textField  -q -text $column_kids[5]`;
+			string $layers =			`textField  -q -text $column_kids[7]`;
+			rowLayout -nc 7 
+					  -cw 1 $name_width    
+					  -cw 2 40
+					  -cw 3 5
+					  -cw 4 40
+					  -cw 5 $cam_width 
+					  -cw 6 $layers_width
+					  -cw 7 120 ;
+					  
+				checkBox -label ($shot) -v 1;
+					popupMenu -mm true -button 3;
+						menuItem -label "Only this shot"	-ecr false -c ("SMPlayblastSelect \"solo\" "+$shotsck_cl+ " "+ $index+ " 2");
+						menuItem -divider true;
+						menuItem -label "Select All"		-ecr false -c ("SMPlayblastSelect \"all\" "+$shotsck_cl+ " 0 2");
+						menuItem -label "Select None"		-ecr false -c ("SMPlayblastSelect \"none\" "+$shotsck_cl+ " 0 2");
+						menuItem -label "Select Inverse"	-ecr false -c ("SMPlayblastSelect \"inverse\" "+$shotsck_cl+ " 0 2");
+					setParent -m ..;
+				string $startbox = `floatField -v $start -pre 0 -s 1` ;
+				text -label "-";
+				string $endbox = `floatField -v $end -pre 0 -s 1` ;
+				//string $range_t =				`text -label ($start+" - "+$end)`;
+					//string $playback_pm =			`popupMenu -p $range_t`;
+					//popupMenu -e  -pmc ("SMLoadPlaybackRangeMenu "+$playback_pm+ " "+$row) $playback_pm;
+				setParent -m ..;
+				columnLayout -ann $cam_text;
+					for($cam in `getRenderable "cameras" $cam_text`)
+						checkBox -label $cam -v 1;
+				setParent ..;
+				string $layers_ck_cl =		`columnLayout -ann $layers `;
+				string $rlayers[] =			`getRenderable "layers" $layers`;
+					for($k=0; $k<`size $rlayers`;$k++)
+					{
+						string $rl =		$rlayers[$k];
+						checkBox -label $rl -v 1 -manage `optionVar -q SM_PlayblastUseRenderLayers`;
+						popupMenu -mm true -button 3;
+							menuItem -label "Only this layer"	-ecr false -c ("SMPlayblastSelect \"solo\" "+$layers_ck_cl+ " "+ $k+ " 1");
+							menuItem -divider true;
+							menuItem -label "Select All"		-ecr false -c ("SMPlayblastSelect \"all\" "+$layers_ck_cl+ " 0 1");
+							menuItem -label "Select None"		-ecr false -c ("SMPlayblastSelect \"none\" "+$layers_ck_cl+ " 0 1");
+							menuItem -label "Select Inverse"	-ecr false -c ("SMPlayblastSelect \"inverse\" "+$layers_ck_cl+ " 0 1");
+					}
+					setParent -m ..;
+				setParent .. ;
+				text -label ($note);
+			$index++;
+			setParent ..;
+			string $sep =			separator( "-w", `window -q -w ShotlistManagerWindow`);
+			setFocus $sep;
+		}
+}
+
+global proc SMSetPlayblastDir(string $tfbg, string $rows, string $path, string $fileType)
+{
+	textFieldButtonGrp -e -text $path $tfbg;
+	//layout -e -ann $path $rows;
+}
+
+global proc SM_UpdateCompressionType ( string $typeMenu, string $compMenu , int $init ) 
+{
+	string $menuItems [] ;
+	string $cArray[] = `optionMenu -q -ill $compMenu` ;
+	
+	for ( $i in $cArray )
+	{
+		deleteUI -menuItem $i ;
+	}
+	
+	string $type = `optionMenu -q -v $typeMenu` ;
+	
+	switch ( $type )
+	{
+		case "qt":
+			$menuItems = {"Sorenson Video 3" ,
+						  "H.264" ,
+						  "Photo - JPEG" ,
+						  "PNG" ,
+						  "Animation" ,
+						  "Avid DNxHD Codec" 
+							} ;
+		break ;
+		case "image":
+			$menuItems = {"maya" ,
+						  "gif" ,
+						  "jpg" ,
+						  "png" ,
+						  "tif" ,
+						  "tga" ,
+						  "bmp" ,
+						  "psd" ,
+						  "rla" 
+							} ;
+		break ;
+		
+		case "avi":
+			$menuItems = {"MS-RLE" ,
+						  "MS-CRAM" ,
+						  "none" ,
+						  "IYUV codec" 
+							} ;
+		break ;
+		
+	}
+		
+	for ( $i in $menuItems )
+	{
+		menuItem -label $i -p $compMenu;
+	}
+	
+	//update the types
+	optionVar -sv "SM_PlayblastType" $type  ;
+	
+	if ( $init == 0 )
+	{
+		optionVar -sv "SM_CompressionType" $menuItems[0] ;
+	}
+}
+
+proc string createPlayblastLayout()
+{
+	string $mbl =					`menuBarLayout`;
+
+	string $base_fl =				`formLayout -nd 100 `; 
+	string $controls_cl =			`columnLayout -adj 1`;
+		//rowLayout -nc2 ;
+		string $path_tfbg =				`textFieldButtonGrp -label "Path:" -cw 1 40 -adj 2 -buttonLabel "  Browse  "`;
+		
+		if(`exists openFolder`)
+		{
+			popupMenu -mm true -button 3;
+				menuItem -label "Open Folder" -c ("openFolder `textFieldButtonGrp -q -text "+$path_tfbg+"`");
+			setParent -m ..;
+		}
+		rowLayout -nc 3 ;
+			string $options_cbg =			`checkBoxGrp -l "Options:  " -ncb 4 -l1 "Enable Render Layers" -v1 off -l2 "Set Camera Overscan to 1" -v2 on -l3 "Check Viewport Resolution" -v3 on -l4 "Render Offscreen" -v4 off -cw5 52 180 180 180 180`;
+			//rowLayout -nc 2 ;
+				string $comp_TypeMenu ;
+				
+				string $pb_typeMenu = `optionMenu -label "Type:" `;
+					menuItem -label "qt" ;
+					menuItem -label "avi" ;
+					menuItem -label "image" ;
+				
+				if ( `optionVar -exists  "SM_PlayblastType"` == 0 )
+				{
+					optionVar -sv "SM_PlayblastType" "qt"  ;
+				}
+				
+				string $value = `optionVar -q "SM_PlayblastType" ` ;
+				
+				if ( catch ( `optionMenu -e -v $value $pb_typeMenu ` ) )
+				{
+					print ( "Could not find previously used Playblast type: " + $value + " \n" ) ;
+				} 
+				
+				//string $offscreenValue = `optionVar -q "SM_PlayblastOffscreen" ` ;
+				
+				if ( `optionVar -exists  "SM_PlayblastOffscreen"` == 0 )
+				{
+					optionVar -iv "SM_PlayblastOffscreen" 0 ;
+				}
+				
+				$comp_TypeMenu = `optionMenu -label "Compression:" -cc "optionVar -sv \"SM_CompressionType\" \"#1\""` ; //
+				
+				SM_UpdateCompressionType ( $pb_typeMenu , $comp_TypeMenu , 1 ) ;
+				
+				if ( `optionVar -exists  "SM_CompressionType"` == 0 )
+				{
+					optionVar -sv "SM_CompressionType" "Sorenson Video 3" ;
+				}
+				
+				string $compression_ov = `optionVar -q "SM_CompressionType" ` ;
+				
+				if ( catch ( `optionMenu -e -v $compression_ov $comp_TypeMenu` ) )
+				{
+					print ( "Could not find previously used Compression: " + $compression_ov + " \n" ) ;
+				} 
+				
+				optionMenu -e -cc ( "SM_UpdateCompressionType ( \"" + $pb_typeMenu + "\" , \"" + $comp_TypeMenu + "\" , 0 )" ) $pb_typeMenu ;
+			setParent .. ;
+	setParent ..;
+	string $frame =				`frameLayout -lv false -h 268`;
+		scrollLayout -hst 0 -bgc .2 .2 .2 ;
+			string $shotsck_cl=			`columnLayout -adj 1 -rowSpacing 5 -co "left" 5 SMPlayblastCheckColumn`;
+
+	setParent $base_fl;
+	string $blast_b =				`button -label "Playblast Selected Shots" -h 40 `;
+	string $close_b =				`button -label "Return to Shotlist" -h 40 `;
+
+	formLayout -e
+			-attachForm		$controls_cl	"top"	3
+			-attachPosition	$controls_cl	"left"	3	0
+			-attachPosition	$controls_cl	"right"	3	100
+
+			-attachControl		$frame		"top"	3	$controls_cl
+			-attachPosition	$frame		"left"	3	0
+			-attachPosition	$frame		"right"	3	100
+			-attachControl		$frame		"bottom"	3	$blast_b
+
+			-attachPosition	$blast_b		"left"	3	0
+			-attachPosition	$blast_b		"right"	3	50
+			-attachPosition	$blast_b		"bottom"	3	100
+
+			-attachPosition	$close_b		"left"	3	50
+			-attachPosition	$close_b		"right"	3	100
+			-attachPosition	$close_b		"bottom"	3	100
+		$base_fl;
+
+	string $images_path =			`getImagesFolder`;
+	textFieldButtonGrp -e -text ($images_path) -bc ("fileBrowser \"SMSetPlayblastDir "+$path_tfbg+" "+$shotsck_cl+" \" \"Set Project\" \"\" 4")
+		$path_tfbg;
+		
+	//layout -e -ann $images_path $shotsck_cl;
+
+	checkBoxGrp -e -v1 `optionVar -q SM_PlayblastUseRenderLayers` -cc1 ("optionVar -iv SM_PlayblastUseRenderLayers (!`optionVar -q SM_PlayblastUseRenderLayers`); SMSwitchTabs \"Playblast\";")
+		$options_cbg;
+		
+	checkBoxGrp -e -v4 `optionVar -q SM_PlayblastOffscreen` -cc4 ("optionVar -iv SM_PlayblastOffscreen (!`optionVar -q SM_PlayblastOffscreen`);" )
+		$options_cbg;
+		
+	button -e -c ("SMPlayblastSubmitter "+$shotsck_cl+" "+$options_cbg)
+		$blast_b;
+	button -e -c ("SMSwitchTabs \"Shotlist\" ")
+		$close_b ;
+
+	createModeMenu($mbl);
+	setParent $mbl;
+	menu -label "Select" SMPlayblastSelectMenu;
+		menuItem -label "Select All"		-ecr false -c ("SMPlayblastSelect \"all\" "+$shotsck_cl+ " 0 2");
+		menuItem -label "Select None"		-ecr false -c ("SMPlayblastSelect \"none\" "+$shotsck_cl+ " 0 2");
+		menuItem -label "Select Inverse"	-ecr false -c ("SMPlayblastSelect \"inverse\" "+$shotsck_cl+ " 0 2");
+	setParent -m ..;
+	menu -label "Options" SMPlayblastOptionsMenu;
+		menuItem -label "Playblast Options Window" -c "performPlayblast 4;";
+		menuItem -divider 1;
+//		menuItem -label "Use Render Layers"	-ecr false -cb `optionVar -q SM_PlayblastUseRenderLayers` -c ("optionVar -iv SM_PlayblastUseRenderLayers (!`optionVar -q SM_PlayblastUseRenderLayers`); SMSwitchTabs \"Playblast\";");
+	setParent -m ..;
+
+	return $mbl;
+}
+
+
+//======           ####  ### ###  ### ###  #####    #   #  ###  ####  ####        ======
+//======          #     #    #  #  #  #  #   #      ##  # #   # #   # #           ======
+//======           ###  #    ###   #  ###    #      # # # #   # #   # ###         ======
+//======              # #    #  #  #  #      #      #  ## #   # #   # #           ======
+//======          ####   ### #  # ### #      #      #   #  ###  ####  ####        ======
+
+// The shotlist is a scriptNode with a line of text per shot.  The information
+// for the shot is separated by a single tab character.
+proc string createShotlistString()
+{
+	string $write_str;
+	string $rows[] =			`layout -q -ca shotlistManagerRows`;
+
+	for($row in $rows)					// all rowLayouts
+	{
+		string $row_kids[] =	`layout -q -ca $row`;
+		string $fields[] =		`layout -q -ca $row_kids[1]`;
+		$write_str +=			`textField -q -text $fields[0]`;  //Shot Name 
+		$write_str +=			"\t";
+		$write_str +=			`floatField -q -v $fields[2]`; //start
+		$write_str +=			"\t";
+		$write_str +=			`floatField -q -v $fields[4]`; // end
+		$write_str +=			"\t";
+		$write_str +=			`textField -q -text $fields[5]`; //camera
+		$write_str +=			"\t";
+		$write_str +=			`textField -q -text $fields[6]`; //renderlayers
+		$write_str +=			"\t";
+		//BM_UPDATE - new text field
+		$write_str +=			`textField -q -text $fields[7]`; //playblast Field.
+		$write_str +=			"\t";
+		$write_str +=			`textField -q -text $fields[8]`; //note Field.
+		$write_str +=			"\n";
+		//end BM_UPDATE
+	}
+	
+	
+	return $write_str;
+}
+//-----------------------------------------------------------------------------------------
+
+global proc saveShotlistScriptNode(string $mode)
+{
+setFocus "ShotlistManagerSaveButton";
+	switch($mode)
+	{
+		case "shots":
+			scriptNode -e -bs `createShotlistString`  shotlistScriptNode;
+		break;
+		case "info":
+			scriptNode -e -as ("ShotlistManager - Sam Gannaway - http://groups.google.com/group/shotlistmanager\n"+`SM_getJobInfo "tabbed"`) shotlistScriptNode;
+		break;
+		case "both":
+			scriptNode -e -bs `createShotlistString` -as ("ShotlistManager - Sam Gannaway - http://groups.google.com/group/shotlistmanager\n"+`SM_getJobInfo "tabbed"`) shotlistScriptNode;
+		break;
+	}
+}
+
+//-------------------------------------------------------------------------------------
+
+// Check for the old format setup (sans renderLayers) - less than six fields
+proc int isOldFormat(int $num_fields, string $field4)
+{
+	int $isOld =					false;
+	string $renderLayers[] =			`getRenderLayers`;
+	string $match =				`match "^[^; ]+(;[^; ]+)*$" $field4`;
+	if($num_fields<=5)
+		if($field4!="Renderable") 
+//			if($match=="")			//pattern matches render layers
+//				$isOld = true;
+//			else 
+			{
+				string $pieces[] =		stringToStringArray($match, ";");
+				$isOld = ! (stringArrayContains($pieces[0], $renderLayers));
+			}
+	else $isOld = false;
+	return $isOld;
+}
+
+
+
+//  add shots to the window from the lines of text
+proc loadShots(string $shot_lines[])
+{
+	if( `columnLayout -q -numberOfChildren shotlistManagerRows`!=0)		
+		deleteUI `columnLayout -q -ca shotlistManagerRows`;		
+	
+	int $num_lines = `size $shot_lines`;
+	int $start_line = 0 ;
+	
+	if($shot_lines[0] == "ShotlistManager - Sam Gannaway")
+	{
+		$start_line =					2;
+	}
+
+	for($i=$start_line; $i<$num_lines; $i++)
+	{
+		string $fields[];
+		int $num_fields =				`tokenize $shot_lines[$i] "\t" $fields`;
+		
+		if ( $num_fields == 6 ) // this was before the update to playblast layers.
+		{
+			SMAddShotToList $fields[0] $fields[1] $fields[2] $fields[3] $fields[4] "Renderable" $fields[5] false;
+		}
+		else if (`isOldFormat $num_fields $fields[4]` || ($fields[4] == "Off"))  
+		{
+			print ("// Converting "+$fields[0]+ " from old format \n");
+			SMAddShotToList $fields[0] $fields[1] $fields[2] $fields[3] "Renderable"	"Renderable" $fields[5]  false;
+		}
+		else 
+		{
+			SMAddShotToList $fields[0] $fields[1] $fields[2] $fields[3] $fields[4] $fields[5] $fields[6] false;
+		}
+	}
+//	SMAlternateRowColors "all";
+
+	loadJobInfoFromScriptNode;
+	if(`objExists "ShotlistManagerGraphNode"`) 
+		SMCreateGraphNode;
+}
+
+//----------------------------------------------------------------------------------
+proc string[] getRefShotMatrix(string $mode , string $referenceNode )		// matrix or lines
+{
+	string $array[];
+	if (`objExists $referenceNode`)
+	{
+		string $shotlist_str =			`scriptNode -q -bs $referenceNode`;
+		if(`size $shotlist_str` != 0)
+		{
+			string $lines[];
+			tokenize $shotlist_str "\n\r" $lines;
+			if($mode == "lines")
+				$array = $lines;
+			else
+			{
+				string $temp_array[];
+				int $num_lines =		`size $lines`;
+				for($i=0; $i<$num_lines;$i++)
+				{
+					//if(`tokenize $lines[$i] "\t" $temp_array`==5)		// no note specified
+					//	$temp_array[5] = "";
+					if(`tokenize $lines[$i] "\t" $temp_array`==6)		// no Playblast Layer specified
+						$temp_array[5] = "Renderable";
+						$temp_array[6] = "" ;
+					for($k in {0,1,2,3,4,5,6})
+						$array[($i*7)+$k] = $temp_array[$k];
+				}
+			}
+		} else 
+			print("// The shotlist is empty.");
+	}
+	return $array;
+}
+
+proc saveShotMatrix (string $shots[])
+{
+	if (`objExists shotlistScriptNode`)
+	{
+		string $newString = stringArrayToString ( $shots , "\n\r" ) ;
+		string $shotlist_str =	`scriptNode -e -bs $newString shotlistScriptNode`;
+		//print $newString;
+	}
+}
+
+proc string[] getShotMatrix(string $mode)		// matrix or lines
+{
+	string $array[];
+	if (`objExists shotlistScriptNode`)
+	{
+		string $shotlist_str =			`scriptNode -q -bs shotlistScriptNode`;
+		if(`size $shotlist_str` != 0)
+		{
+			string $lines[];
+			tokenize $shotlist_str "\n\r" $lines;
+			if($mode == "lines")
+				$array = $lines;
+			else
+			{
+				string $temp_array[];
+				int $num_lines =		`size $lines`;
+				for($i=0; $i<$num_lines;$i++)
+				{
+					//if(`tokenize $lines[$i] "\t" $temp_array`==5)		// no note specified
+					//	$temp_array[5] = "";
+					if(`tokenize $lines[$i] "\t" $temp_array`==6)		// no Playblast Layer specified
+						$temp_array[5] = "Renderable";
+						$temp_array[6] = "" ;
+					for($k in {0,1,2,3,4,5,6})
+						$array[($i*7)+$k] = $temp_array[$k];
+				}
+			}
+		} else 
+			print("// The shotlist is empty.");
+	}
+	return $array;
+}
+
+proc int compareReferenceScriptNode(string $shotlist,string $refShotlist)
+{
+	//get shotlist informations
+	string $shots[] = `getShotMatrix "lines"` ;
+	string $refShots[] = `getRefShotMatrix "lines" $refShotlist` ;
+
+	int $num_refLines = `size $refShots`;
+	int $num_lines = `size $shots`;
+	int $start_line = 0 ;
+	int $foundLines = 0 ;
+
+	for($i=$start_line; $i<$num_refLines; $i++)
+	{
+		string $refFields[];
+		int $num_refFields = `tokenize $refShots[$i] "\t" $refFields`;
+
+		for($k=0; $k<$num_lines; $k++)
+		{
+			string $fields[];
+			int $num_fields = `tokenize $shots[$k] "\t" $fields`;
+
+			///Loop through and see if we can find the current $ref shot.
+			if ( $refFields[0] == $fields[0] )
+			{
+				//we found it! but lets make sure the other fields match.
+				if ( $refFields[1] == $fields[1] &&
+					 $refFields[2] == $fields[2] &&
+					 `match $refFields[3] $fields[3]` != ""  )
+				{
+					$foundLines ++;
+				}
+			}
+		}
+	}
+
+	//print ( "Found: " + $foundLines + " RefLines: "+ $num_refLines ) ;
+	if ($foundLines==$num_refLines)
+	{
+		return 0;
+	}
+
+	return 1;
+}
+
+proc string getReferencedCamera(string $camera)
+{
+	string $cameras[] = `ls -type "camera"` ;
+
+	for ( $i=0; $i<size($cameras); $i++)
+	{
+		string $cam[] = `listRelatives -p $cameras[$i]` ;
+		if ( `match $camera $cam[0]` != "" )
+		{
+			return $cam[0] ;
+		} 
+	}
+
+	return "Renderable" ;
+}
+
+proc UpdateReferencedShotlist(string $type , string $shotlist,string $refShotlist )
+{
+	string $shots[] = `getShotMatrix "lines"` ;
+	string $refShots[] = `getRefShotMatrix "lines" $refShotlist` ;
+
+	int $num_refLines = `size $refShots`;
+	int $num_lines = `size $shots`;
+	int $start_line = 0 ;
+	int $foundLines = 0 ;
+	string $foundShots[] = {};
+
+	for($i=$start_line; $i<$num_refLines; $i++)
+	{
+		string $refFields[];
+		int $num_refFields = `tokenize $refShots[$i] "\t" $refFields`;
+
+		for($k=0; $k<$num_lines; $k++)
+		{
+			string $fields[];
+			int $num_fields = `tokenize $shots[$k] "\t" $fields`;
+
+			///Loop through and see if we can find the current $ref shot.
+			if ( $refFields[0] == $fields[0] )
+			{
+				$foundShots[size($foundShots)] = $refFields[0] ;
+
+				//we found it! but lets make sure the other fields match.
+				if ( $type == "Update All" || $type == "Update Frames" )
+				{
+					$fields[1] = $refFields[1] ;
+					$fields[2] = $refFields[2] ;
+					//print ("updated Frames." + $fields[2] + " " + $fields[1]) ;
+				}
+
+				if ( $type == "Update All" || $type == "Update Cameras" )
+				{
+					//Find Referenced Camera
+					if ( getReferencedCamera($refFields[3]) != "Renderable")
+					{
+						$fields[3] = getReferencedCamera($refFields[3]) ;
+					}
+					//print ("updated Camera." + $fields[3]) ;
+				}
+
+				$shots[$k] = stringArrayToString ($fields,"\t") ;  //put the updates back into the string format.
+			}
+
+		}
+
+	}
+
+	//Now lets loop through and make sure all the shots are available.
+	for($i=$start_line; $i<$num_refLines; $i++)
+	{
+		string $refFields[];
+		int $num_refFields = `tokenize $refShots[$i] "\t" $refFields`;
+
+		$foundthisguy = 0 ;
+
+		for($k=0; $k<size($foundShots); $k++)
+		{
+			if ( $foundShots[$k] == $refFields[0] )
+			{
+				$foundthisguy = 1 ;
+			}
+		}
+
+		if ($foundthisguy == 0)
+		{
+			if ( $type == "Update All" || $type == "Add New Shots" )
+			{			
+				//Lets add this guy to our shots.
+				//Remove playblast layers since they should not be around (and any render layers)
+				//Also grab the updated camera's name.
+				$refFields[3] = getReferencedCamera($refFields[3]) ;
+				$refFields[4] = "Renderable" ;
+				$refFields[5] = "Renderable" ;
+
+				//add it to the end of the string.
+				$shots[size($shots)] = stringArrayToString ($refFields,"\t") ;  
+			}
+		}
+	}
+
+	//Save the data.
+	saveShotMatrix ( $shots ) ;
+}
+
+proc checkForReferenceNode()
+{
+	print "Im a doo doo head." ;
+	string $nodes[] = `ls -type "script"` ;
+
+	string $shotlistnodes[] = {};
+
+	for ($i =0; $i<size($nodes); $i++)
+	{
+		string $matchName  = `match "shotlistScriptNode" $nodes[$i]` ;
+		if ($matchName == "shotlistScriptNode" )
+		{
+			$shotlistnodes[size($shotlistnodes)] = $nodes[$i] ;
+		}
+	}
+
+	string $shotlist="shotlistScriptNode";
+	string $referencedShotlist="";
+
+	if (`objExists "Render:shotlistScriptNode"`)
+	{
+		$referencedShotlist="Render:shotlistScriptNode";
+	}
+	else if ( size($shotlistnodes) == 2)
+	{
+		if ( $shotlistnodes[0] != "shotlistScriptNode" )
+		{
+			$referencedShotlist=$shotlistnodes[0];
+		}
+		else if ( $shotlistnodes[1] != "shotlistScriptNode" )
+		{
+			$referencedShotlist=$shotlistnodes[1];
+		}
+	}
+
+	print $referencedShotlist ;
+	
+	if ( compareReferenceScriptNode($shotlist,$referencedShotlist ) )
+	{
+		string $confirm = `confirmDialog -title "Update Shot information." -message "Shots do not match what is in the referenced file. Update shotlist manager with the information in the referenced file?"
+				-button "Update All" -button "Add New Shots" -button "Update Frames" -button "Update Cameras"  -button "Ignore" -defaultButton "Update All"
+				-cancelButton "Ignore" -dismissString "Ignore"`;
+				
+		if ($confirm == "Update All" )
+		{
+			UpdateReferencedShotlist("Update All",$shotlist,$referencedShotlist) ;
+		}
+		else if ($confirm == "Add New Shots" )
+		{
+			UpdateReferencedShotlist("Add New Shots",$shotlist,$referencedShotlist) ;
+		}
+		else if ($confirm == "Update Frames" )
+		{
+			UpdateReferencedShotlist("Update Frames",$shotlist,$referencedShotlist) ;
+		}
+		else if ($confirm == "Update Cameras" )
+		{
+			UpdateReferencedShotlist("Update Cameras",$shotlist,$referencedShotlist) ;
+		}
+	}
+}
+
+// load the existing scriptNode or create a new one
+proc loadShotlistScriptNode()
+{
+	if (`objExists shotlistScriptNode`)
+	{
+		checkForReferenceNode();
+		loadShots `getShotMatrix "lines"`;
+		updateWindowName;
+	}else 
+	{
+		scriptNode -st 0 -name "shotlistScriptNode";
+		checkForReferenceNode();
+		loadShots `getShotMatrix "lines"`;
+		updateWindowName;
+	}
+
+}
+
+//======               ###  #### #   # ### #### #       #             ======
+//======               #  # #    #   #  #  #    #   #   #             ======
+//======               ###  ###  #   #  #  ###  #  # #  #             ======
+//======               #  # #     # #   #  #     ##   ##              ======
+//======               #  # ####   #   ### ####   #   #               ======
+
+global proc SM_reviewAutoAdvance(int $bool, string $next_b)
+{
+	global int $SM_reviewAutoAdvanceID;
+	if($bool)
+	{	
+		playbackOptions -loop "once";
+		string $cmd =					"if(`currentTime -q` == `playbackOptions -q -max`) { eval(`button -q -c "+$next_b+"`); evalDeferred \"playButtonForward\";}";
+		$SM_reviewAutoAdvanceID =		`scriptJob -p "ShotlistReviewWindow" -ct "playingBack"  $cmd`;
+	}
+	else 
+	{
+		playbackOptions -loop `optionVar -q "timeSliderPlayLoop"`;
+		if($SM_reviewAutoAdvanceID != 0);
+			scriptJob -kill $SM_reviewAutoAdvanceID;
+	}
+}
+global proc SM_reviewShot(int $index, string $time_rl, string $shot_rl)
+{
+	string $rows[] =				`layout -q -ca shotlistManagerRows`;
+	int $num_shots =				`size $rows`;
+	if($index == -1)
+		$index = $num_shots -1;
+	if($index >= $num_shots)
+		$index = 0;
+	string $shot_cl =				$rows[$index];
+	string $row_kids[] =			`layout -q -ca $shot_cl`;
+	string $column_kids[] =			`layout -q -ca $row_kids[1]`;
+	string $shot =					`textField -q -text $column_kids[0]`;
+	string $note =					`textField -q -text $column_kids[7]`;
+	string $cam_text =				`textField -q -text $column_kids[5]`;
+	string $layers_str =			`textField -q -text $column_kids[6]`;
+	float  $start =				`floatField -q -v $column_kids[2]`;
+	float  $end =					`floatField -q -v $column_kids[4]`;
+
+	string $time_rl_kids[] =		`layout -q -ca $time_rl`;
+	string $shot_rl_kids[] =		`layout -q -ca $shot_rl`;
+
+	string $prev_b =				$time_rl_kids[0];
+	string $next_b =				$time_rl_kids[1];
+	string $shot_t =				$shot_rl_kids[0];
+	string $cams_om =				$shot_rl_kids[1];
+	string $use_layers_cb =			$shot_rl_kids[2];
+	string $layers_om =				$shot_rl_kids[3];
+	text -e -label ($shot )
+		$shot_t;
+	string $cams[] =				`getRenderable "cameras" $cam_text`;
+	SMSetRangeAndCamera($row_kids[1], $cams[0]); 
+	currentTime -e $start;
+
+	setParent -m $cams_om;
+	if(`optionMenu -q -ni $cams_om` > 0)
+		deleteUI `optionMenu -q -itemListLong $cams_om` ;
+	for($cam in $cams)
+		menuItem -label $cam ;
+	if(`size $cams`>1)
+		optionMenu -e -en 1 $cams_om;
+	else
+		optionMenu -e -en 0 $cams_om;
+	setParent -m $layers_om;
+	if(`optionMenu -q -ni $layers_om` > 0)
+		deleteUI `optionMenu -q -itemListLong $layers_om` ;
+	string $layers[] =				`getRenderable "layers" $layers_str`;
+	for($layer in $layers)
+		menuItem -label $layer -c ("editRenderLayerGlobals -currentRenderLayer " +$layer);
+	if(`checkBox -q -v $use_layers_cb`)
+		editRenderLayerGlobals -currentRenderLayer $layers[0];
+
+	control -e -ann $index 
+		$shot_t;
+}
+
+global proc SM_shotReviewer()
+{
+	int $name_width =			`optionVar -q "SM_NameFieldWidth"`;
+
+	string $window =				"ShotlistReviewWindow";
+	if(`window -ex $window`) 
+	{
+		if(`window -q -iconify $window`)					// if minimized, just show
+		{
+			showWindow $window;
+			return;
+		}
+		else	deleteUI $window;
+	}
+	window -title "Shotlist Manager: Shot Reviewer"  -w 400 -h 32 $window;
+//	string $review_rl =			`rowLayout -nc 6 -cw6 50 50 $name_width 150 18 200 -cal 3 "center" -ct6 "both" "both" "both" "both" "both" "both" -co6 3 3 3 3 3 3 -ann 0`;
+	string $review_rl =			`rowLayout -nc 2 -ct2 "both" "both" -co2 5 5`;
+		string $time_fl =			`frameLayout -lv false`;
+			string $time_rl =			`rowLayout -nc 4 -cw4 50 50 50 100 -ct4 "both" "both" "both" "both"  -co4 3 3 3 3 `;
+				string $prev_b =			`button -label "   |<   "`;
+				string $next_b =			`button -label "    >|   "`;
+				iconTextButton -image "timeplay.png" 	-command     "playButtonForward";
+				string $aa_cb =			`checkBox -label "Auto-Advance" `;
+	setParent $review_rl;
+		string $shot_fl =			`frameLayout -lv false`;
+			string $shot_rl =			`rowLayout -nc 4 -cw4 $name_width 150 18 200 -cal 1 "center" -ct4 "both" "both" "both" "both" -co4 3 3 3 3 `;
+				string $shot_t =			`text -font "boldLabelFont"  -ann 0`;
+				string $cams_om =			`optionMenu `;
+				string $use_layers_cb =		`checkBox`;
+				string $layers_om =			`optionMenu -en 0`;
+	setParent ..;
+
+	SM_reviewShot(0, $time_rl, $shot_rl);
+	button -e -c ("SM_reviewShot (((int) `control -q -ann "+$shot_t+"`)-1) "+$time_rl+" "+$shot_rl)
+		$prev_b;
+	button -e -c ("SM_reviewShot (((int) `control -q -ann "+$shot_t+"`)+1) "+$time_rl+" "+$shot_rl)
+		$next_b;
+	checkBox -e -cc ("SM_reviewAutoAdvance #1 \""+ $next_b+"\"")		
+		$aa_cb;
+	optionMenu -e -cc ("lookThru `optionMenu -q -v "+$cams_om+"`")
+		$cams_om;
+	checkBox -e -onc ("optionMenu -e -en 1 "+$layers_om+"; SM_reviewShot(((int)`layout -q -ann "+$shot_t+"`), \""+$time_rl+"\", \""+$shot_rl+"\");") -ofc ("optionMenu -e -en 0 "+$layers_om)
+		$use_layers_cb;
+	optionMenu -e -cc ("editRenderLayerGlobals -currentRenderLayer `optionMenu -q -v "+$layers_om+"`")
+		$layers_om;
+
+	showWindow $window;
+}
+
+//======   	   		        ###  ##  ###  #####		            	   	======
+//======   	   		       #    #  # #  #   #		            	   	======
+//======   	   		        ##  #  # ###    #		            	   	======
+//======   	   		          # #  # #  #   #		            	   	======
+//======    	   	       ###   ##  #  #   #		            	   	======
+
+// sort the shot strings based on the corresponding start frame
+proc string[] insertSortShots(float $starts[], string $shots[])
+{
+//	print $starts;print "\n";
+//	print $shots;
+	for($i=1;$i<`size $starts`;$i++)
+	{
+		int $value =				$starts[$i];
+		string $shot =				$shots[$i];
+		int $j =					$i-1;
+		while($j>=0 && $starts[$j]>$value)
+		{
+			$starts[$j+1] =			$starts[$j];
+			$shots[$j+1] =				$shots[$j];
+			$j =						$j-1;
+		}
+		$starts[$j+1] =			$value;
+		$shots[$j+1] =				$shot;
+	}
+	return $shots;
+}
+
+// sort the shots based on the start frame
+global proc SMSortShots()
+{
+	saveShotlistScriptNode "shots";
+	string $shots_matrix[] =			`getShotMatrix "matrix"`;
+	int $size_matrix =				`size $shots_matrix`;
+	float $starts[];
+	int $index = 0;
+	for($i=1; $i<$size_matrix; $i=$i+6)					// start is the 1 position with 6 columns per row/shot
+	{
+		$starts[$index++] =		$shots_matrix[$i];
+	}
+	string $sorted[] =			insertSortShots($starts, `getShotMatrix "lines"`);
+	loadShots $sorted;
+}
+
+//-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+//update the reorder tab with the current list of shots
+proc updateReorderTab()
+{
+	string $grid =					"SMReorderGrid";
+	int $window_width =			`window -q -w ShotlistManagerWindow`;
+	gridLayout -e -cellWidth ($window_width-20)  $grid;
+	setParent $grid;
+	if(`layout -q -nch $grid`!=0)
+		deleteUI `layout -q -ca $grid`;
+
+	string $rows[] =				`layout -q -ca shotlistManagerRows`;
+	if(`size $rows`==0) 
+		error("There are no shots to reorder");
+	float $colors[] =				{.4, .7};
+	int $i =						0;
+	for($row in $rows)					// all rowLayouts
+	{
+		string $row_kids[] =		`layout -q -ca $row`;
+		string $column_kids[] =		`layout -q -ca $row_kids[1]`;
+		string $shot =				`textField -q -text $column_kids[0]`;
+
+		text -fn "boldLabelFont" -align "center" -label $shot -h 30 -bgc $colors[$i%2] $colors[$i%2] $colors[$i%2] -dragCallback "SMDragShot" -dropCallback "SMDropShot" -ann ($i++) ;
+	}
+
+//	menu -label "-" -en false SMEmptyMenu;
+}
+
+// take the order shown in the window - the control has the shot's old index
+global proc SMApplyReorder(string $grid)
+{
+	string $shots[] =				`gridLayout -q -go $grid`;
+	saveShotlistScriptNode "shots";
+	string $lines[]=				`getShotMatrix "lines"`;
+	if(`size $lines`)
+	{
+		string $texts[] =				`gridLayout -q -go $grid`;
+		int $order[];
+		int $i =						0;
+		for($text in $texts)
+		{
+			if($text != "(null)")
+			{
+				$order[$i++] =					`control -q -ann $text`;
+			}
+		}
+		
+		$i = 0;
+		string $sorted[];
+		for($index in $order)
+		{
+			$sorted[$i++] =		$lines[$index];
+		}
+		loadShots $sorted;
+	}
+	SMSwitchTabs "Shotlist"; 
+//	deleteUI $window;
+}
+
+global proc SMDropShot(	string $dragControl,
+					string $dropControl, 
+					string $messages[],
+					int $x, 
+					int $y, 
+					int $dragType)
+{
+	if( $messages[0]=="ShotDragMessage")
+	{
+		string $grid =					`match "^.+|" $dragControl`;
+		$grid =						`match ".+[^|]" $grid`; 
+		gridLayoutRowDragAndDrop($grid, $dragControl, $dropControl);
+	}
+}
+
+
+global proc string [] SMDragShot(
+	string $dragControl,
+	int    $x, 
+	int    $y, 
+	int    $mods)
+//	Arguments:
+//		$dragControl - The layer button where the drag occurred.
+//		$x, $y       - Location of the drag event.
+//		$mods        - State of the mouse modifiers.
+//
+//	Returns:
+//		A string array value representing the type of drag message.
+{
+	string $result[] = {"ShotDragMessage"};
+	return $result;
+}
+
+proc string createReorderLayout()
+{
+	string $mbl =			`menuBarLayout `;
+	int $window_width =			`window -q -w ShotlistManagerWindow`;
+	string $form =				`formLayout`;
+	string $close_b =			`button -l "Apply and Close" -h 40`;
+	string $instr_t =			`text -label "Use the middle mouse button to drag and drop reorder"  -fn "boldLabelFont" -align "center"`;
+	string $scroll =			`scrollLayout -horizontalScrollBarThickness 0 -cr true`;
+	string $grid =				`gridLayout -cellWidthHeight ($window_width-20) 30 -allowEmptyCells false -autoGrow true -numberOfColumns 1 SMReorderGrid`;
+
+	formLayout -edit
+			-attachForm		$instr_t	     "top"		3
+			-attachForm		$instr_t		"left"		3
+//			-attachForm		$instr_t		"bottom"		3
+			-attachForm		$instr_t		"right"		3
+
+			-attachControl		$scroll		"top"		3	$instr_t 
+			-attachForm		$scroll		"left"		3	
+			-attachControl		$scroll		"bottom"		3	$close_b
+			-attachForm		$scroll		"right"		1
+
+			-attachForm		$close_b		"left"		3
+			-attachForm		$close_b		"bottom"		3
+			-attachForm		$close_b		"right"		3
+
+		$form;
+
+	button -e -c ("SMApplyReorder " + $grid+";saveShotlistScriptNode \"shots\";SMSwitchTabs \"Shotlist\" ;")
+		$close_b ;
+
+	createModeMenu($mbl);
+	return $mbl;
+}
+
+//==========                      #### ### #    ####                      ===========
+//==========                      #     #  #    #	                        ===========
+//==========                      ##    #  #    ####                      ===========
+//==========                      #     #  #    #                         ===========
+//==========                      #    ### #### ####                      ===========
+
+
+global proc SMFilePrep(int $isLoad)
+{
+	global string $gDefaultFileBrowserDir;
+	string $path = (`workspace -q -rd`   );
+	$gDefaultFileBrowserDir = $path;
+
+	if($isLoad)
+	{
+		fileBrowser ("SMLoadFile ") "Load" "" 0 ;
+	}else
+	{
+		fileBrowser ("SMWriteFile " ) "Save" "" 1 ;
+	}
+	$gDefaultFileBrowserDir = "";
+}
+
+//----------------------------------------------------------------------------------------------
+
+global proc SMWriteFile(string $write_name, string $file_type)
+{
+	string $write_str =			`createShotlistString`;
+
+	int $fileId=				`fopen $write_name "w"`;
+	print ("Writing to file: " + $write_name + "\t fileId: " + $fileId + "\n");
+	fprint $fileId $write_str;
+	fclose $fileId;
+}
+
+//---------------------------------------------------------------------------------------
+
+global proc SMLoadFile(string $filename, string $file_type)
+{
+	if($filename=="")
+		error("SMLoadFile given empty filename");
+
+	setParent shotlistManagerRows;
+	string $child_a[] =					`layout -q -ca shotlistManagerRows`;
+	for ( $child in $child_a) 
+	{
+		deleteUI $child;
+	}
+
+	int $fileId=`fopen $filename "r"`;
+	print ("Importing file: " + $filename + "\t fileId: " + $fileId + "\n");
+	string $nextline = `fgetline $fileId`;
+		
+	string $shots[];
+	int $index=0;
+	while ( size( $nextline ) > 0 ) 
+	{
+		$shots[$index++] =				$nextline;
+		$nextline =					`fgetline $fileId`;
+	}
+	loadShots($shots);
+	fclose $fileId;
+//	SMAlternateRowColors "all";
+}
+
+//-----------------------------------------------------------------------------------------
+// show the text of the scriptNode in a separate window - mostly for testing purposes
+global proc SMShowText()
+{
+	string $shotlist_str =		`scriptNode -q -bs shotlistScriptNode`;
+	window -title "Shotlist";
+	paneLayout -cn "single";
+		string $text_sf =			`scrollField -wordWrap true -text $shotlist_str`;
+	showWindow;
+}
+
+
+
+
+//=====            ###  ###  #     ###  ###  ##### #   #  ###              =====
+//=====           #    #   # #    #   # #  #   #   ##  # #                 =====
+//=====           #    #   # #    #   # ###    #   # # # #  ##             =====
+//=====           #    #   # #    #   # #  #   #   #  ## #   #             =====
+//=====            ###  ###  ####  ###  #  # ##### #   #  ###              =====
+
+// apply colors to the layout's children
+proc colorLayout(string $layout, float $rgb[])
+{
+	layout -e -bgc $rgb[0] $rgb[1] $rgb[2] $layout;
+	string $children[] =		`layout -q -ca $layout`;
+	for($child in $children)
+	{
+		string $type =			`objectTypeUI $child`;
+		if(`endsWith $type "Layout"`) 
+			colorLayout ($layout+"|"+$child) $rgb;
+		else
+		{
+			if($type == "iconTextStaticLabel") iconTextStaticLabel -e -bgc $rgb[0] $rgb[1] $rgb[2] ($layout+"|"+$child) ;
+			control -e -bgc $rgb[0] $rgb[1] $rgb[2] ($layout+"|"+$child);
+		}
+	}
+	refresh;
+}
+// alternate colors for the shot rows
+global proc SMAlternateRowColors(string $mode)
+{
+	string $rows[] =				`layout -q -ca "shotlistManagerRows"`;
+	int $num_rows =				`size $rows`;
+	string $color_rows[];
+	switch($mode)
+	{
+		case "single":
+			$color_rows =				{$rows[$num_rows-1]};
+		break;
+		case "all":
+			$color_rows =				$rows;
+	}
+//	string $ver =			`about -version`;
+//	if(`about -mac` && "2011" != `substring $ver 1 4`)	// 2011
+//		return;									// only works on Windows prior to 2011
+	float $color_light[] =			{.7,.7,.7};
+	float $color_dark[] =			{.4,.4,.4};
+
+//	string $rows_path;
+//	for($der in `lsUI -cl -l`) 
+//		if(`endsWith $der "shotlistManagerRows"`) 
+//			$rows_path = $der;
+//	
+//	string $rows[] =			`layout -q -ca $rows_path`;
+	int $num_color_rows =			`size $color_rows`;
+	for($i=0;$i<$num_color_rows;$i++)
+	{
+		if($i%2 == 0)	colorLayout ($color_rows[$i]) $color_light;
+		else			colorLayout ($color_rows[$i]) $color_dark;
+	}
+}
+
+
+
+//======               #   # ##### ### #    ### #####  ### ####  ###            ======
+//======               #   #   #    #  #     #    #     #  #    #               ======
+//======               #   #   #    #  #     #    #     #  ###   ###            ======
+//======               #   #   #    #  #     #    #     #  #        #           ======
+//======                ###    #   ### #### ###   #    ### ####  ###            ======
+
+//unused
+global proc createShotFolders(int $num, string $path)
+{
+	if(!`filetest -d $path`) 
+		error("Path does not exist: "+$path);
+	for($i= 1;$i<$num+1;$i++)
+	{
+		string $shot =				($i<10)? "00"+$i+"shot" : "0"+$i+"shot";
+		string $folder =			$path+"/"+$shot;
+		if (`sysFile -md $folder`)
+			if(`filetest -d $folder`)
+				print ("Created folder "+$folder+"\n");
+	}
+}
+
+// Remove all shots
+global proc SMRemoveAll()
+{
+	string $result = `confirmDialog 
+					-title "Confirm Remove All Shots"
+					-message "Do you wish to remove all shots from the shotlist?"
+					-button "OK" 
+					-button "Cancel" 
+					-defaultButton "OK" 
+					-cancelButton "Cancel" 
+					-dismissString "Cancel"`;
+
+	if ( $result == "OK" ) 
+	{
+		for($row in `columnLayout -q -ca shotlistManagerRows`)
+		{
+			deleteUI $row;
+		}
+		saveShotlistScriptNode "shots";
+		if(`objExists "ShotlistManagerGraphNode"`) 
+			SMCreateGraphNode;
+
+	}
+}
+
+// Create the dynamic menu for individual deletion of shots
+global proc SMLoadShotMenuList(string $mode, string $menu)
+{
+	setParent -m $menu;
+	menu -e -dai $menu;
+
+	string $children[] =		`columnLayout -q -ca shotlistManagerRows`;
+	if(`size $children`==0) 
+		menuItem -label "None" -en false;
+	int $i = 0;
+	for($child in $children)					// all rowLayouts
+	{
+		string $row_kids[] =	`layout -q -ca $child`;
+		string $column_kids[] =	`layout -q -ca $row_kids[1]`;
+		string $shot =			`textField -q -text $column_kids[0]`;
+		
+		string $cmd;
+		switch($mode)
+		{
+			case "delete":
+				$cmd =		("deleteUI "+$child+"; SMAlternateRowColors \"all\"; saveShotlistScriptNode \"shots\"; if(`objExists \"ShotlistManagerGraphNode\"`) SMCreateGraphNode;");
+			break;
+			case "duplicate":
+				$cmd =		("SMDuplicateShot "+$i++);
+			break;
+		}
+		menuItem -label $shot -ecr false -c $cmd;
+	}	
+}
+
+global proc SMDuplicateShot(int $index)
+{
+	string $shots[] =			`getShotMatrix "lines"`;
+	for($i=`size $shots`; $i>$index; $i--)
+	{
+		$shots[$i] = $shots[$i-1];
+	}
+	loadShots $shots;
+}
+
+//=======                #     #    #     ###  #   #                =======
+//=======                ##   ##   # #     #   ##  #                =======
+//=======                # # # #  #   #    #   # # #                =======
+//=======                #  #  #  #####    #   #  ##                =======
+//=======                #     #  #   #   ###  #   #                =======
+
+global proc SMCreateSequencerShots()
+{
+	string $rows[] =				`layout -q -ca shotlistManagerRows`;
+	if(`size $rows`==0) 
+		error("There are no shots");
+	int $i=1;
+	for($row in $rows)					// all rowLayouts
+	{
+		string $row_kids[] =			`layout -q -ca $row`;
+		string $column_kids[] =			`layout -q -ca $row_kids[1]`;
+		string $shot =					`textField -q -text $column_kids[0]`;
+		if(`match "^[0-9]" $shot` != "")
+			$shot = "_"+$shot;
+		float $start =					`floatField -q -v    $column_kids[2]`;
+		float $end =					`floatField -q -v    $column_kids[4]`;
+		string $cam_text =				`textField -q -text $column_kids[5]`;
+		string $cams[] =				stringToStringArray($cam_text, ";");
+		string $cam =					$cams[0];
+		shot  -startTime $start -endTime $end -sequenceStartTime $start -sequenceEndTime $end -currentCamera $cam -clip "" $shot;
+		print("// shot  -startTime " +$start+" -endTime " + $end+" -sequenceStartTime " + $start+" -sequenceEndTime " + $end+" -currentCamera " + $cam+" -clip \"\" " + $shot+"\n");
+	}
+}
+
+//------------------------------------------------------------------------------------
+proc string getUniqueShotName(string $shot, int $index)
+{
+	string $attr =			($index == 0) ? "S_"+$shot : "S_"+$shot+"_"+$index;
+	if(`attributeExists $attr "ShotlistManagerGraphNode"`)
+	{
+		$attr = `getUniqueShotName $shot ($index+1)`;
+	}
+	return $attr;
+}
+
+/*
+Creates a null with an attribute for each shot.  The attribute is then given
+two keyfrmames: one at the start and end frames.  The upshot of which is that
+when moving blocks of animation the shot start and end times can be updated as 
+well.  Another use is to see what time spans the shots cover.  
+*/ 
+global proc SMCreateGraphNode()
+{
+	string $window =				"ShotlistManagerGraphNodeWindow";
+	if(`window -ex $window`) 
+	{
+		deleteUI $window;
+	}
+	window -title "SM Graph Node" $window;
+	columnLayout;
+	button	-label "Delete SM Graph Node"  
+			-ann "As long as this window is open, the Graph Node will auto-update the Shotlist window."
+			-c ("delete \"ShotlistManagerGraphNode\"; deleteUI "+$window);
+		popupMenu;
+			menuItem -label "Select Graph Node" -c "select ShotlistManagerGraphNode";
+	showWindow $window;
+	// create text and button window to use as parent for update script jobs
+	string $selections[] =			`ls -sl`;
+	int $offset =					-10;				// offset in value in the graph editor
+	string $rows[] =				`layout -q -ca shotlistManagerRows`;
+	if(`size $rows`==0) 
+		error("There are no shots");
+	
+	if(`objExists "ShotlistManagerGraphNode"`) 
+		delete ShotlistManagerGraphNode;
+
+	string $node =					`group -em -n "ShotlistManagerGraphNode"`;
+	for($attr in `listAttr -k $node`) 
+		setAttr -e -keyable false ($node+"."+$attr);
+
+	int $i=1;
+	for($row in $rows)					// all rowLayouts
+	{
+		string $row_kids[] =			`layout -q -ca $row`;
+		string $column_kids[] =			`layout -q -ca $row_kids[1]`;
+		string $shot =					`textField -q -text $column_kids[0]`;
+		float $start =					`floatField -q -v    $column_kids[2]`;
+		float $end =					`floatField -q -v    $column_kids[4]`;
+		$shot =						`substituteAllString $shot "-" "_"`;
+		string $attr =					`getUniqueShotName $shot 0`;
+
+		addAttr -ln $attr -at "float" -dv ($offset*$i++) $node;
+		setAttr -e -keyable true ($node+"."+$attr) ;
+		setKeyframe -at $attr -t $start -t $end $node;
+		scriptJob -p $window -ac ($node+"."+$attr) ("{float $keys[] = `keyframe -q \""+$node+"."+$attr+"\"`; "+
+											"floatField -e -v $keys[0] "+$column_kids[2]+"; "+
+											"floatField -e -v $keys[1] "+$column_kids[4]+"; "+
+											"saveShotlistScriptNode \"shots\";}");
+	}
+
+	for ($curve in `ls -type animCurveTU "ShotlistManagerGraphNode_*"`)
+	{
+		setAttr ($curve + ".curveColor") 1 1 0 ;
+		setAttr ($curve + ".useCurveColor") 1;
+	}
+	select -add $selections;
+}
+
+// read the keyframes for the attr/shot and apply them to the start and end for each shot
+global proc SMUpdateFromGraphNode()
+{
+	if(!`objExists "ShotlistManagerGraphNode"`) 
+		error("Graph Node does not exist.");
+	string $rows[] =			`layout -q -ca shotlistManagerRows`;
+	int $n =					`size $rows`;
+	if($n == 0) 
+		error("There are no shots");
+	string $attrs[] =			`listAttr -k ShotlistManagerGraphNode`;
+	for($i=0;$i<$n;$i++)					// all rowLayouts
+	{
+		string $row =				$rows[$i];
+		string $attr =				$attrs[$i];
+		string $row_kids[] =		`layout -q -ca $row`;
+		string $column_kids[] =		`layout -q -ca $row_kids[1]`;
+		string $shot =				`textField -q -text $column_kids[0]`;
+
+		float $times[] =				`keyframe -index 0 -index 1 -q ("ShotlistManagerGraphNode."+$attr)`;
+		floatField  -e -v $times[0]	$column_kids[2];
+		floatField  -e -v $times[1]	$column_kids[4];
+	}
+}
+
+// select the keyframes on the graph node - useful for moving them all in the graph editor
+global proc SMSelectGraphNodeKeyframes()
+{
+	selectKey -clear;
+	string $attrs[] =			`listAttr -k ShotlistManagerGraphNode`;
+	for($attr in $attrs)
+	{
+		float $times[] = 			`keyframe -q -tc ("ShotlistManagerGraphNode."+$attr)`;
+		string $cmd = 				"selectKey -add -k";
+		for ($time in $times)	
+			$cmd +=				" -t "+$time;
+		$cmd +=					" ShotlistManagerGraphNode";
+		eval $cmd;
+	}
+}
+
+//------------------------------------------------------------------------------------------
+global proc string SMFindShotsAtTime(float $time)
+{
+	string $shots;
+	if(!`window -ex ShotlistManagerWindow`)
+	{}
+	else
+	{
+		string $rows[] =					`layout -q -ca shotlistManagerRows`;
+		if(`size $rows` != 0)
+		{
+			for($row in $rows)					// all rowLayouts
+			{
+				string $row_kids[] =			`layout -q -ca $row`;
+				string $column_kids[] =			`layout -q -ca $row_kids[1]`;
+				string $shot =					`textField -q -text $column_kids[0]`;
+				float $start =					`floatField -q -v    $column_kids[2]`;
+				float $end =					`floatField -q -v    $column_kids[4]`;
+				if($start <= $time && $time <=$end)
+					$shots +=			$shot+"  ";  
+			}
+		}
+	}
+	return $shots;
+}
+
+global proc SMCreateShotHUD(int $bool)
+{
+	if($bool)
+	{
+		if(! `headsUpDisplay -ex HUDCurrentShots`) 
+		{
+			optionVar -iv "SM_ShowShotHUD" 1;
+			headsUpDisplay	
+						-section 4
+						-block `headsUpDisplay -nfb 4`
+						-blockSize "large"
+						-ba "right"
+						-labelFontSize "small"
+						-dataAlignment "right"
+						-dataFontSize "small"
+						-command "SMFindShotsAtTime `currentTime -q`"
+						-ev "timeChanged"
+						 HUDCurrentShots;	
+		}
+	}else
+	{
+		optionVar -iv "SM_ShowShotHUD" 0;
+		headsUpDisplay -remove HUDCurrentShots;
+	}
+}
+
+//------------------------------------------------------------------------------------------
+//							WIDTHS
+//------------------------------------------------------------------------------------------
+
+global proc SMCustomizeColumnWidthsUpdate(string $field, int $val)
+{
+	string $rows[] =			`layout -q -ca shotlistManagerRows`;
+	for($row in $rows)					// all rowLayouts
+	{
+		string $row_kids[] =	`layout -q -ca $row`;
+		string $fields[] =		`layout -q -ca $row_kids[1]`;
+		int $index;
+		string $ov;
+		switch($field)
+		{
+			case "name":
+				$index =		0;
+				$ov =		"SM_NameFieldWidth";
+			break;
+			case "camera":
+				$index =		5;
+				$ov =		"SM_CameraFieldWidth";
+			break;
+			case "layers":
+				$index =		6;
+				$ov =		"SM_LayersFieldWidth";
+			break;
+		}
+		textField -e -w $val $fields[$index];
+		rowLayout -e -cw ($index+1) ($val+3) $row_kids[1];		// make the column width wider/narrower for the changed field
+		optionVar -iv $ov	$val;
+	}
+}
+
+//-------------------------------------------------------------------------------------
+
+// set the start, end, image name, renderable camera(s), and render layers from the shot
+global proc SMSetRenderSettings(string $row)
+{
+	string $children[] =			`layout -q -ca $row`;
+	string $prefix =				`textField -q -text $children[0]`;			//image name
+	float $start =					`floatField -q -v $children[2]`;
+	float $end =					`floatField -q -v $children[4]`;
+	string $cam_text =				`textField -q -text $children[5]`;
+	string $cams[] =				stringToStringArray($cam_text, ";");
+	string $cam =					$cams[0];
+// cam text is  "Renderable"?
+	string $camShapes[] =			`listRelatives -fullPath -s $cam`;
+	string $camShape =				$camShapes[0];
+	string $camsShapes[];
+	for($i=0;$i< `size $cams`; $i++)
+	{
+		string $cameraShapes[] =			`listRelatives -fullPath -s $cams[$i]`;
+		$camsShapes[$i] =				$cameraShapes[0];
+	}
+//	changeMayaSoftwareFileNamePrefix;
+	setAttr "defaultRenderGlobals.imageFilePrefix" -type "string" $prefix ;
+
+	setAttr "defaultRenderGlobals.startFrame"	$start;
+	setAttr "defaultRenderGlobals.endFrame"		$end;
+
+	string $allCameras[] =			`ls -l -cameras`;
+	int $numRenderable =			0;
+	for ($i = 0; $i < size($allCameras); $i++) 
+	{
+		if (`getAttr ($allCameras[$i] + ".renderable")`) 
+		{
+			$numRenderable++;
+		}
+	}
+	for ($i = 0; $i < size($allCameras); $i++) 
+	{
+		if (`stringArrayContains $allCameras[$i] $camsShapes`) 
+		{
+			setAttr ($allCameras[$i] + ".renderable") 1;
+		}
+		else 
+		{
+			setAttr ($allCameras[$i] + ".renderable") 0;
+		}
+	}
+
+	if(`control -q -ex rgbChannel`)
+	{
+	// Connect the channel controls to the new camera - alpha and depth checkbox
+		connectControl -index 2 rgbChannel	  ($camShape + ".image");
+		connectControl -index 2 alphaChannel ($camShape + ".mask");
+		connectControl -index 2 depthChannel ($camShape + ".depth");
+		optionMenuGrp -e -value $cam mayaSoftwareCameraMenu;
+	}
+
+	// set renderLayers
+	string $layers[] =			stringToStringArray(`textField  -q -text $children[6]`, ";");
+	for($rl in `getRenderLayers`)						// set all render layers off
+		setAttr ($rl+".renderable") false;
+	for($layer in $layers)							// turn on selected
+		setAttr ($layer+".renderable") true;
+}
+
+// set the playback range to match the shot's start and end
+proc SMSetRange(string $shot_rl)
+{
+	string $children[] =			`layout -q -ca $shot_rl`;
+	float $start =					`floatField -q -v $children[2]`;
+	float $end =					`floatField -q -v $children[4]`;
+	playbackOptions -min $start -max $end;
+	currentTime -e $start;
+}
+
+// set the range and look through the camera
+global proc SMSetRangeAndCamera(string $shot_rl, string $cam)
+{
+	SMSetRange($shot_rl);
+	if($cam != "" && $cam != "Renderable")
+	{
+		if( `cameraExists $cam`)
+			lookThru $cam ;
+		else
+			confirmDialog -message ($cam+" does not exist");
+	}
+}
+
+//_BM_ added procedure to setup the export.
+global proc SMExportToAE ( string $range , string $cam )
+{
+	SMSetRange ($range ) ;
+	if($cam != "" && $cam != "Renderable")
+	{
+		if( `cameraExists $cam`)
+		{
+			select -add $cam ;
+			convertToAE();
+		}			
+		else
+			confirmDialog -message ($cam+" does not exist");
+	}
+}
+//_BM_ end
+
+//---------------------------------------------------------------------------------
+
+// get a list of the perspective cameras - not the shape names
+proc string[] getCameraTransforms()
+{
+	string $cam_transforms[];
+	string $cameras[] =				`listCameras -perspective`;
+	int $i = 0;
+	for($camera in $cameras) 
+	{
+		if(`objectType $camera` == "camera")
+		{
+		//check for unique names
+//			string $rels[] =		`listRelatives -fullPath -p $camera`;
+			string $rels[] =		`listRelatives -p $camera`;
+			$camera =		$rels[0];
+		}
+		$cam_transforms[$i++] = $camera;
+	}
+	return $cam_transforms;
+}
+
+// update the menu for selecting a camera
+global proc SMLoadCameraMenu(string $cam_pm, string $cam_tf, string $mode)
+{
+	menu -e -dai $cam_pm;
+	setParent -m $cam_pm;
+
+	string $scene_cameras[] =			`getCameraTransforms`;
+	switch($mode)
+	{
+		case "single":
+			string $shot_cameras_str =			`textField -q -text $cam_tf`;
+			for($camera in $scene_cameras) 
+			{
+				if($camera != "persp" && $camera !="") 
+					menuItem -label $camera -ecr 0 -c ("SMUpdateCameras " +$camera +" "+$cam_tf+" single set");
+			}
+			menuItem -label "\"Renderable\""	-radialPosition "N" -boldFont 1 -ecr 0 -c ("SMUpdateCameras " +$camera +" "+$cam_tf+" single renderable");
+			menuItem -divider true;
+
+			menuItem -label "Multiple"		-radialPosition "E" -boldFont 1 -sm 1;
+				string $checked_cams[] =		`stringToStringArray $shot_cameras_str ";"`;
+				for($camera in $scene_cameras) 
+				{
+					int $state =				stringArrayContains($camera, $checked_cams);
+					if($camera != "persp" && $camera !="") 
+						menuItem -label $camera -cb $state -ecr 0 -c ("SMUpdateCameras "+$camera + " "+$cam_tf+" single "+ ($state ? "remove" : "add"));
+				}
+			menuItem -divider true;
+			setParent -m ..;
+			menuItem -label "Select"		-radialPosition "W" -boldFont 1 -ecr 0 -en ($shot_cameras_str != "Renderable") -c ("eval (\"select -r \"+ substituteAllString(`textField -q -text "+$cam_tf+"`, \";\", \" \") )");
+			setParent -m ..;
+		break;
+		case "all":
+				menuItem -label "Set All" -rp "N" -sm true;
+					for($camera in $scene_cameras) 
+						menuItem -label $camera -ecr 0						-c ("SMUpdateCameras " +$camera +" \"\" all set");
+				setParent -m ..;
+				menuItem -divider true;
+				menuItem -divider true;
+				menuItem -label "Add to All" -rp "W" -sm true;
+					for($camera in $scene_cameras) 
+						menuItem -label $camera -ecr false						-c ("SMUpdateCameras " +$camera +" \"\" all add");
+				setParent -m ..;
+				menuItem -label "Remove from All" -rp "E" -sm true;
+					for($camera in $scene_cameras) 
+						menuItem -label $camera -ecr false						-c ("SMUpdateCameras " +$camera +" \"\" all remove");
+				setParent -m ..;
+				menuItem -divider true;
+				menuItem -divider true;
+				menuItem -label "Set All to \"Renderable\""	-rp "S" -ecr false		-c ("SMUpdateCameras " +$camera +" \"\" all renderable");
+				setParent -m ..;
+				menuItem -label "Set All to All Scene Cameras" -rp "SE" -ecr false	-c ("SMUpdateCameras " +$camera +" \"\" all current");
+	
+	}
+}
+
+proc SMUpdateCamerasTextField(string $camera, string $cam_tf, string $action)
+{
+	string $scene_cameras[] =		`getCameraTransforms`;
+	string $shot_cameras_str =		`textField -q -text $cam_tf`;
+	string $shot_cameras[] =			`stringToStringArray $shot_cameras_str ";"`;
+	string $cameras_str	=			$shot_cameras_str;
+
+	switch($action)
+	{
+		case "set":		// set to this one camera
+			$cameras_str =				$camera;
+		break;
+		case "add":		// add camera
+			if($cameras_str == "Renderable")
+				$cameras_str =			$camera;
+			else
+				if(!`stringArrayContains $camera $shot_cameras`)
+					$cameras_str +=			";"+$camera;
+		break;
+		case "remove":		// remove camera
+			if($cameras_str != "Renderable")
+				if(`stringArrayContains $camera $shot_cameras`)
+				{
+					string $array[] =		`stringArrayRemove {$camera} $shot_cameras`;
+					$cameras_str =			`stringArrayToString $array ";"`;
+				}
+		break;
+		case "renderable":		// set to "Renderable"
+			$cameras_str =			"Renderable";
+		break;
+		case "current":		// set to all perspective cameras in scene
+			$cameras_str =			`stringArrayToString $scene_cameras ";"`;
+	}
+	textField -e -text $cameras_str -ann $cameras_str $cam_tf;
+}
+
+// add or remove a camera from the cameras list + remove any leading or trailing ";"'s
+global proc SMUpdateCameras(string $camera, string $cam_tf, string $mode, string $action)
+{
+	switch($mode)
+	{
+		case "single":
+			SMUpdateCamerasTextField $camera $cam_tf $action;
+		break;
+		case "all":
+			string $rows[] =				`layout -q -ca shotlistManagerRows`;
+			if(`size $rows`==0) 
+				error("There are no shots to edit.");
+			for($row in $rows)
+			{
+				string $column_kids[] =			`columnLayout -q -ca $row`;
+				string $shot_kids[] =			`rowLayout -q -ca $column_kids[1]`;
+				$cam_tf =						$shot_kids[5];
+				SMUpdateCamerasTextField $camera $cam_tf $action;
+//				print ($camera+" "+ $cam_tf+" "+$action);print "\n";
+			}
+	}
+	saveShotlistScriptNode "shots";
+}
+
+//-------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------
+//--
+//   ________                                     .___ .____                                      
+//  /  _____/______  ____  __ ________   ____   __| _/ |    |   _____  ___.__. ___________  ______
+// /   \  __\_  __ \/  _ \|  |  \____ \_/ __ \ / __ |  |    |   \__  \<   |  |/ __ \_  __ \/  ___/
+// \    \_\  \  | \(  <_> )  |  /  |_> >  ___// /_/ |  |    |___ / __ \\___  \  ___/|  | \/\___ \ 
+//  \______  /__|   \____/|____/|   __/ \___  >____ |  |_______ (____  / ____|\___  >__|  /____  >
+ //        \/                   |__|        \/     \/          \/    \/\/         \/           \/ 
+
+global proc string[] SMGetGroupedLayersNames(int $returnNonGroups)
+{
+    string $groupedLayers[];
+	int $amountInLayer[];
+    string $rlayers[] =	`getRenderLayers`;
+    
+    for ( $rl in $rlayers )
+    {
+        string $buffer[];
+        $numTokens = `tokenize $rl "_" $buffer`;
+        
+		//Remove token rs
+        if ($buffer[0] == "rs" && size($buffer) > 1 )
+        {
+            $buffer[0] = $buffer[1] ;
+        }
+        
+        if (size($buffer) != 0 )
+        {
+            $found = false;
+            for ( $j = 0; $j <size($groupedLayers); $j++)
+            {
+                if ($buffer[0] == $groupedLayers[$j])
+                {
+                    $found = true;
+                    //print ($found + "_" + $buffer[0] );
+					$amountInLayer[$j] +=1 ;
+                }
+            }
+            
+            if ($found == false )
+            {
+                $groupedLayers[size($groupedLayers)] = $buffer[0] ;
+				$amountInLayer[size($amountInLayer)] = 0 ;
+            }
+        }
+    }
+    
+	string $finalGroups[] ;
+	if ($returnNonGroups)
+	{
+		$finalGroups = $groupedLayers ;
+	}
+	else
+	{
+		for ( $j = 0; $j <size($groupedLayers); $j++)
+		{
+			if ($amountInLayer[$j]>0)
+			{
+				$finalGroups[size($finalGroups)] = $groupedLayers[$j] ;
+			}
+		}
+	}
+	
+    return $finalGroups;
+}
+
+
+global proc string[] SMUpdateGroupLayersAll( string $gLayer, string $menu, string $textfield , string $mode, string $action )
+{
+    string $groupedLayers[] = SMGetGroupedLayersNames(1) ;
+    string $rlayers[] =	`getRenderLayers`;
+    
+    for ( $rl in $rlayers )
+    {
+        string $buffer[];
+        $numTokens = `tokenize $rl "_" $buffer`;
+        
+        if ($buffer[0] == "rs" && size($buffer) > 1 )
+        {
+            $buffer[0] = $buffer[1] ;
+        }
+        
+        if (size($buffer) != 0 && $buffer[0] == $gLayer )
+        {
+			SMUpdateRenderLayers( $rl , $menu, $textfield, $mode, $action) ;
+        }
+    }
+    
+    return $groupedLayers;
+}
+
+global proc string[] SMUpdateGroupLayers( string $gLayer, string $menu, string $textfield , int $value )
+{
+    string $groupedLayers[] = SMGetGroupedLayersNames(1) ;
+    string $rlayers[] =	`getRenderLayers`;
+    
+    for ( $rl in $rlayers )
+    {
+        string $buffer[];
+        $numTokens = `tokenize $rl "_" $buffer`;
+        
+        if ($buffer[0] == "rs" && size($buffer) > 1 )
+        {
+            $buffer[0] = $buffer[1] ;
+        }
+        
+        if (size($buffer) != 0 && $buffer[0] == $gLayer )
+        {
+            //Item is selected.
+			if ( $value == 1)
+			{
+				SMUpdateRenderLayers( $rl , $menu, $textfield, "group", "remove") ;
+			}
+			else
+			{
+				SMUpdateRenderLayers( $rl , $menu, $textfield, "group", "add") ;
+			}
+        }
+    }
+    
+    return $groupedLayers;
+}
+
+global proc int SMGroupLayersChecked ( string $gLayer, string $rl_Layers[], string $set_layers[] )
+{
+    int $finalMatch = 1; 
+	for ( $rl in $rl_Layers )
+    {
+		if (`gmatch $rl ("*"+$gLayer+"*")`)
+		{
+			int $found = 0 ;
+			for ( $set in $set_layers )
+			{
+				if( $set == $rl)
+				{
+					int $match = `gmatch $set ("*"+$gLayer+"*")`;
+					//print ($set + " " + $gLayer + " " + $match  + "\n");
+					if($match==0)
+					{
+						$finalMatch=0;
+					}
+					else
+					{
+						$found = 1;
+					}
+				}
+			}
+
+			if ($found == 0)
+			{
+				$finalMatch=0;
+			}
+		}
+	}
+    
+    return $finalMatch;
+}
+
+// update the menu for selecting a layer
+global proc SMLoadLayerMenu(string $menu, string $textfield, string $mode)
+{
+	menu -e -dai $menu;
+	setParent -m $menu;
+	string $rlayers[] =			`getRenderLayers`;
+	string $grLayers[] = SMGetGroupedLayersNames(0);
+
+	switch($mode)
+	{
+		case "single":
+			string $text =				`textField -q -text $textfield`;
+			string $set_layers[] =		stringToStringArray($text, ";");
+			
+			
+			if (size($rlayers)<=10)
+			{
+				for($rl in $rlayers) 
+				{
+					int $value =			($text == "Renderable") ? 0 : stringArrayContains($rl, $set_layers);
+					menuItem -label $rl -cb $value -ecr false -c ("SMUpdateRenderLayers \"\" "+ $menu + " " +$textfield+" single check");
+				}
+			}
+			else{
+				menuItem -label "Render Layers:" -rp "S" ;
+				string $foundLayers [] ;
+
+				for($grl in $grLayers) 
+				{
+					string $usedLayers[] ;
+
+					menuItem -label $grl -sm true;
+					int $gvalue = SMGroupLayersChecked ($grl,$rlayers, $set_layers) ;
+					menuItem -label ("Select All " +$grl)  -cb $gvalue -ecr false -c ("SMUpdateGroupLayers "+ $grl + " " + $menu + " " +$textfield + " " + $gvalue );
+
+					for($rl in $rlayers) 
+					{
+						print ( $rl + "    " + $grl +"\n");
+						int $startIndex = 4; // Start from the 3rd character
+						int $compareLength = `size $grl`;
+						int $endIndex = $startIndex + $compareLength - 1;
+						string $compare = `substring $rl $startIndex $endIndex` ;
+						print($compare+"\n");
+						if ( $compare == $grl) {
+							int $value =			($text == "Renderable") ? 0 : stringArrayContains($rl, $set_layers);
+							//print("SMUpdateRenderLayers \"\" "+ $menu + " " +$textfield+" single check\n");
+							menuItem -label $rl -cb $value -ecr false -c ("SMUpdateRenderLayers \"\" "+ $menu + " " +$textfield+" single groupcheck");
+							
+                			$foundLayers[size($foundLayers)] = $rl ;
+						}
+					}
+					setParent -m ..;
+				}
+				
+				menuItem -label "Ungrouped/Single Layers:" -sm true;
+				menuItem -label (" ------------  " ) ;
+				for($rl in $rlayers) 
+				{
+					int $found = false;
+					
+            		for ( $j = 0; $j <size($foundLayers); $j++)
+					{
+						if ($foundLayers[$j]== $rl)
+						{
+							$found = true; 
+						}
+					}
+
+					if ($found == false) {
+						int $value =			($text == "Renderable") ? 0 : stringArrayContains($rl, $set_layers);
+						//print("SMUpdateRenderLayers \"\" "+ $menu + " " +$textfield+" single check\n");
+						menuItem -label $rl -cb $value -ecr false -c ("SMUpdateRenderLayers \"\" "+ $menu + " " +$textfield+" single groupcheck");
+						
+					}
+				}
+				setParent -m ..;
+				
+			}
+			/*
+			menuItem -label "Grouped RenderLayers" -rp "S" -sm true;
+			for($grl in $grLayers) 
+			{
+				int $gvalue = SMGroupLayersChecked ($grl,$rlayers, $set_layers) ;
+				menuItem -label $grl  -cb $gvalue -ecr false -c ("SMUpdateGroupLayers "+ $grl + " " + $menu + " " +$textfield + " " + $gvalue );
+			}*/
+
+			setParent -m ..;
+			menuItem -divider true;
+			menuItem -label "\"Renderable\""				-radialPosition "E" -boldFont 1 -ecr false -c ("SMUpdateRenderLayers \"\" \"\"" +$textfield+" single renderable");
+			menuItem -divider true;
+			menuItem -label "Set to Currently Renderable"	-radialPosition "N" -boldFont 1 -ecr false -c ("SMUpdateRenderLayers \"\" "+ $menu + " " +$textfield+" single current");
+			menuItem -label "Set Renderable in Layer Editor"	-radialPosition "W" -boldFont 1 -ecr false -c ("SMSetLayersRenderable " +$textfield);
+
+		break;
+		case "all":
+			menuItem -label "Add to All" -rp "W" -sm true;
+				for ($rl in $rlayers)
+					menuItem -label $rl -ecr false -c ("SMUpdateRenderLayers " +$rl+" "+ $menu + " \"\" all add ");
+			setParent -m ..;
+			menuItem -label "Add GroupLayers to All" -rp "SW" -sm true;
+				for ($grl in $grLayers)
+					menuItem -label $grl -ecr false -c ("SMUpdateGroupLayersAll " +$grl+" "+ $menu + " \"\" all add ");
+			setParent -m ..;
+			menuItem -divider true;
+			menuItem -divider true;
+			menuItem -label "Remove from All" -rp "E" -sm true;
+				for ($rl in $rlayers)
+					menuItem -label $rl -ecr false -c ("SMUpdateRenderLayers " +$rl+" "+ $menu + " \"\" all remove ");
+			setParent -m ..;
+			menuItem -label "Remove GroupLayers from All" -rp "SE" -sm true;
+				for ($grl in $grLayers)
+					menuItem -label $grl -ecr false -c ("SMUpdateGroupLayersAll " +$grl+" "+ $menu + " \"\" all remove ");
+			setParent -m ..;
+			menuItem -divider true;
+			menuItem -divider true;
+			menuItem -label "Set All to \"Renderable\""		-rp "S" -ecr false -c ("SMUpdateRenderLayers \"\" "+ $menu + " \"\" all renderable ");
+			setParent -m ..;
+			menuItem -label "Set All to Currently Renderable" -rp "N" -ecr false -c ("SMUpdateRenderLayers \"\" "+ $menu + " \"\" all current ");
+		break;
+	}
+}
+global proc SMSetLayersRenderable(string $textfield)
+{
+	string $layers_str =			`textField -q -text $textfield`;
+
+	string $buttonArray[] =			`listConnections renderLayerManager.renderLayerId`;
+	int $index = 0;
+	for ($button in $buttonArray) 
+	{
+			setAttr ($button+".renderable") false;
+	}
+	for ($rl in `stringToStringArray $layers_str ";"`) 
+	{
+			setAttr ($rl+".renderable") 1;
+	}
+}
+
+// add or remove a layer(s) from the layers list + remove any leading or trailing ";"'s
+proc SMUpdateRenderLayersTextField(string $menu, string $textfield, string $action)
+{
+	string $layers_str;
+	switch ($action)
+	{
+		case "check":				// query the menu to see which items are checked
+			for($item in `menu -q -itemArray $menu`)
+			{
+				if(`menuItem -q -icb $item`)
+					if(`menuItem -q -cb $item`) 
+					{
+						if($layers_str != "") 
+							$layers_str +=				";";
+						$layers_str+=				`menuItem -q -label $item`;
+					}
+			}
+		break;
+		case "groupcheck":				// query the menu to see which items are checked
+			
+			for($item in `menu -q -itemArray $menu`)
+			{
+				if (`menuItem -q -sm $item`)
+				{
+					string $subMenus[] = `menu -q -itemArray $item` ;
+					int $count = 0;
+
+					for($subItem in `menu -q -itemArray $item`)
+					{
+						if($count == 0) //skip first entry.
+						{
+							$count += 1 ;
+						}
+						else
+						{
+							print (`menuItem -q -label $subItem`+"\n");
+							if(`menuItem -q -icb $subItem`)
+							{
+								if(`menuItem -q -cb $subItem`) 
+								{
+									if($layers_str != "") {
+										$layers_str +=				";";
+									}
+									$layers_str+=				`menuItem -q -label $subItem`;
+								}
+							}
+						}
+					}
+				}
+				
+			}
+		break;
+		case "add":				// query the menu to see which items are checked
+			string $textField = `textField -q -text` ;
+			//string $renderlayers[] = stringToStringArray($textField);
+			///continue parsing layers and add in the new one.
+		break;
+		case "groupadd":				// query the menu to see which items are checked
+			string $curlayers = `textField -q -text $textfield` ;
+			string $allLayers[] = `stringToStringArray $curlayers ";"`;
+			///continue parsing layers and add in the new one.
+			if ($curlayers == "Renderable"|| $curlayers == "")
+			{
+				$curlayers = $menu ;
+			}
+			else
+			{
+				int $isFound = false;
+				for($layer in $allLayers)
+				{
+					if($menu == $layer)
+						$isFound = true;
+				}
+				if ($isFound == false)
+				{
+					$curlayers += ";" + $menu ;
+				}
+			}
+			$layers_str = $curlayers ;
+		break;
+		case "groupremove":				// query the menu to see which items are checked
+			string $curRemovelayers = `textField -q -text $textfield` ;
+			string $removeLayers[] = `stringToStringArray $curRemovelayers ";"`;
+			///continue parsing layers and remove in the new one.
+			string $newLayers[];
+			for ($layer in $removeLayers)
+			{
+				if ($layer != $menu)
+				{
+					$newLayers[size($newLayers)] = $layer ;
+				}
+			}
+			$layers_str = stringArrayToString($newLayers,";") ;
+		break;
+		case "current":	//	current in layerEditor
+			for($layer in `getRenderLayers`)
+			{
+				if(`getAttr ($layer+".renderable")`)
+				{
+					if($layers_str != "") 
+						$layers_str +=				";";
+					$layers_str+=				$layer;
+				}
+			}
+		break;
+		case "all":	//	all
+			for($layer in `getRenderLayers`)
+			{
+				if($layers_str != "") 
+					$layers_str +=				";";
+				$layers_str+=				$layer;
+			}
+		break;
+		case "renderable":	//	Renderable
+			$layers_str =					"Renderable";
+	}
+
+	if($layers_str == "") 
+		$layers_str =					"Renderable";
+	textField -e -text $layers_str -ann $layers_str $textfield;
+}
+
+global proc SMUpdateRenderLayers(string $layer, string $menu, string $textfield, string $mode, string $action)
+{
+	switch($mode)
+	{
+		case "single":
+			SMUpdateRenderLayersTextField $menu $textfield $action;
+		break;
+		case "group":
+			SMUpdateRenderLayersTextField $layer $textfield ($mode+$action);
+		break;
+		case "all":
+			string $current_layers_str;
+			if($action=="current")			// set to currently renderable
+			{
+				for($layer in `getRenderLayers`)
+				{
+					if(`getAttr ($layer+".renderable")`)
+					{
+						if($current_layers_str != "") 
+							$current_layers_str +=				";";
+						$current_layers_str+=				$layer;
+					}
+				}
+			}
+			string $rows[] =				`layout -q -ca shotlistManagerRows`;
+			int $row_number = 6 ; // render layer
+			//BM_UPDATE are we playblast or render layers?
+			//grab the god damned name.
+			string $ourField [] = stringToStringArray ( $menu , "|" ) ; //split her up.
+			stringArrayRemoveAtIndex ( size ( $ourField ) -1 , $ourField ) ;
+			string $ourFinalField = stringArrayToString ( $ourField , "|" ) ;
+						
+			if ( `text -q -label $ourFinalField` == "Playblast Layers" )
+			{
+				$row_number = 7 ;
+			}
+			
+			//endBM_UPDATE
+			
+			if(`size $rows`==0) 
+				error("There are no shots to edit layers");
+			for($row in $rows)
+			{
+				string $column_kids[] =			`columnLayout -q -ca $row`;
+				string $shot_kids[] =			`rowLayout -q -ca $column_kids[1]`;
+				string $layers_str =			`textField -q -text $shot_kids[$row_number]`;
+				
+				string $layers_array[] =			`stringToStringArray $layers_str ";"`;
+				switch($action)
+				{
+					case "add":		// add layer
+						if($layers_str == "Renderable")
+							$layers_str =			$layer;
+						else
+							if(!`stringArrayContains $layer $layers_array`)
+								$layers_str +=			";"+$layer;
+					break;
+					case "remove":		// remove layer
+						if($layers_str != "Renderable")
+							if(`stringArrayContains $layer $layers_array`)
+							{
+								string $array[] =		`stringArrayRemove {$layer} $layers_array`;
+								$layers_str =			`stringArrayToString $array ";"`;
+							}
+					break;
+					case "renderable":		// set to "Renderable"
+						$layers_str =			"Renderable";
+					break;
+					case "current":		// set to currently renderable
+						$layers_str =			$current_layers_str;
+				}
+				if($layers_str == "")		// catch any now empty strings
+						$layers_str =			"Renderable";
+				textField -e -text $layers_str -ann $layers_str $shot_kids[$row_number];
+			}
+		break;
+	}
+	saveShotlistScriptNode "shots";	
+}
+
+proc string checkLayers(string $layers_str)
+{
+	string $layers[] =				`stringToStringArray $layers_str ";"`;
+	int $skipAll = 0 ;
+	
+	for( $i = 0; $i<`size $layers`; $i++)
+	{
+		string $layer =			$layers[$i];
+		if($layer == "Renderable" || (`objExists $layer` && `objectType -isAType "renderLayer" $layer`))
+		{
+			// this layer is fine; move on
+		}else
+		{
+			if ( $skipAll == 0 )
+			{
+				string $result = `promptDialog 
+										-title "Render Layer"
+										-message "Named render layer does not exist in scene. Remove the layer or rename it."
+										-text $layer
+										-button "Remove" 
+										-button "Remove All" 
+										-button "Rename" 
+										-button "Skip All"
+										-defaultButton "Replace" 
+										-cancelButton "Ignore" 
+										-dismissString "Ignore"`;
+
+				if ( $result == "Rename" ) 
+				{
+					$layers[$i] =					`promptDialog -q`;
+				}
+				
+				if ( $result == "Remove" || $result == "Remove All" ) 
+				{
+					$layers[$i] = "" ;
+				}
+				
+				if (  $result == "Remove All" ) 
+				{
+					$skipAll = 2 ;
+				}
+				
+				if (  $result == "Skip All" ) 
+				{
+					$skipAll = 1 ;
+				}
+			}
+			else if ( $skipAll == 2 )  //remove them.
+			{
+				$layers[$i] = "" ;
+			}
+		}
+	}
+	
+	//update the array.
+	string $updatedLayers []  ;
+	
+	for ( $i = 0; $i<`size $layers`; $i++ )
+	{
+		if ( $layers[$i] != "" )
+		{
+			$updatedLayers[size($updatedLayers)] = $layers[$i] ;
+		}
+	}
+	
+	$layers = $updatedLayers ;
+	
+	if ( size ( $layers ) == 0 )
+	{
+		print " Adding Layers" ;
+		$layers[0] = "Renderable" ;
+	}
+	
+	return `stringArrayToString $layers ";"`;
+}
+
+proc string checkCameras(string $cameras_str)
+{
+	string $cameras[] =				`stringToStringArray $cameras_str ";"`;
+	int $skipAll = 0 ;
+	
+	for( $i = 0; $i<`size $cameras`; $i++)
+	{
+		string $camera =			$cameras[$i];
+		if($camera == "Renderable" || `cameraExists $camera`)
+		{
+			// this camera is fine; move on
+		}else
+		{
+			if ( $skipAll == 0 )
+			{
+				string $result = `promptDialog 
+									-title "Camera"
+									-message "Named camera does not exist in scene. \nEnter the name of a replacement or ignore."
+									-text $camera
+									-button "Remove" 
+										-button "Remove All" 
+										-button "Rename" 
+										-button "Skip All"
+										-defaultButton "Replace" 
+										-cancelButton "Ignore" 
+										-dismissString "Ignore"`;
+
+				if ( $result == "Rename" ) 
+				{
+					$cameras[$i] =					`promptDialog -q`;
+				}
+				
+				if ( $result == "Remove" || $result == "Remove All" ) 
+				{
+					$cameras[$i] = "" ;
+				}
+				
+				if (  $result == "Remove All" ) 
+				{
+					$skipAll = 2 ;
+				}
+				
+				if (  $result == "Skip All" ) 
+				{
+					$skipAll = 1 ;
+				}
+			}
+			else if ( $skipAll == 2 )  //remove them.
+			{
+				$cameras[$i] = "" ;
+			}
+		}
+	}
+	//update the array.
+	string $updatedLayers []  ;
+	
+	for ( $i = 0; $i<`size $cameras`; $i++ )
+	{
+		if ( $cameras[$i] != "" )
+		{
+			$updatedLayers[size($updatedLayers)] = $cameras[$i] ;
+		}
+	}
+	
+	$cameras = $updatedLayers ;
+	
+	if ( size ( $cameras ) == 0 )
+	{
+		print " Adding Camera" ;
+		$cameras[0] = "Renderable" ;
+	}
+	
+	return `stringArrayToString $cameras ";"`;
+}
+
+
+//====================================================================================
+
+global proc SMAddShotToList( string $name, float $start, float $end, string $camera_str, string $layers_str , string $playblast_str , string $note, int $doFocus)
+{
+	int $name_width =			`optionVar -q "SM_NameFieldWidth"`;
+	int $cam_width =			`optionVar -q "SM_CameraFieldWidth"`;
+	int $layers_width =			`optionVar -q "SM_LayersFieldWidth"`;
+	int $playblast_width = 		`optionVar -q "SM_PlayblastFieldWidth"` ;
+	$layers_str = checkLayers ( $layers_str ) ;										// check that the layers_str named exist in the scene
+	$playblast_str =  checkLayers ( $playblast_str ) ;	
+	$camera_str =	checkCameras ( $camera_str ) ;										// check that the camera_str named exist in the scene
+	setParent shotlistManagerRows;
+		float $c =			(`layout -q -nch shotlistManagerRows` % 2) ? 0.4 : 0.7;
+		columnLayout -adj 1 -bgc $c $c $c;
+			separator;
+			string $row =			`rowLayout -nc 9 -h 30 -adj 9`;
+			int $widths[] =		{$name_width, 15, 60, 10, 63, $cam_width, $layers_width, $playblast_width, 200};
+			int $i = 1;
+			for($val in $widths) 
+				rowLayout -e -cw ($i++) $val $row;
+				string $name_tf =		`textField -text $name -font "boldLabelFont" -h 25 -w $widths[0] -bgc $c $c $c`;	// 0
+				string $range_t =		`text -label " : " -al "right" -w $widths[1] -bgc $c $c $c`;					// 1
+				string $start_if =		`floatField -v $start -w $widths[2] -precision 2 -bgc $c $c $c`;					// 2
+				string $range_sep =		`separator -style "single" -h 20 -w $widths[3]`;								// 3
+				string $end_if	=		`floatField -v $end -w ($widths[4]-3) -precision 2 -bgc $c $c $c`;				// 4
+				string $cam_tf =		`textField -text $camera_str -w ($widths[5]-3) -bgc $c $c $c`;						// 5
+				string $layers_tf =		`textField -text $layers_str -w ($widths[6]-3)  -bgc $c $c $c`;						// 6
+				string $playblast_tf =		`textField -text $playblast_str -w ($widths[6]-3)  -bgc $c $c $c`;						// 7
+				string $note_tf =		`textField -text $note -w $widths[7] -bgc $c $c $c`;							// 8
+			setParent ..;
+			separator;
+		setParent ..;
+			textField  -e -cc ("SM_checkShotName "+$name_tf+";saveShotlistScriptNode \"shots\";") $name_tf;
+			floatField -e -cc "saveShotlistScriptNode \"shots\";" $start_if;
+			floatField -e -cc "saveShotlistScriptNode \"shots\";" $end_if;
+			textField  -e -cc "saveShotlistScriptNode \"shots\";" $cam_tf;
+			textField  -e -cc "saveShotlistScriptNode \"shots\";" $layers_tf;
+			textField  -e -cc "saveShotlistScriptNode \"shots\";" $playblast_tf;
+			textField  -e -cc "saveShotlistScriptNode \"shots\";" $note_tf;
+
+			string $playback_pm =			`popupMenu -mm true -p $name_tf`;
+			popupMenu -e  -pmc ("SMLoadPlaybackRangeMenu "+$playback_pm+ " "+$row) $playback_pm;
+			setParent -m ..;
+			for($field in {$start_if, $end_if})
+			{
+				popupMenu -mm true -p $field ;
+					menuItem -label "Go to frame"			-c ("currentTime `floatField -q -v "+$field+"`");
+					menuItem -divider true;
+					menuItem -label "Assign current frame"	-c ("floatField -e -v `currentTime -q` "+$field+";saveShotlistScriptNode \"shots\";");
+					menuItem -divider true;
+					menuItem -label "Select All Keyframes in Range" -ecr false -c("select -r `ls -type animCurveTL -type animCurveTA -type animCurveTT -type animCurveTU`; selectKey -time (`floatField -q -v "+$start_if+"`+\":\"+`floatField -q -v "+$end_if+"`);");
+				setParent -m ..;
+			}
+			string $cam_pm =				`popupMenu -mm true -p $cam_tf` ;
+			menu -e -pmc ("SMLoadCameraMenu "+$cam_pm+" "+$cam_tf+" single") $cam_pm;
+			setParent -m ..;
+
+			string $layers_pm =				`popupMenu -mm true -p $layers_tf` ;
+			menu -e -pmc ("SMLoadLayerMenu "+$layers_pm+" "+$layers_tf+" single") $layers_pm;
+			setParent -m ..;
+			
+			string $playblast_pm =				`popupMenu -mm true -p $playblast_tf` ;
+			menu -e -pmc ("SMLoadLayerMenu "+$playblast_pm+" "+$playblast_tf+" single") $playblast_pm;
+			setParent -m ..;
+			
+	if($doFocus)
+		setFocus $name_tf;
+	saveShotlistScriptNode "shots";
+}
+
+
+//---------------------------------------------------------------------------------
+
+proc string processShotTemplate(string $template, string $num_shots)
+{
+	string $shotname;
+	string $placement;
+	string $padding =			size(`match "#+" $template`);
+	string $shot_number =		padNumber($num_shots, $padding);
+	string $bits[];
+	int $num_bits=				`tokenize $template "#" $bits`;
+	string $default_template =	"###shot";
+	switch($num_bits)
+	{
+		case 1:
+			if(`match "^#" $template` != "")
+				$placement =		"front";
+			else if (`match "#+$" $template` != "")
+				$placement =		"back";
+			else
+			{
+				confirmDialog -title "Shotlist Manager" -message ("Bad shot template: " +$template+".\nUsing default.");
+				$placement =		"front";
+			}
+		break;
+		case 2:
+			$placement =		"middle";
+		break;
+		default:
+			confirmDialog -title "Shotlist Manager" -message ("Bad shot template: " +$template+".\nUsing default.");
+			$placement =		"front";
+			$bits[0] =		"shot";
+	}
+	switch($placement)
+	{	
+		case "front":
+			$shotname =		$shot_number+$bits[0];
+		break;
+		case "back":
+			$shotname =		$bits[0]+$shot_number;
+		break;
+		case "middle":
+			$shotname =		$bits[0]+$shot_number+$bits[1];
+		break;
+		default:
+			confirmDialog -title "Shotlist Manager" -message ("Unrecognized number placement in template: " +$template+".\nUsing default.");
+			$shotname =		$shot_number+$bits[0];
+	}
+	return $shotname;
+}
+
+// add an new shot - use the current frame for start, +120 for end, or if there is a range
+// selected or keys select used that.  Use the index for the shot name. Use the camera that has focus if exists.
+global proc SMAddNewShotToList()
+{
+	global string $gMainPane;
+
+		//-- shot name
+//	string $default_name =		"shot";
+//	int $padding =				3;
+	int $num_shots =			`layout -q -nch shotlistManagerRows`;
+//	string $shotname =			padNumber($num_shots,$padding)+$default_name;
+	string $shot_template =		`optionVar -q "SM_ShotNameTemplate"`;
+	string $shotname =			`processShotTemplate $shot_template $num_shots`;
+		//-- frame range
+	float $start =				`currentTime -q`;
+	float $end =				$start + 120;
+	float $keys[] =		`keyframe  -sl -q  `;
+	int $num_keys =		`size $keys`;
+	if($num_keys > 1)
+	{
+		$keys =				`sort $keys`;
+		if($keys[0] != $keys[$num_keys-1])
+		{
+			$start =				$keys[0];
+			$end =				$keys[$num_keys-1];
+		}
+	}
+	
+	global string $gPlayBackSlider;			// get highlight in time slider
+	if( `timeControl -q -rangeVisible $gPlayBackSlider` ) 
+	{
+		float $highlight[] = `timeControl -q -rangeArray $gPlayBackSlider`;
+		$start =		$highlight[0];
+		$end =		$highlight[1]-1;
+	}
+
+	//-- camera
+	string $default_cam;
+	string $panels[] =			{(string) `paneLayout -q -p4 $gMainPane`, (string) `paneLayout -q -p3 $gMainPane`, (string) `paneLayout -q -p2 $gMainPane`, (string) `paneLayout -q -p1 $gMainPane`, (string) `paneLayout -q -pup $gMainPane`, (string) `getPanel -wf`};
+	string $model_panel;
+	for($panel in $panels)
+	{	
+		if($panel != "" && `objectTypeUI -i "modelPanel" $panel`)
+		{	
+			$model_panel = $panel;
+		}
+	}
+	if(`objectTypeUI -i "modelPanel" $panel`)
+	{
+		$default_cam =				`modelPanel -q -cam $panel`;
+		if(`objectType $default_cam` == "camera") 
+		{
+			string $rels[] =			`listRelatives -fullPath -p $default_cam` ;
+			$default_cam =				$rels[0];
+		}
+	}else
+	{
+		string $cameras[] =			`getCameraTransforms`;
+		$default_cam =				($cameras[0] == "persp") ? $cameras[1] : $cameras[0];
+		if($default_cam == "")
+			$default_cam = "persp";
+	}
+
+	SMAddShotToList $shotname $start $end $default_cam "Renderable" "Renderable" "Enter notes about your shot here." false;
+//	SMAlternateRowColors "single";
+	if($num_shots > 0)
+	{
+		string $rows[] =		`layout -q -ca shotlistManagerRows`;
+		int $row_height =		`layout -q -h $rows[0]`;
+		if(($num_shots+1) * $row_height > `scrollLayout -q -sah shotlistManagerScroll`)
+		{
+			scrollLayout -e -sp "down" shotlistManagerScroll;
+		} //else 
+//			print (""+($num_shots+1)*$row_height+" "+`scrollLayout -q -sah shotlistManagerScroll`+"\n");
+	} 
+	if(`objExists "ShotlistManagerGraphNode"`) 
+		SMCreateGraphNode;
+}
+
+global proc SM_checkShotName(string $name_tf)
+{
+	string $newname =		substituteAllString(`textField -q -text $name_tf`, ".", "_");
+	$newname =			substituteAllString($newname, " ", "_");
+	textField -e -text $newname $name_tf;
+}
+
+//====================================================================================
+
+// load dynamic list of cameras for 'load range and camera'
+global proc SMLoadPlaybackRangeMenu(string $parent, string $row)
+{
+	string $children[] =			`layout -q -ca $row`;
+	string $shot =					`textField -q -text $children[0]`;
+	string $cam_text =				`textField -q -text $children[5]`;
+	string $cams[] =				stringToStringArray($cam_text, ";");
+
+	menu -e -dai $parent;
+	setParent -m $parent;
+		menuItem -label "Set Playback Range" -c ("SMSetRangeAndCamera "+$row+ " \"\"");
+		menuItem -divider true;
+		if($cam_text =="Renderable")
+		{
+			string $allCameras[] =			`ls -l -cameras`;
+			int $ren_cam_i =				0;
+			for ($i = 0; $i < size($allCameras); $i++) 
+			{
+				if (`getAttr ($allCameras[$i] + ".renderable")`) 
+				{
+					$cams[$ren_cam_i++] = `firstParentOf $allCameras[$i]`;
+				}
+			}
+		}
+		for($cam in $cams)
+			menuItem -label ("Set Playback Range and Look Through "+$cam) -c ("SMSetRangeAndCamera "+$row+ " "+$cam);
+		menuItem -divider true;
+		menuItem -divider true;
+	//_BM_ add AE_export option
+	menuItem -label ("Export Shot and Selection To After Effects") - c ( "SMExportToAE "+$row+ " "+$cam ) ;
+	menuItem -divider true ;
+	//_BM_ end
+	menuItem -label ("Set Render Settings to match "+$shot) -c ("SMSetRenderSettings "+$row);
+	
+	setParent -m ..;
+}
+
+//check existence of the column width optionVars
+proc checkSMOptionVars()
+{
+	if(!`optionVar -exists "SM_ShotNameTemplate"`) 
+	{
+		optionVar -sv "SM_ShotNameTemplate"		"###shot";
+	}
+	if(!`optionVar -exists "SM_NameFieldWidth"`) 
+	{
+		optionVar -iv "SM_NameFieldWidth"			150;
+	}
+	if(!`optionVar -exists "SM_CameraFieldWidth"`) 
+	{
+		optionVar -iv "SM_CameraFieldWidth"		100;
+	}
+	if(!`optionVar -exists "SM_LayersFieldWidth"`) 
+	{
+		optionVar -iv "SM_LayersFieldWidth"		200;
+	}
+	if(!`optionVar -exists "SM_PlayblastFieldWidth"`) 
+	{
+		optionVar -iv "SM_PlayblastFieldWidth"		200;
+	}
+	if(!`optionVar -exists "SM_CheckJobInfo"`) 
+	{
+		optionVar -iv "SM_CheckJobInfo"			1;
+	}
+	if(!`optionVar -exists "SM_RenderFarm"`) 
+	{
+		optionVar -sv "SM_RenderFarm"				"Local Batch Script";
+	}
+	optionVar -intValue playblastSaveToFile true;
+}
+
+
+//=====     #####################################     =====
+// source the file containing procedures for submitting to Render Farm
+
+source "shotlistManagerRenderFarm.mel";
+
+
+
+//=====                 #     # ### #   # ###   ###  #     #              =====
+//=====                 #     #  #  ##  # #  # #   # #     #              =====
+//=====                 #  #  #  #  # # # #  # #   # #  #  #              =====
+//=====                  ## ##   #  #  ## #  # #   #  ## ##               =====
+//=====                   # #   ### #   # ###   ###    # #                =====
+
+global proc SMSwitchTabs(string $mode)
+{
+	string $rows[] =			`layout -q -ca shotlistManagerRows`;
+	switch ($mode)
+	{
+		case "Shotlist":
+			tabLayout -e -sti 1 ShotlistManagerTabs;
+		break;
+		case "Playblast":
+			if(`size $rows`==0) 
+				confirmDialog -message "There are no shots to submit.";
+			else
+			{
+				tabLayout -e -sti 2 ShotlistManagerTabs;
+				updatePlayblast;
+			}
+		break;
+		case "Reorder":
+			if(`size $rows`==0) 
+				confirmDialog -message "There are no shots to submit.";
+			else
+			{
+				tabLayout -e -sti 3 ShotlistManagerTabs;
+				updateReorderTab;
+			}
+		break;
+		case "JobInfo":
+			tabLayout -e -sti 5 ShotlistManagerTabs;
+		break;
+		
+		case "SubmitRF":
+			if(`size $rows`==0) 
+				confirmDialog -message "There are no shots to submit.";
+			else
+			{
+				tabLayout -e -sti 4 ShotlistManagerTabs;
+				eval "SMRFInitiate;";					//defined in shotlistManagerRenderFarm.mel
+			}
+		break;
+		
+		case "OptionVars":
+			tabLayout -e -sti 6 ShotlistManagerTabs;
+	}
+}
+
+
+
+proc string createShotlistLayout()
+{
+	string $farm =				`optionVar -q "SM_RenderFarm"`;
+	string $mbl =				`menuBarLayout `;
+	createModeMenu($mbl);
+	menu -label "Edit" SMEditMenu;
+		string $remove_m =				`menuItem -label "Duplicate" -subMenu true`;
+		menuItem -e -pmc ("SMLoadShotMenuList \"duplicate\" "+$remove_m) $remove_m;
+		setParent -m ..;
+		menuItem -divider true;
+		menuItem -label "" -enable false;
+		menuItem -divider true;
+		$remove_m =				`menuItem -label "Remove" -subMenu true`;
+		menuItem -e -pmc ("SMLoadShotMenuList \"delete\" "+$remove_m) $remove_m;
+		setParent -m ..;
+		menuItem -label "Remove All" -ecr false -c ("SMRemoveAll " );
+	setParent -m ..;
+	menu -label "Tools" SMToolsMenu;
+		menuItem -label "Sort By Start Frame" -ecr 0 -c "SMSortShots";
+		menuItem -label "Reorder Shots Mode" -ecr false				-c "SMSwitchTabs \"Reorder\"";
+		menuItem -divider true;
+		menuItem -label "Shot Reviewer" -ecr false					-c "SM_shotReviewer";
+		menuItem -divider true;
+		menuItem -divider true;
+		menuItem -label "Create Graph Node" -ecr false				-c "SMCreateGraphNode";
+		menuItem -label "Select Keys on Graph Node" -ecr false			-c "SMSelectGraphNodeKeyframes";
+		menuItem -label "Update From Graph Node" -ecr false			-c "SMUpdateFromGraphNode;saveShotlistScriptNode \"shots\";";
+		menuItem -divider true;
+		menuItem -label "Show Shot HUD" -cb `optionVar -q SM_ShowShotHUD`	-c "SMCreateShotHUD #1" -ecr false;
+		
+		menuItem -divider true;
+		menuItem -label "Create Shots in Sequencer" -ecr false			-c "SMCreateSequencerShots";
+		menuItem -divider true;
+		menuItem -label "Shotlist as text" -ecr false 				-c "SMShowText ";
+		menuItem -label "Maya Renderview Batch Render" -ecr false 		-c "SMInMayaRender ";
+	setParent -m ..;
+	menu -label "Settings" SMSettingsMenu;
+		menuItem -label "Customize Field Widths" -ecr false SMCustomizeWidthsMenuItem;
+		menuItem -label "Render Farm" -sm true;
+		$farm =			`optionVar -q "SM_RenderFarm"`;
+		radioMenuItemCollection;
+			for($type in {"Local Batch Script", "Deadline", "RenderPal", "Backburner", "FarmerJoe"})
+			{
+				menuItem -l $type -ecr 0 -rb ($type==$farm) -c ("optionVar -sv \"SM_RenderFarm\" \""+$type+"\";  button -e -label (\"Submit to "+$type+"\") ShotlistManagerSubmitButton; SMSFSwitchRenderFarm \""+$type+"\"");
+			}	
+		setParent -m ..;
+		menuItem -divider true;
+		//BM_UPDATE
+		if ( `optionVar -exists "SMRF_IgnoreNamespaces"` == 0 )
+		{
+			optionVar -iv "SMRF_IgnoreNamespaces" 1 ;
+		}
+		menuItem -label "Ignore Namespaces in file paths"   -ecr false -cb `optionVar -q SMRF_IgnoreNamespaces` -c "optionVar -iv \"SMRF_IgnoreNamespaces\" (!`optionVar -q SMRF_IgnoreNamespaces`)";
+		//BM_END
+	menu -label "Help" ;
+		menuItem -label "Help Webpage" -ecr 0 -c "showHelp -absolute \"http://www.sg-cgi.com/ShotlistManagerHelp/\"";
+		menuItem -label "Update Webpage" -ecr 0 -c "showHelp -absolute \"https://sites.google.com/site/shotlistmanager/\"";
+		menuItem -divider true;
+		menuItem -label "Shotlist Manager Google Group Webpage" -ecr 0 -c "showHelp -absolute \"http://groups.google.com/group/shotlistmanager\"";
+
+	setParent -m ..;
+ 
+	string $form =			`formLayout -nd 100`;
+	string $add_b =		`button -label "Add Shot" -h 30`;
+	// Hidden frameLayouts
+	string $sliders_fl =	`frameLayout -lv false  -manage false`; // BM_UPDATE - Border style retired. - 
+		string $sliders_rl =	`rowLayout -nc 5 -cw5 240 240 240 10 150 -adj 4 -cat 4 "right" 3`;
+				int $name_width =			`optionVar -q "SM_NameFieldWidth"`;
+				int $cam_width =			`optionVar -q "SM_CameraFieldWidth"`;
+				int $layers_width =			`optionVar -q "SM_LayersFieldWidth"`;
+				int $widths[] =			{$name_width, 10, 60, 10, 63, $cam_width, $layers_width, 200};
+				int $default_widths[] =		{100, 10, 60, 10, 63, 100, 100, 200};
+				string $name_isg =			`intSliderGrp -label "Shot Name  " -field false -minValue $default_widths[0] -maxValue 300 -value $widths[0] -cw 1 65`;
+				string $cam_isg =			`intSliderGrp -label "Camera  "    -field false -minValue $default_widths[5] -maxValue 300 -value $widths[5] -cw 1 60`;
+				string $layers_isg =		`intSliderGrp -label "Layers  "    -field false -minValue $default_widths[6] -maxValue 600 -value $widths[6] -cw 1 60`;
+				text -label "";
+				string $widths_close_b =		`button -label "Close" -w 60 `;
+	setParent $form;
+		string $shotname_template_fl =	`frameLayout -lv false  -manage false`; // BM_UPDATE - Border style retired. - -bs "etchedOut"
+		setParent -m "SMSettingsMenu";
+			menuItem -label "Customize Shot Name Template" -ecr false SMCustomizeShotNameMenuItem;
+			string $shotname_template_rl =	`rowLayout -nc 3 -cw3 250 200 60 -adj 2 -ct3 "left" "left" "right" -cal 2 "left"`;
+				string $shotname_template =			`optionVar -q SM_ShotNameTemplate`;
+				string $shotname_template_tfg =		`textFieldGrp -label "Template: " -text $shotname_template -cw2 80 160`;
+				string $shotname_template_note =		`text -label "   Use # for digit padding: e.g. ###shot or shot-### or shot##awesome"`;
+				string $shotname_template_close_b =	`button -label "Close" -w 60 `;
+	setParent $form;
+	//
+	string $labels_rl =		`rowLayout -nc 9`;
+		$name_width =			`optionVar -q "SM_NameFieldWidth"`;
+		$cam_width =			`optionVar -q "SM_CameraFieldWidth"`;
+		$layers_width =			`optionVar -q "SM_LayersFieldWidth"`;
+		int $playblast_width = 		`optionVar -q "SM_PlayblastFieldWidth"` ;
+		$widths=		{$name_width, 10, 60, 10, 63, $cam_width, $layers_width, $playblast_width, 200};
+		int $i = 1 ;
+		for($val in $widths) 
+			rowLayout -e -cw ($i) $val -cal ($i++) "center" $labels_rl;
+		text -label "Shot"		-align "center" -font "boldLabelFont" -w $widths[0];
+		text -label ""			-font "boldLabelFont" -w $widths[1] ;
+		text -label "Start"		-font "boldLabelFont" -w $widths[2];
+		text -label ""			-font "boldLabelFont" -w $widths[3];
+		text -label "End"		-font "boldLabelFont" -w $widths[4];
+		text -label "Camera"	-font "boldLabelFont" -w $widths[5];
+			string $cameras_pm =			`popupMenu -mm true `;
+			menu -e -pmc ("SMLoadCameraMenu "+$cameras_pm+" \"\" all") $cameras_pm;
+		setParent -m ..;
+		string $layers_t =		`text -label "Render Layers"	-font "boldLabelFont" -w $widths[6]`;
+			string $layers_pm =			`popupMenu -mm true `;
+			menu -e -pmc ("SMLoadLayerMenu "+$layers_pm+" \"\" all") $layers_pm;
+//			string $rlayers[] =			`getRenderLayers`;
+//				menuItem -label "Add to All" -rp "W" -sm true;
+//					for ($rl in $rlayers)
+//				setParent -m ..;
+//				menuItem -label "Remove from All" -rp "E" -sm true;
+//				setParent -m ..;
+//				menuItem -label "Reset to Renderable" -rp "S";
+		setParent -m ..;
+		string $playblast_t =		`text -label "Playblast Layers"	-font "boldLabelFont" -w $widths[7]`;
+			string $playblast_pm =			`popupMenu -mm true `;
+			menu -e -pmc ("SMLoadLayerMenu "+$playblast_pm+" \"\" all") $playblast_pm;
+//			string $rlayers[] =			`getRenderLayers`;
+//				menuItem -label "Add to All" -rp "W" -sm true;
+//					for ($rl in $rlayers)
+//				setParent -m ..;
+//				menuItem -label "Remove from All" -rp "E" -sm true;
+//				setParent -m ..;
+//				menuItem -label "Reset to Renderable" -rp "S";
+		setParent -m ..;
+		text -label "Note"		-font "boldLabelFont" -w $widths[8];
+
+	setParent ..;
+	string $scroll =			`scrollLayout -hst 0 -cr true -bgc .2 .2 .2 shotlistManagerScroll`;
+		columnLayout -cat "both" 0 -adj 1 shotlistManagerRows;
+
+	setParent $form;
+	string $playblast_b =		`button -label "Playblast" -h 40 `;
+	string $save_b =			`button -label "Save in Scene" -h 40 ShotlistManagerSaveButton`;
+	string $render_b =			`button -label ("Submit to "+$farm) -h 40 ShotlistManagerSubmitButton`;
+
+	formLayout -e	-attachForm		$add_b		"top"	5	
+				-attachPosition	$add_b		"left"	0	20
+				-attachPosition	$add_b		"right"	0	80
+
+				-attachControl		$sliders_fl	"top"	5	$add_b
+				-attachPosition	$sliders_fl	"left"	3	0
+				-attachPosition	$sliders_fl	"right"	3	100
+
+				-attachControl		$shotname_template_fl	"top"	5	$add_b
+				-attachPosition	$shotname_template_fl	"left"	3	0
+				-attachPosition	$shotname_template_fl	"right"	3	100
+
+				-attachControl		$labels_rl	"top"	5	$add_b
+				-attachPosition	$labels_rl	"left"	3	0
+				-attachPosition	$labels_rl	"right"	3	100
+//				-attachControl		$labels_rl	"bottom"	3	$scroll
+
+				-attachControl		$scroll		"top"	5	$labels_rl
+				-attachPosition	$scroll		"left"	3	0
+				-attachPosition	$scroll		"right"	3	100
+				-attachControl		$scroll		"bottom"	3	$playblast_b
+
+				-attachNone		$playblast_b	"top"	
+				-attachPosition	$playblast_b	"left"	3	0
+				-attachPosition	$playblast_b	"right"	3	33
+				-attachPosition	$playblast_b	"bottom"	3	100
+
+				-attachNone		$save_b		"top"	
+				-attachPosition	$save_b		"left"	3	33
+				-attachPosition	$save_b		"right"	3	66
+				-attachPosition	$save_b		"bottom"	3	100
+
+				-attachNone		$render_b		"top"	
+				-attachPosition	$render_b		"left"	3	66
+				-attachPosition	$render_b		"right"	3	100
+				-attachPosition	$render_b		"bottom"	3	100
+
+		$form;
+
+	button -e -c ( "SMAddNewShotToList;")			$add_b;
+
+	intSliderGrp -e -cc ("SMCustomizeColumnWidthsUpdate \"name\"   #1") $name_isg;
+	intSliderGrp -e -cc ("SMCustomizeColumnWidthsUpdate \"camera\" #1") $cam_isg;
+	intSliderGrp -e -cc ("SMCustomizeColumnWidthsUpdate \"layers\" #1") $layers_isg;
+	button   -e -c ("frameLayout -e -manage false "+$sliders_fl+";formLayout -e -attachControl "+ $labels_rl+" \"top\" 5 "+$add_b    + " "+$form) $widths_close_b;
+	menuItem -e -c ("frameLayout -e -manage false "+$shotname_template_fl+";frameLayout -e -manage true " +$sliders_fl+";formLayout -e -attachControl "+ $labels_rl+" \"top\" 5 "+$sliders_fl+" "+$form) SMCustomizeWidthsMenuItem;
+
+	textFieldGrp -e -cc ("optionVar -sv \"SM_ShotNameTemplate\" \"#1\"") $shotname_template_tfg;
+	button   -e -c ("optionVar -sv \"SM_ShotNameTemplate\" `textFieldGrp -q -text "+$shotname_template_tfg+"`; frameLayout -e -manage false "+$shotname_template_fl+";formLayout -e -attachControl "+ $labels_rl+" \"top\" 5 "+$add_b    + " "+$form) $shotname_template_close_b;
+	menuItem -e -c ("frameLayout -e -manage false "+$sliders_fl+";frameLayout -e -manage true " +$shotname_template_fl+";formLayout -e -attachControl "+ $labels_rl+" \"top\" 5 "+$shotname_template_fl+" "+$form) SMCustomizeShotNameMenuItem;
+
+	button -e -c ("SMSwitchTabs \"Playblast\" ")		$playblast_b;
+	button -e -c ("saveShotlistScriptNode \"shots\";")		$save_b;
+	popupMenu -mm true -p "shotlistManagerScroll";
+		menuItem -label "Remove Focus" -ecr 0 -c ("setFocus "+$layers_t);
+
+	button -e -c ("SMSwitchTabs \"SubmitRF\";") 
+		$render_b;
+	
+	return $mbl;
+}
+
+
+global proc shotlistManager()
+{
+	float $startTime =			`timerX`;
+
+	checkSMOptionVars;									// check for existence
+	string $window =				"ShotlistManagerWindow";
+	if(`window -ex $window`) 
+	{
+		if(`window -q -iconify $window`)					// if minimized, just show
+		{
+			showWindow $window;
+			return;
+		}
+		else	deleteUI $window;
+	}
+	window -title ("Shotlist Manager:   "+`file -q -sn -shn`) -w 800 -h 600  $window;
+	tabLayout -tabsVisible false -innerMarginWidth 3 -innerMarginHeight 3 "ShotlistManagerTabs";
+	string $shotlist_layout =		`createShotlistLayout`;
+	setParent "ShotlistManagerTabs";
+	string $playblast_layout =		`createPlayblastLayout`;
+	setParent "ShotlistManagerTabs";
+	string $reorder_layout =			`createReorderLayout`;
+	setParent "ShotlistManagerTabs";
+	string $submitRF_layout =		`createSubmitRFLayout` ;  
+	setParent "ShotlistManagerTabs";
+	string $jobInfo_layout =			`createJobInfoLayout`;
+	setParent "ShotlistManagerTabs";
+	string $optionVar_layout =		`createOptionVarLayout`;
+
+	string $ver =			`about -version`;
+	if("2011" == `substring $ver 1 4` && (`tabLayout -q -nch ShotlistManagerTabs` == 7)) // 2011
+		tabLayout -e -moveTab 1 7 ShotlistManagerTabs;
+
+	tabLayout -e   -tl $shotlist_layout	"Shotlist" 
+				-tl $playblast_layout	"Playblast" 
+				-tl $submitRF_layout	"Submit to Render Farm"
+				-tl $reorder_layout		"Reorder"
+				-tl $jobInfo_layout		"Job Info"
+				-tl $optionVar_layout	"OptionVars"
+		 ShotlistManagerTabs;
+
+	
+	loadShotlistScriptNode;								// actually load the shots
+	
+	showWindow $window;
+
+	// Log the artist + Maya on the scene's job (once per job, in the background; see meditech_project_log.py)
+	catchQuiet( python( "import meditech_project_log; meditech_project_log.log_from_maya('Shotlist Manager')" ) );
+
+	scriptJob -p $window -event "NewSceneOpened"		("deleteUI "+$window+"; playbackOptions -loop `optionVar -q \"timeSliderPlayLoop\"`;");
+	scriptJob -p $window -event "SceneOpened"		("deleteUI "+$window+"; playbackOptions -loop `optionVar -q \"timeSliderPlayLoop\"`;");
+	
+	//check the job information
+	if ( `optionVar -q SM_CheckJobInfo`  )  //&& (`SM_getJobInfo "jobcode"`=="JobCode" || `SM_getJobInfo "jobcode"`=="")
+	{
+		
+	//	confirmDialog "Enter job information before submitting to render.";
+	
+		string $col_kids[]=			`layout -q -childArray SM_JobInfo_column`;
+		string $list [] ;
+		for($i=0; $i<`size $col_kids`; $i++)
+		{
+				$list[$i] =				`textFieldGrp -q -text $col_kids[$i]`;
+				//print ( "group text is :" + `textFieldGrp -q -text $col_kids[$i]`+ ": that was it\n"  ) ;
+		}
+		
+		if ( !`optionVar -exists "SM_AutoSetJobInfo"` )
+		{
+			optionVar -iv "SM_AutoSetJobInfo" 1 ;
+		}
+		
+		if ( !`optionVar -exists "SM_AutoSetJobIgnoreAndJustUpdate"` )
+		{
+			optionVar -iv "SM_AutoSetJobIgnoreAndJustUpdate" 1 ;
+		}
+
+		if ( `optionVar -q "SM_AutoSetJobInfo"` )
+		{
+			string $fileLocation = `file -q -loc` ;
+
+			if ( $fileLocation != "unknown"  )
+			{
+				string $fileNodes[] ;
+				int $numTokens = `tokenize $fileLocation "//" $fileNodes` ;
+				
+				string $client = $fileNodes[1] ;
+				string $jobInfo = `substring $fileNodes[2] 1 6` ;
+				string $getJobName[] ;
+				int $jobNameTokens = `tokenize $fileNodes[2] "- " $getJobName` ;
+				$getJobName = stringArrayRemove ( { $getJobName[0] } , $getJobName ) ;
+				string $jobName = stringArrayToString ( $getJobName , " " ) ;
+				$fileNodes[size($fileNodes)-1] = "" ; 
+				string $filePath = stringArrayToString ( $fileNodes , "/"  ) ;
+				
+				string $result ;
+				//print ( $filePath + " " + $list[0] ) ;
+				if ( $filePath != $list[0] )
+				{
+					if ( `optionVar -q "SM_AutoSetJobInfo"` )
+					{
+						textFieldGrp -e -text $client $col_kids[1] ;
+						textFieldGrp -e -text $jobInfo $col_kids[2] ;
+						textFieldGrp -e -text $jobName $col_kids[3] ;
+						textFieldGrp -e -text $filePath $col_kids[0] ;
+					}
+					else
+					{
+						$result = `confirmDialog
+							-title "Auto set job information"
+							-message "Auto set job info based on Meditech's file server."
+							-button "Set" -button "Cancel"
+							-defaultButton "Set" -cancelButton "Cancel"
+							-dismissString "Cancel"`;
+					
+
+						if ($result == "Set") 
+						{
+							textFieldGrp -e -text $client $col_kids[1] ;
+							textFieldGrp -e -text $jobInfo $col_kids[2] ;
+							textFieldGrp -e -text $jobName $col_kids[3] ;
+							textFieldGrp -e -text $filePath $col_kids[0] ;
+								SMSwitchTabs "JobInfo" ;
+						}
+						else if ( $result == "Cancel" )
+						{
+							textFieldGrp -e -text $filePath $col_kids[0] ;
+						}
+					}
+					
+				}
+				
+			}
+		}
+		
+	}
+
+	if(`optionVar -q SM_ShowShotHUD`)
+		SMCreateShotHUD 1;
+	print ("// Shotlist loaded in "+`timerX -st $startTime`+" seconds\n");
+}
+
+
+
+//=========================================================================================================
+global proc SMInMayaRender()
+{
+	string $result = `confirmDialog 
+					-title "In Maya Render"
+					-message "Press OK to batch render all of the shots through the GUI. \nYou can hold the Control key (Ctrl) to cancel during the batch."
+					-button "OK" 
+					-button "Cancel" 
+					-defaultButton "OK" 
+					-cancelButton "Cancel" 
+					-dismissString "Cancel"`;
+
+	if ( $result == "OK" ) 
+	{
+		string $shotlist_matrix[] =			`getShotMatrix "matrix"`;
+		for($i=0; $i<`size $shotlist_matrix`; $i=$i+6)					// 6 columns per row/shot
+		{
+			string $shot =			$shotlist_matrix[$i];
+			float $start =			(float) $shotlist_matrix[$i+1];
+			float $end =			(float) $shotlist_matrix[$i+2];
+			string $cam =			$shotlist_matrix[$i+3];
+			string $layers_str =	$shotlist_matrix[$i+4];
+			lookThru $cam;
+			setAttr defaultRenderGlobals.imageFilePrefix -type "string" ($shot+"_<RenderLayer>/"+$shot+"_<RenderLayer>");
+			string $rlayers[] =			`getRenderable "layers" $layers_str`;
+			for($layer in 	$rlayers)
+			{
+				editRenderLayerGlobals -currentRenderLayer $layer;
+				for($k=$start; $k<=$end; $k++)
+				{    
+//					pause -sec 1; 
+					refresh;
+					if (`getModifiers`)
+					{
+						print "// In Maya Render cancelled\n";
+						break;
+					}
+					else
+					{
+	//print($layer+" "+$cam+" "+$k+"\n");
+						currentTime -e $k;
+						renderIntoNewWindow "render";
+					}
+				}
+	//print "\n";
+			}
+		}
+	}
+}
+
+global proc SM_AutoSetJobBTN ( )
+{
+	string $col_kids[]=			`layout -q -childArray SM_JobInfo_column`;
+	string $list [] ;
+	for($i=0; $i<`size $col_kids`; $i++)
+	{
+			$list[$i] =				`textFieldGrp -q -text $col_kids[$i]`;
+			//print ( "group text is :" + `textFieldGrp -q -text $col_kids[$i]`+ ": that was it\n"  ) ;
+	}
+	
+	string $fileLocation = `file -q -loc` ;
+
+	if ( $fileLocation != "unknown" )
+	{
+		string $fileNodes[] ;
+		int $numTokens = `tokenize $fileLocation "//" $fileNodes` ;
+		
+		string $client = $fileNodes[1] ;
+		string $jobInfo = `substring $fileNodes[2] 1 6` ;
+		string $getJobName[] ;
+		int $jobNameTokens = `tokenize $fileNodes[2] "- " $getJobName` ;
+		$getJobName = stringArrayRemove ( { $getJobName[0] } , $getJobName ) ;
+		string $jobName = stringArrayToString ( $getJobName , " " ) ;
+		$fileNodes[size($fileNodes)-1] = "" ; 
+		string $filePath = stringArrayToString ( $fileNodes , "/"  ) ;
+		
+		textFieldGrp -e -text $client $col_kids[1] ;
+		textFieldGrp -e -text $jobInfo $col_kids[2] ;
+		textFieldGrp -e -text $jobName $col_kids[3] ;
+		textFieldGrp -e -text $filePath $col_kids[0] ;
+
+	}
+	else
+	{
+		string $warning = `confirmDialog
+				-title "Auto set Job error"
+				-message "Please save the file first."
+				-button "Ok!" 
+				-defaultButton "Ok!" -cancelButton "Ok!"
+				-dismissString "Ok!"`;
+	}
+}
+
+
+
+/* not used for now - too much trouble for something that shouldn't be used anyway
+proc string createInMayaRenderWindow()
+{
+	string $window =				"InMayaRenderWindow";
+	if(`window -ex $window`) 
+	{
+		if(`window -q -iconify $window`)					// if minimized, just show
+		{
+			showWindow $window;
+			return;
+		}
+		else	deleteUI $window;
+	}
+	window -title `interToUI $window`  -w 400 -h 400 $window;
+
+	string $base_fl =				`formLayout -nd 100 `; 
+		string $frame =				`frameLayout -lv false -h 268`;
+			scrollLayout -hst 0 -bgc .2 .2 .2 ;
+				string $shotsck_cl=			`columnLayout -adj 1 -rowSpacing 5 -co "left" 5 `;
+
+		setParent $base_fl;
+		string $render_b =				`button -label "Render in Maya" -h 40 `;
+		string $close_b =				`button -label "Close" -h 40 `;
+
+	formLayout -e
+			-attachForm		$frame		"top"	3
+			-attachPosition	$frame		"left"	3	0
+			-attachPosition	$frame		"right"	3	100
+			-attachPosition	$frame		"bottom"	30	100
+
+			-attachPosition	$render_b		"left"	3	0
+			-attachPosition	$render_b		"right"	3	50
+			-attachPosition	$render_b		"bottom"	3	100
+
+			-attachControl		$close_b		"top"	3	$frame
+			-attachPosition	$close_b		"left"	3	50
+			-attachPosition	$close_b		"right"	3	100
+			-attachPosition	$close_b		"bottom"	3	100
+		$base_fl;
+
+	button -e -c ("SMInMayaRender "+$shotsck_cl)
+		$blast_b;
+	button -e -c ("deleteUI "+ $window)
+		$close_b ;
+
+	showWindow $window;
+}
+*/

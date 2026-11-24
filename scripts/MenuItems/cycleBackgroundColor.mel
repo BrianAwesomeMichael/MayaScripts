@@ -1,0 +1,93 @@
+// Copyright (C) 1997-2014 Autodesk, Inc., and/or its licensors.
+// All rights reserved.
+//
+// The coded instructions, statements, computer programs, and/or related
+// material (collectively the "Data") in these files contain unpublished
+// information proprietary to Autodesk, Inc. ("Autodesk") and/or its licensors,
+// which is protected by U.S. and Canadian federal copyright law and by
+// international treaties.
+//
+// The Data is provided for use exclusively by You. You have the right to use,
+// modify, and incorporate this Data into other products for purposes authorized 
+// by the Autodesk software license agreement, without fee.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. AUTODESK
+// DOES NOT MAKE AND HEREBY DISCLAIMS ANY EXPRESS OR IMPLIED WARRANTIES
+// INCLUDING, BUT NOT LIMITED TO, THE WARRANTIES OF NON-INFRINGEMENT,
+// MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, OR ARISING FROM A COURSE 
+// OF DEALING, USAGE, OR TRADE PRACTICE. IN NO EVENT WILL AUTODESK AND/OR ITS
+// LICENSORS BE LIABLE FOR ANY LOST REVENUES, DATA, OR PROFITS, OR SPECIAL,
+// DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES, EVEN IF AUTODESK AND/OR ITS
+// LICENSORS HAS BEEN ADVISED OF THE POSSIBILITY OR PROBABILITY OF SUCH DAMAGES.
+
+//  Description:
+//      Cycles the background color of viewports, and then to gradient display
+//
+//  Return Value:
+//      None.
+//
+global proc cycleBackgroundColor()
+{
+	int $bgColor = 0 ;
+	
+	if ( `optionVar -exists "BM_BackgroundColorsCycle"` )
+	{
+		$bgColor = `optionVar -q "BM_BackgroundColorsCycle"` ;
+	}
+	else
+	{
+		optionVar -iv "BM_BackgroundColorsCycle" 0 ;
+	}
+	
+	// query bg color
+	float $rgb[3] = `displayRGBColor -query background`;
+
+	int $gradOn = `displayPref -q -displayGradient`;
+	
+	if ($gradOn)
+	{
+		displayRGBColor background 0 0 0;
+		displayPref -displayGradient 0;
+		$bgColor = 0 ;
+	}
+	else
+	{
+		if ($bgColor == 0)
+		{	
+			displayRGBColor background 0 0 0;
+		}
+		else if ($bgColor == 1)
+		{
+			displayRGBColor background 0.461 0.461 0.461;//default color
+		}
+		else if ($bgColor == 2)
+		{
+			displayRGBColor background 0.631 0.631 0.631;//default color
+		}
+		else if ($bgColor == 3)
+		{
+			displayRGBColor background 1 1 1;//default white
+		}
+		else if ($bgColor == 4)
+		{
+			displayRGBColor background 1 0 0 ;//default red
+		}
+		else if ($bgColor == 5)
+		{
+			displayRGBColor background 0 1 0 ;//default blue
+		}
+		else if ($bgColor == 6)
+		{
+			displayRGBColor background 0 0 1 ;//default green
+		}
+		else if ($bgColor == 7)
+		{
+			displayPref -displayGradient 1;
+			$bgColor = -1 ;
+		}
+		
+		$bgColor ++;
+		optionVar -iv "BM_BackgroundColorsCycle" $bgColor ;
+	}
+
+	optionVar -intValue "displayViewportGradient" `displayPref -query -displayGradient`;
+}

@@ -1,0 +1,108 @@
+global string $gChannelBoxName;
+global proc ps_createNoiseyAnimCurve( string $gChannelBoxName, 
+                                      float $amplitude , 
+                                      float $frequency, 
+                                      int $octaves, 
+                                      float $lacun, 
+                                      float $freqRatio, 
+                                      string $selObj, 
+                                      string $eachCBName )
+{
+
+    string $sel[] = `ls -sl -l`;
+    string $selCBNames[] = `channelBox -q -selectedMainAttributes $gChannelBoxName`;
+    float $minTime = `playbackOptions -q -minTime`;
+    float $maxTime = `playbackOptions -q -maxTime`;
+    float $rand =  `rand -5000 5000`;
+    string $eachCBName;
+    string $selObj;
+    //if((size($selCBNames))==0) warning "NOISEY ANIM-CURVE WARNING: Please click on attribute(s) in the channelbox.";      
+    //if((size($sel))==0) warning "NOISEY ANIM-CURVE WARNING: Please select object(s)."; 
+    float $noiseSample = 0;
+    float $outNoiseVal = 0;
+    int $oct;
+    for($i = $minTime; $i<=$maxTime; $i++)
+    {
+        for($oct = 1;$oct<=$octaves; $oct++)
+        {                     
+             if($oct>1)
+             {
+                 $noiseSample = (noise($i * $frequency * $oct * $freqRatio + $rand) * $amplitude);
+                 $outNoiseVal += $noiseSample * (pow($lacun, $oct ));
+             } 
+             else
+             {
+                 $noiseSample = (noise($i * $frequency + $rand) * $amplitude);
+                 $outNoiseVal = $noiseSample;
+             }                   
+        }
+        setKeyframe -itt "spline" -ott "spline" -v $outNoiseVal -t $i -at $eachCBName $selObj;
+        
+    }
+    //print "NOISEY ANIM-CURVE SUCCESS.";
+}
+
+global proc ps_setupForNAC( string $gChannelBoxName, 
+                            float $amplitude , 
+                            float $frequency, 
+                            int $octaves, 
+                            float $lacun, 
+                            float $freqRatio )
+{
+    string $sel[] = `ls -sl -l`;
+    string $animCurve[];
+    string $selCBNames[] = `channelBox -q -selectedMainAttributes $gChannelBoxName`;
+    if((size($selCBNames))==0) warning "NOISEY ANIM-CURVE WARNING: Please click on attribute(s) in the channelbox.";   
+    if((size($sel))==0) warning "NOISEY ANIM-CURVE WARNING: Please select object(s)."; 
+    for($selObj in $sel)
+    {
+        for($eachCBName in $selCBNames)
+        {
+            catchQuiet(`addAttr -ln ($eachCBName+"Orig")     -keyable true  -at double  -dv 0 $selObj`);
+            catchQuiet(`addAttr -ln ($eachCBName+"Noise")    -keyable true  -at double  -dv 0 $selObj`);
+            catchQuiet(`addAttr -ln ($eachCBName+"Combined") -keyable true  -at double  -dv 0 $selObj`);
+            ps_createNoiseyAnimCurve($gChannelBoxName, $amplitude , $frequency, $octaves, $lacun, $freqRatio, $selObj, ($eachCBName+"Noise"));
+            setInfinity -pri "oscillate" -poi "oscillate" ($selObj+ "."+($eachCBName+"Noise") );
+            $animCurve = `listConnections -d off -s on ($selObj+"."+ $eachCBName)`;
+            if( ( size($animCurve) ) > 0)
+            {
+                connectAttr -f ($animCurve[0] + ".output") ($selObj + "." + ($eachCBName+"Orig"));
+                disconnectAttr  ($animCurve[0] + ".output")  ($selObj + "." +  $eachCBName);                    
+            }
+            expression -s (  "setKeyframe -v ("+$selObj+"."+($eachCBName+"Orig")+" + "+$selObj+"."+($eachCBName+"Noise")+") "+
+                                "-itt \"spline\" "+
+                                "-ott \"spline\" "+
+                                $selObj+"."+($eachCBName+"Combined")+";"+
+                                "\n"+$selObj+"."+$eachCBName+" = "+$selObj+"."+($eachCBName+"Combined")+";")  
+                -o $selObj 
+                -ae 0 
+                -uc all  
+                -name
+                ($selObj+"_"+$eachCBName+"_"+"NAC");
+        }
+    }    
+
+}
+/*
+{  
+    // This will create noisey animCurve(s).  
+    // One animCurve for every channel that is selected.
+    // Rotational values need to be cranked up a bit to be noticed visually.
+    // Each object selected will have different noise values.
+    // Default behavior is to create curve(s) within the timeline range.
+    //  
+    // 1) select channel(s) in the channelBox (they should have animation already)
+    // 2) make sure your timeline range is set
+    // 3) run this script
+    source ps_noiseyAnimCurveUserTools;
+    float $amplitude = 50;
+    float $frequency = .007;
+    int $octaves = 4;    
+    float $lacun = .5;        // $lacun:1 ( the "1", being the next level of noise amplitude up the chain)
+    float $freqRatio = 15;   // $freqRatio:1 ( the "1", being the next level of noise frequency up the chain)       
+    ps_setupForNAC($gChannelBoxName, $amplitude , $frequency, $octaves, $lacun, $freqRatio); // NAC stands for Noisey Anim Curves
+}
+
+
+*/
+

@@ -1,0 +1,36 @@
+global proc AEbPeakTemplate( string $nodeName )
+{
+    int $version = `about -api` ;
+	if ($version >= 20230000)
+	{
+		
+		editorTemplate -beginLayout "bPeak Deformer Controls" -collapse 0;
+			editorTemplate -addControl "peakAmount" ;
+			editorTemplate -addControl "peakDirection" ;
+			editorTemplate -addControl "peakType" ;
+		editorTemplate -endLayout;
+
+		editorTemplate -beginLayout "Performance" -collapse 1;
+			editorTemplate -addControl "blockGPU";
+			editorTemplate -addControl "enableMultiThread" ;
+			editorTemplate -addControl "threadsToUse" ;
+		editorTemplate -endLayout;
+		
+		AEpythonDefinedTemplate "weightgeometryfilter" $nodeName; //mpxdeformernode  
+	}
+	else{
+        editorTemplate -beginLayout "bPeak Deformer Controls" -collapse 0;
+			editorTemplate -addControl "peakAmount" ;
+			editorTemplate -addControl "peakDirection" ;
+			editorTemplate -addControl "peakType" ;
+		editorTemplate -endLayout;
+
+		editorTemplate -beginLayout "Performance" -collapse 1;
+			editorTemplate -addControl "blockGPU";
+			editorTemplate -addControl "enableMultiThread" ;
+			editorTemplate -addControl "threadsToUse" ;
+		editorTemplate -endLayout;
+
+        AEdeformFuncCommon $nodeName;
+    }
+}

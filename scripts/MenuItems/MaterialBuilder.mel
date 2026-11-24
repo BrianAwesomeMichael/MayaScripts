@@ -1,0 +1,1020 @@
+global proc int getMeditechShadersDefaultValue ( string $name, int $defaultValue )
+{
+	int $value = $defaultValue ;
+	if (`optionVar -exists $name` )
+	{
+		$value = `optionVar -q $name` ;
+	}
+    return $value;
+}
+
+
+global proc meditechShadersOptionBox()
+{
+	if ( `window -exists meditechShadersWindow`)
+	{
+		deleteUI meditechShadersWindow;
+	}
+	window -title "Meditech Default Shaders" -widthHeight 300 200 meditechShadersWindow;
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+	int $redValue = getMeditechShadersDefaultValue ( "meditechMatte_RedAlpha", 1 );
+	int $greenValue = getMeditechShadersDefaultValue ( "meditechMatte_GreenAlpha", 1 );
+	int $blueValue = getMeditechShadersDefaultValue ( "meditechMatte_BlueAlpha", 1 );
+	
+	frameLayout -label "Should Matte's use Alpha?" -collapsable true ; 
+    	columnLayout -columnAttach "both" 5 -rowSpacing 5 -columnWidth 150;
+    		checkBox -label "Create Shading Group"
+    			-value $sgValue
+    			-onCommand "optionVar -iv \"meditechMatte_CreateSG\" 1"
+    			-offCommand "optionVar -iv \"meditechMatte_CreateSG\" 0"
+    		sgCbx;
+			checkBox -label "Use Red Alpha"
+    			-value $redValue
+    			-onCommand "optionVar -iv \"meditechMatte_RedAlpha\" 1"
+    			-offCommand "optionVar -iv \"meditechMatte_RedAlpha\" 0"
+    		redAlphaCbx;
+    
+    		checkBox -label "Use Green Alpha"
+    			-value $greenValue
+    			-onCommand "optionVar -iv \"meditechMatte_GreenAlpha\" 1"
+    			-offCommand "optionVar -iv \"meditechMatte_GreenAlpha\" 0"
+    		greenAlphaCbx;
+    
+    		checkBox -label "Use Blue Alpha"
+    			-value $blueValue
+    			-onCommand "optionVar -iv \"meditechMatte_BlueAlpha\" 1"
+    			-offCommand "optionVar -iv \"meditechMatte_BlueAlpha\" 0"
+    		blueAlphaCbx;
+
+	
+	showWindow meditechShadersWindow ;
+}
+
+global proc createAllMeditechShaders()
+{
+	createMeditechBlackHoleShader ( ) ;
+	createMeditechMatteRedShader ( ) ;
+	createMeditechMatteGreenShader ( ) ;
+	createMeditechMatteBlueShader ( ) ;
+	createMeditechMatteAlphaShader ( ) ;
+	createMeditechFresnelShader () ;
+	createMeditechSSS_Shader () ;
+	createMeditechDirtShader () ;
+	createMeditechReflectShader ();
+	createMeditechDiffuseShader();
+}
+
+global proc createMeditechUV_MapShader ( )
+{
+    int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+	string $shader = `shadingNode -asShader -name "UV_Map_Shader" surfaceShader` ;    
+	string $sampler = `shadingNode -asUtility -name ( $shader + "_samplerInfo" ) samplerInfo` ;
+	
+	connectAttr -f ( $sampler + ".uCoord" ) ( $shader + ".outColorR" ) ;
+	connectAttr -f ( $sampler + ".vCoord" ) ( $shader + ".outColorG" ) ;
+
+    if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+
+	select -r $shader ;
+}
+
+global proc createMeditechBlackHoleShader ( )
+{
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+	string $shader = `shadingNode -asShader -name "Matte_BlackHole" surfaceShader` ;
+	
+	setAttr ( $shader + ".outMatteOpacity") -type double3 0 0 0 ;
+	setAttr ( $shader + ".outColor") -type double3 0 0 0 ;
+	if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+	select -r $shader ;
+}
+
+global proc createMeditechMatteRedShader ( )
+{
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 1 );
+	string $shader = `shadingNode -asShader -name "Matte_Red" surfaceShader` ;
+	if (getMeditechShadersDefaultValue("meditechMatte_RedAlpha",1)==0 )
+	{
+		setAttr ( $shader + ".outMatteOpacity") -type double3 0 0 0 ;
+	}
+	setAttr ( $shader + ".outColor") -type double3 1 0 0 ;
+
+	if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+	select -r $shader ;
+}
+
+global proc createMeditechMatteGreenShader ( )
+{
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 1 );
+	string $shader = `shadingNode -asShader -name "Matte_Green" surfaceShader` ;
+	if (getMeditechShadersDefaultValue("meditechMatte_GreenAlpha",1)==0 )
+	{
+		setAttr ( $shader + ".outMatteOpacity") -type double3 0 0 0 ;
+	}
+
+	setAttr ( $shader + ".outColor") -type double3 0 1 0 ;
+	if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+	
+	select -r $shader ;
+}
+
+global proc createMeditechMatteBlueShader ( )
+{
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 1 );
+	string $shader = `shadingNode -asShader -name "Matte_Blue" surfaceShader` ;
+	if (getMeditechShadersDefaultValue("meditechMatte_BlueAlpha",1)==0 )
+	{
+		setAttr ( $shader + ".outMatteOpacity") -type double3 0 0 0 ;
+	}
+	setAttr ( $shader + ".outColor") -type double3 0 0 1 ;
+	
+	if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+
+	select -r $shader ;
+}
+
+global proc createMeditechMatteAlphaShader ( )
+{
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+	string $shader = `shadingNode -asShader -name "Matte_Alpha" surfaceShader` ;
+	setAttr ( $shader + ".outMatteOpacity") -type double3 1 1 1 ;
+	setAttr ( $shader + ".outColor") -type double3 0 0 0 ;
+	if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+
+	select -r $shader ;
+}
+
+global proc createMeditechFresnelShader ( )
+{
+	string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+
+    if ( $curRender == "vray")
+    {
+        string $shader = `shadingNode -asShader -name "Fresnel_shdr" surfaceShader` ;
+        string $fresnel = `shadingNode -asTexture -name ( $shader + "_FresnelTexture" ) VRayFresnel` ;
+        string $uvPlacement = `shadingNode -asUtility place2dTexture` ;
+
+        connectAttr -f ( $fresnel + ".outColor" ) ( $shader + ".outColor" ) ;
+		setAttr ( $fresnel + ".IOR" ) 1.1 ;
+        connectAttr -f ( $uvPlacement + ".outUV" ) ( $fresnel + ".uv" ) ;
+        connectAttr -f ( $uvPlacement + ".outUvFilterSize" ) ( $fresnel + ".uvFilterSize" ) ;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+        select -r $shader ;
+    }
+    else if ( $curRender =="redshift" || $curRender == "mayaHardware2")
+    {
+        string $shader = `shadingNode -asShader -name "Fresnel_shdr" surfaceShader` ;
+		string $fresnel ;
+		if ( catchQuiet( $fresnel = `shadingNode -asUtility -name ( $shader + "_FresnelTexture" ) RedshiftFresnel` ))
+		{
+			if ($curRender!="mayaHardware2")
+			{
+				error("Can not make current shader. Please try with redshift loaded.") ;
+			}
+		}
+
+        connectAttr -f ( $fresnel + ".outColor" ) ( $shader + ".outColor" ) ;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+        select -r $shader ;
+    }
+    else
+    {
+        warning "Only Vray or Redshift is currently supported for this shader. - why? because I am lazy.";
+    }
+}
+
+global proc createMeditechSSS_Shader ( )
+{
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+
+    if ( $curRender == "vray")
+    {
+        string $shader = `shadingNode -asShader -name "SSS_backlight" VRayFastSSS2` ;
+		$shader = `rename $shader "SSS_backlight"` ; //may need to remove in later versions.
+
+        setAttr ( $shader + ".preset" ) 7;
+		setAttr ( $shader + ".reflectionAmount" ) 0;
+		setAttr ( $shader + ".geometryBasedSampling" ) 0;
+		setAttr ( $shader + ".prepass_rate" ) 0;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+        select -r $shader ;
+    }
+    else if ( $curRender =="redshift" || $curRender == "mayaHardware2")
+    {
+        string $shader ;
+		if ( catchQuiet( $shader = `shadingNode -asShader -name "SSS_backlight" RedshiftSubSurfaceScatter` ))
+		{
+			if ($curRender!="mayaHardware2")
+			{
+				error("Can not make current shader. Please try with redshift loaded.") ;
+			}
+		}
+
+		setAttr ( $shader + ".preset" ) 7;
+		setAttr ( $shader + ".mode" ) 0;
+		setAttr ( $shader + ".reflectivity" ) 0;
+		setAttr ( $shader + ".scale" ) 1;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+        select -r $shader ;
+    }
+    else
+    {
+        warning "Only Vray or Redshift is currently supported for this shader. - why? because I am lazy.";
+    }
+}
+
+
+global proc createMeditechDirtShader ( )
+{
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+
+    if ( $curRender == "vray")
+    {
+        string $shader = `shadingNode -asShader -name "Dirt_AO" surfaceShader` ;
+        string $dirt = `shadingNode -asTexture -name ( $shader + "_DirtTexture" ) VRayDirt` ;
+        string $uvPlacement = `shadingNode -asUtility place2dTexture` ;
+
+        connectAttr -f ( $dirt + ".outColor" ) ( $shader + ".outColor" ) ;
+		setAttr ( $dirt + ".subdivs" ) 16 ;
+        connectAttr -f ( $uvPlacement + ".outUV" ) ( $dirt + ".uv" ) ;
+        connectAttr -f ( $uvPlacement + ".outUvFilterSize" ) ( $dirt + ".uvFilterSize" ) ;
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+        select -r $shader ;
+    }
+    else if ( $curRender =="redshift" || $curRender == "mayaHardware2")
+    {
+        string $shader = `shadingNode -asShader -name "AO_shdr" surfaceShader` ;
+		string $dirt ;
+		if ( catchQuiet( $dirt =  `shadingNode -asUtility -name ( $shader + "_AOTexture" ) RedshiftAmbientOcclusion` ))
+		{
+			if ($curRender!="mayaHardware2")
+			{
+				error("Can not make current shader. Please try with redshift loaded.") ;
+			}
+		}
+
+        connectAttr -f ( $dirt + ".outColor" ) ( $shader + ".outColor" ) ;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+        select -r $shader ;
+    }
+    else
+    {
+        warning "Only Vray or Redshift is currently supported for this shader. - why? because I am lazy.";
+    }
+}
+
+global proc createMeditechReflectShader()
+{
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+
+    if ( $curRender == "vray")
+    {
+        string $shader = `shadingNode -asShader -name "Reflect_shdr" VRayMtl` ;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+
+        setAttr ( $shader + ".color" ) -type double3 0 0 0 ;
+        setAttr ( $shader + ".reflectionColor" ) -type double3 1 1 1 ;
+        setAttr ( $shader + ".reflectionGlossiness" ) .85;
+        select -r $shader ;
+    }
+    else if ( $curRender =="redshift" || $curRender == "mayaHardware2")
+    {
+		string $shader ;
+		if ( catchQuiet( $shader = `shadingNode -asShader -name "Reflect_shdr" RedshiftMaterial` ))
+		{
+			if ($curRender!="mayaHardware2")
+			{
+				error("Can not make current shader. Please try with redshift loaded.") ;
+			}
+		}
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+
+        setAttr ( $shader + ".diffuse_color" ) -type double3 0 0 0 ;
+        setAttr ( $shader + ".refl_color" ) -type double3 1 1 1 ;
+        setAttr ( $shader + ".refl_weight" )  1;
+        setAttr ( $shader + ".refl_roughness" ) .15;
+        select -r $shader ;
+    }
+    else
+    {
+        warning "Only Vray or Redshift is currently supported for this shader. - why? because I am lazy." ;
+    }
+}
+
+global proc createMeditechDiffuseShader()
+{
+    string $curRender = `getAttr "defaultRenderGlobals.currentRenderer"`;
+    int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+
+    if ( $curRender == "vray")
+    {
+        string $shader = `shadingNode -asShader -name "Diffuse_shdr" VRayMtl` ;
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+
+        select -r $shader ;
+    }
+    else if ( $curRender =="redshift" || $curRender == "mayaHardware2")
+    {
+		string $shader ;
+		if ( catchQuiet( $shader = `shadingNode -asShader -name "Diffuse_shdr" RedshiftMaterial` ))
+		{
+			if ($curRender!="mayaHardware2")
+			{
+				error("Can not make current shader. Please try with redshift loaded.") ;
+			}
+		}
+
+        if ( $sgValue ==1 )
+        {
+            string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+            connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+        }
+
+        setAttr ( $shader + ".refl_weight" )  0;
+
+        select -r $shader ;
+    }
+    else
+    {
+        warning "Only Vray or Redshift is currently supported for this shader. - why? because I am lazy." ;
+    }
+}
+
+global proc createMeditechLuminceShader ( )
+{
+	int $sgValue = getMeditechShadersDefaultValue ( "meditechMatte_CreateSG", 0 );
+	string $shader = `shadingNode -asShader -name "Depth" surfaceShader` ;
+	string $setRange = `shadingNode -asUtility -name ( $shader + "_setRange" ) setRange` ;
+	string $mult = `shadingNode -asUtility -name ( $shader + "_multiplyDivide" ) multiplyDivide` ;
+	string $sampler = `shadingNode -asUtility -name ( $shader + "_samplerInfo" ) samplerInfo` ;
+
+	connectAttr -f ( $setRange + ".outValueX" ) ( $shader + ".outColorR" ) ;
+	connectAttr -f ( $setRange + ".outValueX" ) ( $shader + ".outColorG" ) ;
+	connectAttr -f ( $setRange + ".outValueX" ) ( $shader + ".outColorB" ) ;
+	connectAttr -f ( $sampler + ".pointCamera.pointCameraZ" ) ( $mult + ".input1.input1X" ) ;
+	connectAttr -f ( $mult + ".output.outputX" ) ( $setRange + ".value.valueX" ) ;
+
+	setAttr ( $mult + ".input2X" ) -1 ;
+	setAttr ( $setRange + ".oldMaxX" ) 100 ;
+	setAttr ( $setRange + ".minX" ) 1 ;
+	setAttr ( $setRange + ".maxX" ) 0 ;
+	if ( $sgValue ==1 )
+	{
+		string $SG = `shadingNode -asUtility -name ( $shader + "_SG" ) shadingEngine` ;
+		connectAttr -f  ( $shader + ".outColor")  ( $SG + ".surfaceShader") ;
+	}
+	
+	select -r $shader ;
+}
+
+proc string [] getAllPossibleColors ( )
+{
+	string $colors[] = { "AliceBlue" , "#F0F8FF" , 
+						"AntiqueWhite" , "#FAEBD7" , 
+						"Aqua" , "#00FFFF" , 
+						"Aquamarine" , "#7FFFD4" , 
+						"Azure" , "#F0FFFF" , 
+						"Bisque" , "#FFE4C4" , 
+						"Black" , "#000000" , 
+						"BlanchedAlmond" , "#FFEBCD" , 
+						"Blue" , "#0000FF" , 
+						"BlueViolet" , "#8A2BE2" , 
+						"Brown" , "#A52A2A" , 
+						"BurlyWood" , "#DEB887" , 
+						"CadetBlue" , "#5F9EA0" , 
+						"Chartreuse" , "#7FFF00" , 
+						"Chocolate" , "#D2691E" , 
+						"Coral" , "#FF7F50" , 
+						"CornflowerBlue" , "#6495ED" , 
+						"Cornsilk" , "#FFF8DC" , 
+						"Crimson" , "#DC143C" , 
+						"Cyan" , "#00FFFF" , 
+						"DarkBlue" , "#00008B" , 
+						"DarkCyan" , "#008B8B" , 
+						"DarkGoldenRod" , "#B8860B" , 
+						"DarkGray" , "#A9A9A9" , 
+						"DarkGrey" , "#A9A9A9" , 
+						"DarkGreen" , "#006400" , 
+						"DarkKhaki" , "#BDB76B" , 
+						"DarkMagenta" , "#8B008B" , 
+						"DarkOliveGreen" , "#556B2F" , 
+						"DarkOrange" , "#FF8C00" , 
+						"DarkOrchid" , "#9932CC" , 
+						"DarkRed" , "#8B0000" , 
+						"DarkSalmon" , "#E9967A" , 
+						"DarkSeaGreen" , "#8FBC8F" , 
+						"DarkSlateBlue" , "#483D8B" , 
+						"DarkSlateGray" , "#2F4F4F" , 
+						"DarkSlateGrey" , "#2F4F4F" , 
+						"DarkTurquoise" , "#00CED1" , 
+						"DarkViolet" , "#9400D3" , 
+						"DeepPink" , "#FF1493" , 
+						"DeepSkyBlue" , "#00BFFF" , 
+						"DimGray" , "#696969" , 
+						"DimGrey" , "#696969" , 
+						"DodgerBlue" , "#1E90FF" , 
+						"FireBrick" , "#B22222" , 
+						"FloralWhite" , "#FFFAF0" , 
+						"ForestGreen" , "#228B22" , 
+						"Fuchsia" , "#FF00FF" , 
+						"Gainsboro" , "#DCDCDC" , 
+						"GhostWhite" , "#F8F8FF" , 
+						"Gold" , "#FFD700" , 
+						"GoldenRod" , "#DAA520" , 
+						"Gray" , "#808080" , 
+						"Grey" , "#808080" , 
+						"MidGreen" , "#008000" , 
+						"GreenYellow" , "#ADFF2F" , 
+						"HoneyDew" , "#F0FFF0" , 
+						"HotPink" , "#FF69B4" , 
+						"IndianRed " , "#CD5C5C" , 
+						"Indigo " , "#4B0082" , 
+						"Ivory" , "#FFFFF0" , 
+						"Khaki" , "#F0E68C" , 
+						"Lavender" , "#E6E6FA" , 
+						"LavenderBlush" , "#FFF0F5" , 
+						"LawnGreen" , "#7CFC00" , 
+						"LemonChiffon" , "#FFFACD" , 
+						"LightBlue" , "#ADD8E6" , 
+						"LightCoral" , "#F08080" , 
+						"LightCyan" , "#E0FFFF" , 
+						"LightGoldenRodYellow" , "#FAFAD2" , 
+						"LightGray" , "#D3D3D3" , 
+						"LightGrey" , "#D3D3D3" , 
+						"LightGreen" , "#90EE90" , 
+						"LightPink" , "#FFB6C1" , 
+						"LightSalmon" , "#FFA07A" , 
+						"LightSeaGreen" , "#20B2AA" , 
+						"LightSkyBlue" , "#87CEFA" , 
+						"LightSlateGray" , "#778899" , 
+						"LightSlateGrey" , "#778899" , 
+						"LightSteelBlue" , "#B0C4DE" , 
+						"LightYellow" , "#FFFFE0" , 
+						"Green" , "#00FF00" , 
+						"LimeGreen" , "#32CD32" , 
+						"Linen" , "#FAF0E6" , 
+						"Magenta" , "#FF00FF" , 
+						"Maroon" , "#800000" , 
+						"MediumAquaMarine" , "#66CDAA" , 
+						"MediumBlue" , "#0000CD" , 
+						"MediumOrchid" , "#BA55D3" , 
+						"MediumPurple" , "#9370DB" , 
+						"MediumSeaGreen" , "#3CB371" , 
+						"MediumSlateBlue" , "#7B68EE" , 
+						"MediumSpringGreen" , "#00FA9A" , 
+						"MediumTurquoise" , "#48D1CC" , 
+						"MediumVioletRed" , "#C71585" , 
+						"MidnightBlue" , "#191970" , 
+						"MintCream" , "#F5FFFA" , 
+						"MistyRose" , "#FFE4E1" , 
+						"Moccasin" , "#FFE4B5" , 
+						"NavajoWhite" , "#FFDEAD" , 
+						"Navy" , "#000080" , 
+						"OldLace" , "#FDF5E6" , 
+						"Olive" , "#808000" , 
+						"OliveDrab" , "#6B8E23" , 
+						"Orange" , "#FFA500" , 
+						"OrangeRed" , "#FF4500" , 
+						"Orchid" , "#DA70D6" , 
+						"PaleGoldenRod" , "#EEE8AA" , 
+						"PaleGreen" , "#98FB98" , 
+						"PaleTurquoise" , "#AFEEEE" , 
+						"PaleVioletRed" , "#DB7093" , 
+						"PapayaWhip" , "#FFEFD5" , 
+						"PeachPuff" , "#FFDAB9" , 
+						"Peru" , "#CD853F" , 
+						"Pink" , "#FFC0CB" , 
+						"Plum" , "#DDA0DD" , 
+						"PowderBlue" , "#B0E0E6" , 
+						"Purple" , "#800080" , 
+						"RebeccaPurple" , "#663399" , 
+						"Red" , "#FF0000" , 
+						"RosyBrown" , "#BC8F8F" , 
+						"RoyalBlue" , "#4169E1" , 
+						"SaddleBrown" , "#8B4513" , 
+						"Salmon" , "#FA8072" , 
+						"SandyBrown" , "#F4A460" , 
+						"SeaGreen" , "#2E8B57" , 
+						"SeaShell" , "#FFF5EE" , 
+						"Sienna" , "#A0522D" , 
+						"Silver" , "#C0C0C0" , 
+						"SkyBlue" , "#87CEEB" , 
+						"SlateBlue" , "#6A5ACD" , 
+						"SlateGray" , "#708090" , 
+						"SlateGrey" , "#708090" , 
+						"Snow" , "#FFFAFA" , 
+						"SpringGreen" , "#00FF7F" , 
+						"SteelBlue" , "#4682B4" , 
+						"Tan" , "#D2B48C" , 
+						"Teal" , "#008080" , 
+						"Thistle" , "#D8BFD8" , 
+						"Tomato" , "#FF6347" , 
+						"Turquoise" , "#40E0D0" , 
+						"Violet" , "#EE82EE" , 
+						"Wheat" , "#F5DEB3" , 
+						"White" , "#FFFFFF" , 
+						"WhiteSmoke" , "#F5F5F5" , 
+						"Yellow" , "#FFFF00" , 
+						"YellowGreen" , "#9ACD32" } ;
+						
+	return $colors ;
+}
+
+proc float convertHex ( string $hex )
+{
+    float $num = 0 ;
+    
+    switch ( $hex )
+    {
+        case "A" :
+            $num = 10 ;
+            break ;
+        
+        case "B" :
+            $num = 11;
+            break ;
+        
+        case "C" :
+            $num = 12 ;
+            break ;
+        
+        case "D" :
+            $num = 13;
+            break ;
+        
+        case "E" :
+            $num = 14 ;
+            break ;
+        
+        case "F" :
+            $num = 15;
+            break ;
+        
+        case "#" :
+            $num = 0 ;
+            break ;
+         
+        default:
+            $num = $hex ;
+            break ;
+    }
+    
+    return $num ;
+}
+
+proc float [ ]  convertHexToRGB ( string $hex ) 
+{
+	float $returnColor[] ;
+	int $position = 2 ;
+
+	for ( $i = size ($hex) ; $i > 0  ; $i = $i - 2 )
+	{
+		if ( $position >= 0 )
+		{ 
+			float $numA = convertHex ( `substring $hex $i ( $i )` ) ;
+			float $numB = convertHex ( `substring $hex ($i- 1) ( $i- 1 )` ) ;
+			  
+			$returnColor [ $position ] = ($numB * 16 ) + $numA ;
+			$position = $position - 1 ;
+		}
+	}
+	
+	return $returnColor ;
+}
+
+proc float [ ]  convertRGBto256 ( float $myColor[] )
+{
+	for ( $i =0 ; $i < size($myColor) ; $i ++ )
+	{
+		$myColor [$i] = $myColor[$i] * 255 ;
+	}
+
+	return $myColor ;//$myColor[2] + ($myColor[1] * 256  ) + ($myColor[0] * 65536 ) ;
+}
+
+global proc string grabClosestColor ( float $myColor[] )
+{
+	string $colorList [] = getAllPossibleColors ( ) ;
+	float $curColor[] = convertRGBto256 ( $myColor ) ;
+	float $closestDistance = -1 ; 
+	string $currentName = "Black" ;
+	
+	for ( $i = 1 ; $i < size ( $colorList ) ; $i = $i + 2 )
+	{
+		float $compareRGB[] = convertHexToRGB ( $colorList [ $i ]  ) ;
+		
+		float $R = $curColor[0] - $compareRGB [0];
+        float $G = $curColor[1] - $compareRGB [1];
+        float $B = $curColor[2] - $compareRGB [2];
+        
+        float $distance = sqrt( ($R*$R) + ($G*$G) + ($B*$B) );
+		
+		if ( $closestDistance == -1 )
+		{
+			$closestDistance = $distance ;
+			$currentName = $colorList [ $i - 1 ] ;
+		}
+		else if ( $distance <= $closestDistance )
+		{
+			$closestDistance = $distance ;
+			$currentName = $colorList [ $i - 1 ] ;
+		}
+	}
+	
+	return $currentName ;
+}
+
+proc string [ ]  getDefaultMaterialNames ( )
+{
+	//Commented out the ones i dont mess with
+	string $name[] ;
+	
+	//vray materials
+	//$name[size($name)] = "*VRayBlendMtl*" ;
+	//$name[size($name)] = "*VRayBumpMtl*" ;
+	$name[size($name)] = "VRayCarPaintMtl" ;
+	$name[size($name)] = "VRayFastSSS2" ;
+	//$name[size($name)] = "*VRayFlakesMtl*" ;
+	//$name[size($name)] = "*VRayLightMtl*" ;
+	//$name[size($name)] = "*VRayMeshMaterial*" ;
+	$name[size($name)] = "VRayMtl" ;
+	//$name[size($name)] = "*VRayMtl2Sided*" ;
+	//$name[size($name)] = "*VRayMtlGLSL*" ;
+	//$name[size($name)] = "*VRayMtlHair3*" ;
+	//$name[size($name)] = "*VRayMtlOSL*" ;
+	//$name[size($name)] = "*VRayMtlRenderStats*" ;
+	//$name[size($name)] = "*VRayMtlWrapper*" ;
+	//$name[size($name)] = "*VRayPluginNodeMtl*" ;
+	//$name[size($name)] = "*VRayPointParticleMtl*" ;
+	//$name[size($name)] = "*VRayScannedMtl*" ;
+	//$name[size($name)] = "*VRaySimbiont*" ;
+	//$name[size($name)] = "*VRaySkinMtl*" ;
+	//$name[size($name)] = "*VRayStochasticFlakesMtl*" ;
+	//$name[size($name)] = "*VRaySwitchMtl*" ;
+	//$name[size($name)] = "*VRayVRmatMtl*" ;
+	
+	//default
+	$name[size($name)] = "anisotropic" ;
+	$name[size($name)] = "blinn" ;
+	$name[size($name)] = "dx11Shader" ;
+	//$name[size($name)] = "*ffxTurbulenceShader*" ;
+	//$name[size($name)] = "*hairTubeShader*" ;
+	$name[size($name)] = "lambert" ;
+	//$name[size($name)] = "*layeredShader*" ;
+	//$name[size($name)] = "*oceanShader*" ;
+	$name[size($name)] = "phong" ;
+	$name[size($name)] = "surfaceShader" ;
+	$name[size($name)] = "useBackground" ;
+	
+	$name[size($name)] = "file" ;
+	//$name[size($name)] = "**" ;
+	//$name[size($name)] = "**" ;
+	//$name[size($name)] = "**" ;
+	
+	return $name ;
+}
+
+proc int findIfDefaultNamed ( string $shaderName )
+{
+	string $name[] = getDefaultMaterialNames() ; 
+	int $matched = 0 ;
+	string $matchedString = "" ;
+	
+	//to lower to find the match
+	$shaderName = `tolower $shaderName` ;
+	
+	if ( $shaderName != "lambert1" && $shaderName != "particleCloud1" && $shaderName != "shaderGlow1")
+	{
+		for ( $i in $name )
+		{
+			//find a mach.
+			$i = `tolower $i` ;
+			$matchedString = `match $i $shaderName` ;
+			
+			if ( $matchedString != "" )
+			{
+				$matched = 1 ;
+			}
+		}
+	}
+	
+	return $matched ;
+}
+
+proc string processFileNodeName ( string $fileNode )
+{
+	//safety first!
+	string $fileName [] ;
+	$fileName[0] = "" ; //create a default name;
+	
+	if ( attributeExists ( "fileTextureName" , $fileNode ) )
+	{
+		string $textureNamed = `getAttr ($fileNode + ".fileTextureName" )` ;
+		
+		string $pathName [] ;
+		tokenize $textureNamed "/" $pathName ;
+		
+		tokenize $pathName[size($pathName)-1] "." $fileName ;
+		
+	}
+	
+	return $fileName[0];
+}
+
+proc string findAndNameFileNodeName ( string $fileNode )
+{
+	string $fileTextureName =  processFileNodeName ( $fileNode ) ;
+
+	int $isntNamed = findIfDefaultNamed ( $fileNode ) ;
+	
+	if ( $isntNamed == 1 )
+	{
+		rename $fileNode ( $fileTextureName + "_Texture" ) ;
+	}
+	
+	return $fileTextureName ;
+}
+
+proc string proccessConnection ( string $connectionNode )
+{
+	string $type = `nodeType $connectionNode` ;
+	string $name = "" ;
+	
+	switch ( $type )
+	{
+		case "file" :
+			$name = findAndNameFileNodeName ( $connectionNode ) ;
+			break ;
+		
+		default :
+			$name = "" ;
+			break ;
+		
+	}
+	
+	return $name ;
+}
+
+proc string processVrayMtlShader ( string $shader )
+{
+	string $name = "" ;
+	
+	//check out color attributes.
+	if ( attributeExists ( "color" , $shader ) )
+	{
+		string $colorConnection[] = `listConnections -d off  ( $shader + ".color" )` ;
+		
+		if ( size ( $colorConnection ) != 0 )
+		{
+			$name = proccessConnection ( $colorConnection[0] ) ;
+		}
+		else
+		{
+			// no connections grab color
+			$name = grabClosestColor ( `getAttr ( $shader + ".color" )` ) ;        
+		}
+	}
+	
+	//check if the texture is refractive if its glass (this is only for VRAY materials
+	if ( attributeExists ( "refractionColor" , $shader ) ) //
+	{
+		float $refractColor [] = `getAttr ($shader + ".refractionColor" )` ;
+		float $opacity [] = `getAttr ($shader + ".opacityMap" )` ;
+		float $refractColorAmount  = `getAttr ($shader + ".refractionColorAmount" )` ;
+		
+		if ( $refractColor [0] > .3 && $refractColor [1] > .3 && $refractColor [2] > .3 && $refractColorAmount > .3 ) //its refractive
+		{
+			$name = "Glass_" + $name ;
+		}
+		else if ( $opacity [0] < .4 && $opacity [1] < .4 && $opacity [2] < .4  ) //its TRANSPARENT
+		{
+			$name = "Transparent_" + $name ;
+		}
+	}
+	else if ( attributeExists ( "reflectionColor" , $shader ) )//check if the texture is reflective /metal
+	{
+		float $refColor [] = `getAttr ($shader + ".reflectionColor" )` ;
+		float $refColorAmount  = `getAttr ($shader + ".reflectionColorAmount" )` ;
+		float $refHighlight  = `getAttr ($shader + ".hilightGlossiness" )` ;
+		float $refGloss  = `getAttr ($shader + ".reflectionGlossiness" )` ;
+
+
+		if ( $refColor [0] > .3 && $refColor [1] > .3 && $refColor [2] > .3 && $refColorAmount > .3 ) //its reflective
+		{
+			if ( $refHighlight < .8 && $refHighlight > .4 &&
+				$refGloss < .8 && $refGloss > .4 )
+			{
+				$name = "Metal_" + $name ;
+			}
+			else if ( $refHighlight > .4 && $refGloss < .4  )
+			{
+				$name = "Highlight_" + $name ;
+			}
+			else if ( $refHighlight < .4 && $refGloss > .4 )
+			{
+				$name = "Specular_" + $name ;
+			}
+			else
+			{
+				$name = "Reflect_" + $name ;
+			}
+		}
+	}
+	
+	return $name ;
+}
+
+
+proc string processSoftwareShader ( string $shader )
+{
+	string $name = "" ;
+	string $type = `nodeType $shader` ;
+		
+		
+	//check out color attributes.
+	if ( attributeExists ( "color" , $shader ) )
+	{
+		string $colorConnection[] = `listConnections -d off  ( $shader + ".color" )` ;
+		
+		if ( size ( $colorConnection ) != 0 )
+		{
+			$name = proccessConnection ( $colorConnection[0] ) ;
+		}
+		else
+		{
+			// no connections grab color
+			$name = grabClosestColor ( `getAttr ( $shader + ".color" )` ) ;        
+		}
+	}
+	
+	//check out outColor attributes.
+	if ( attributeExists ( "outColor" , $shader ) && $type == "surfaceShader" )
+	{
+		string $colorConnection[] = `listConnections -d off  ( $shader + ".outColor" )` ;
+		
+		if ( size ( $colorConnection ) != 0 )
+		{
+			$name = proccessConnection ( $colorConnection[0] ) ;
+		}
+		else
+		{
+			// no connections grab color
+			$name = grabClosestColor ( `getAttr ( $shader + ".outColor" )` ) ;        
+		}
+	}
+	
+	
+	switch ( $type )
+	{
+		case "surfaceShader" :
+			$name = "Matte_" + $name ;
+			break ;
+			
+		case "anisotropic" :
+		case "phong" :
+		case "lambert" :
+		case "phongE" :
+		case "blinn" :
+			$name = $name + "_" + $type ;
+			break ;
+			
+		default :
+			break ;
+	}
+	
+	return $name ;
+}
+
+proc processShaders ( string $shader )
+{
+	//figure out if we should rename shader, or if it already has a name
+	int $isntNamed = findIfDefaultNamed ( $shader ) ;
+
+	if ( $isntNamed == 1 )
+	{
+		print ( "\nrenaming - " + $shader ) ;
+		
+		string $type = `nodeType $shader` ;
+		string $name = "" ;
+		
+		switch ( $type )
+		{
+			case "VRayMtl" :
+				$name = processVrayMtlShader ( $shader ) ;
+				break ;
+				
+			case "anisotropic" :
+			case "phong" :
+			case "lambert" :
+			case "phongE" :
+			case "surfaceShader" :
+			case "blinn" :
+				$name = processSoftwareShader ( $shader ) ;
+				break ;
+				
+			default :
+				warning ( "\n  --  Not supported shader type: " + $shader ) ;
+				break ;
+		}
+		
+		if ( $name != "" )
+		{
+			rename $shader $name ;
+		}		
+	}
+}
+
+
+global proc renameMeditechShaders ( )
+{
+	string $shaders[] = `ls -mat -sl` ;
+	
+	if ( size ( $shaders ) == 0 )
+	{
+		string $result = `confirmDialog -title "No Shader Selected" -message "No Shaders Selected, process all?"
+                -button "Yes" -button "No" -defaultButton "No"
+                -cancelButton "No" -dismissString "No" `;
+				
+		if ( $result == "Yes" )
+		{
+			$shaders = `ls -mat` ;
+		}
+	}
+	
+	for ( $i in $shaders )
+	{
+		processShaders ( $i ) ;	
+	}
+}

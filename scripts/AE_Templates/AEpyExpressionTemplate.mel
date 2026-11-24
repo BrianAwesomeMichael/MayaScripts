@@ -1,0 +1,1111 @@
+global string $sArrInNodeSelItems_pyExpression[];
+global string $sArrInFloatSelItems_pyExpression[];
+global string $sArrInVectorSelItems_pyExpression[];
+global string $sArrInMatrixSelItems_pyExpression[];
+global string $sArrOutFloatSelItems_pyExpression[];
+global string $sArrOutVectorSelItems_pyExpression[];
+global string $sArrOutMatrixSelItems_pyExpression[];
+
+global proc AEpyExpressionTemplate(string $sNode)
+{
+	editorTemplate -beginScrollLayout;
+	editorTemplate -label "Time" -addControl "time";
+	editorTemplate -beginLayout "Input Mesh" -collapse 1;
+		editorTemplate -ccu "createLayoutInMesh_pyExpression" "replaceLayoutInMesh_pyExpression" "inMesh" "Input Mesh";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Input Color (Texture)" -collapse 1;
+		editorTemplate -label "Input Color (Texture)" -addControl "inColor";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Input Node" -collapse 1;
+		editorTemplate -ccu "pyExpression_createInputNodeManagerLayout" "pyExpression_replaceInputNodeManagerLayout" "N" "Input Node";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Input Float" -collapse 1;
+		editorTemplate -ccu "pyExpression_createInputFloatManagerLayout" "pyExpression_replaceInputFloatManagerLayout" "F" "Input Float";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Input Vector" -collapse 1;
+		editorTemplate -ccu "pyExpression_createInputVectorManagerLayout" "pyExpression_replaceInputVectorManagerLayout" "V" "Input Vector";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Input Matrix" -collapse 1;
+		editorTemplate -ccu "pyExpression_createInputMatrixManagerLayout" "pyExpression_replaceInputMatrixManagerLayout" "M" "Input Matrix";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Output Float" -collapse 1;
+		editorTemplate -ccu "pyExpression_createOutputFloatManagerLayout" "pyExpression_replaceOutputFloatManagerLayout" "OF" "Output Float";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Output Vector" -collapse 1;
+		editorTemplate -ccu "pyExpression_createOutputVectorManagerLayout" "pyExpression_replaceOutputVectorManagerLayout" "OV" "Output Vector";
+	editorTemplate -endLayout;
+	editorTemplate -beginLayout "Output Matrix" -collapse 1;
+		editorTemplate -ccu "pyExpression_createOutputMatrixManagerLayout" "pyExpression_replaceOutputMatrixManagerLayout" "OM" "Output Matrix";
+	editorTemplate -endLayout;
+	editorTemplate -ccu "pyExpression_createExpressionLayout" "pyExpression_replaceExpressionLayout" "expression" "Expression";
+//	editorTemplate -endScrollLayout;
+
+	editorTemplate -suppress "expression";
+	editorTemplate -suppress "notes";
+	editorTemplate -suppress "caching";
+	editorTemplate -suppress "nodeState";
+	editorTemplate -suppress "time";
+	editorTemplate -suppress "N";
+	editorTemplate -suppress "F";
+	editorTemplate -suppress "V";
+	editorTemplate -suppress "M";
+	editorTemplate -suppress "OF";
+	editorTemplate -suppress "OV";
+	editorTemplate -suppress "OM";
+
+	string $sNotes = `getAttr ($sNode+".notes")`;
+	print $sNotes;
+}
+
+// ================
+// ================
+// ================
+global proc pyExpression_createInputNodeManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_inputNodeManagerLayout;
+	columnLayout -adj 1 "pyExpression_inputNodeManagerLayout";
+		textScrollList -ams 1 -nr 15 tsl_N_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField -tx "message" tf_N_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_attr_pyExpression(\""+$sNode+"\", \"N\")");
+			button -l "rem selection" -c ("rem_attr_pyExpression(\""+$sNode+"\", \"N\")");
+			button -l "move up" -c ("moveUp_attr_pyExpression(\""+$sNode+"\", \"N\")");
+			button -l "move down" -c ("moveDown_attr_pyExpression(\""+$sNode+"\", \"N\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrInNodeSelItems_pyExpression[];
+	$sArrInNodeSelItems_pyExpression = {};
+
+	update_attr_pyExpression($sNode, "N");
+}
+
+global proc pyExpression_replaceInputNodeManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_inputNodeManagerLayout";
+	pyExpression_createInputNodeManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc pyExpression_createInputFloatManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	columnLayout -adj 1 "pyExpression_inputFloatManagerLayout";
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_inputFloatManagerLayout;
+		textScrollList -ams 1 -nr 15 tsl_F_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField tf_F_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_attr_pyExpression(\""+$sNode+"\", \"F\")");
+			button -l "rem selection" -c ("rem_attr_pyExpression(\""+$sNode+"\", \"F\")");
+			button -l "move up" -c ("moveUp_attr_pyExpression(\""+$sNode+"\", \"F\")");
+			button -l "move down" -c ("moveDown_attr_pyExpression(\""+$sNode+"\", \"F\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrInFloatSelItems_pyExpression[];
+	$sArrInFloatSelItems_pyExpression = {};
+
+	update_attr_pyExpression($sNode, "F");
+}
+
+global proc pyExpression_replaceInputFloatManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_inputFloatManagerLayout";
+	pyExpression_createInputFloatManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc pyExpression_createInputVectorManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	columnLayout -adj 1 "pyExpression_inputVectorManagerLayout";
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_inputVectorManagerLayout;
+		textScrollList -ams 1 -nr 15 tsl_V_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField tf_V_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_attr_pyExpression(\""+$sNode+"\", \"V\")");
+			button -l "rem selection" -c ("rem_attr_pyExpression(\""+$sNode+"\", \"V\")");
+			button -l "move up" -c ("moveUp_attr_pyExpression(\""+$sNode+"\", \"V\")");
+			button -l "move down" -c ("moveDown_attr_pyExpression(\""+$sNode+"\", \"V\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrInVectorSelItems_pyExpression[];
+	$sArrInVectorSelItems_pyExpression = {};
+
+	update_attr_pyExpression($sNode, "V");
+}
+
+global proc pyExpression_replaceInputVectorManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_inputVectorManagerLayout";
+	pyExpression_createInputVectorManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc pyExpression_createInputMatrixManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	columnLayout -adj 1 "pyExpression_inputMatrixManagerLayout";
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_inputMatrixManagerLayout;
+		textScrollList -ams 1 -nr 15 tsl_M_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField -tx "worldMatrix" tf_M_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_attr_pyExpression(\""+$sNode+"\", \"M\")");
+			button -l "rem selection" -c ("rem_attr_pyExpression(\""+$sNode+"\", \"M\")");
+			button -l "move up" -c ("moveUp_attr_pyExpression(\""+$sNode+"\", \"M\")");
+			button -l "move down" -c ("moveDown_attr_pyExpression(\""+$sNode+"\", \"M\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrInMatrixSelItems_pyExpression[];
+	$sArrInMatrixSelItems_pyExpression = {};
+
+	update_attr_pyExpression($sNode, "M");
+}
+
+global proc pyExpression_replaceInputMatrixManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_inputMatrixManagerLayout";
+	pyExpression_createInputMatrixManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc pyExpression_createOutputFloatManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	columnLayout -adj 1 "pyExpression_outputFloatManagerLayout";
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_outputFloatManagerLayout;
+		textScrollList -ams 1 -nr 15 tsl_OF_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField tf_OF_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_outAttr_pyExpression(\""+$sNode+"\", \"OF\")");
+			button -l "rem selection" -c ("rem_outAttr_pyExpression(\""+$sNode+"\", \"OF\")");
+			button -l "move up" -c ("moveUp_outAttr_pyExpression(\""+$sNode+"\", \"OF\")");
+			button -l "move down" -c ("moveDown_outAttr_pyExpression(\""+$sNode+"\", \"OF\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrOutFloatSelItems_pyExpression[];
+	$sArrOutFloatSelItems_pyExpression = {};
+
+	update_outAttr_pyExpression($sNode, "OF");
+}
+
+global proc pyExpression_replaceOutputFloatManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_outputFloatManagerLayout";
+	pyExpression_createOutputFloatManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc pyExpression_createOutputVectorManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	columnLayout -adj 1 "pyExpression_outputVectorManagerLayout";
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_outputVectorManagerLayout;
+		textScrollList -ams 1 -nr 15 tsl_OV_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField tf_OV_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_outAttr_pyExpression(\""+$sNode+"\", \"OV\")");
+			button -l "rem selection" -c ("rem_outAttr_pyExpression(\""+$sNode+"\", \"OV\")");
+			button -l "move up" -c ("moveUp_outAttr_pyExpression(\""+$sNode+"\", \"OV\")");
+			button -l "move down" -c ("moveDown_outAttr_pyExpression(\""+$sNode+"\", \"OV\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrOutVectorSelItems_pyExpression[];
+	$sArrOutVectorSelItems_pyExpression = {};
+
+	update_outAttr_pyExpression($sNode, "OV");
+}
+
+global proc pyExpression_replaceOutputVectorManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_outputVectorManagerLayout";
+	pyExpression_createOutputVectorManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc pyExpression_createOutputMatrixManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	columnLayout -adj 1 "pyExpression_outputMatrixManagerLayout";
+	//rowColumnLayout -nc 1 -cw 1 360 pyExpression_outputMatrixManagerLayout;
+		textScrollList -ams 1 -nr 15 tsl_OM_pyExpression;
+		rowColumnLayout -nc 2 -cw 1 160 -cw 2 200;
+			text -l "attribute to connect:" -al "right";
+			textField tf_OM_pyExpression;
+		setParent ..;
+		rowColumnLayout -nc 4 -cw 1 90 -cw 2 90 -cw 3 90 -cw 4 90;
+			button -l "add selection" -c ("add_outAttr_pyExpression(\""+$sNode+"\", \"OM\")");
+			button -l "rem selection" -c ("rem_outAttr_pyExpression(\""+$sNode+"\", \"OM\")");
+			button -l "move up" -c ("moveUp_outAttr_pyExpression(\""+$sNode+"\", \"OM\")");
+			button -l "move down" -c ("moveDown_outAttr_pyExpression(\""+$sNode+"\", \"OM\")");
+		setParent ..;
+	setParent ..;
+
+	global string $sArrOutMatrixSelItems_pyExpression[];
+	$sArrOutMatrixSelItems_pyExpression = {};
+
+	update_outAttr_pyExpression($sNode, "OM");
+}
+
+global proc pyExpression_replaceOutputMatrixManagerLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_outputMatrixManagerLayout";
+	pyExpression_createOutputMatrixManagerLayout($sNodeAttr, $sNodeLongAttr);
+};
+
+global proc compress_attr_pyExpression(string $sNode, string $sCompAttr)
+{
+	string $sArrInConn[];
+	string $sArrAttr[] = `listAttr -m ($sNode+"."+$sCompAttr)`;
+	for($sAttr in $sArrAttr)
+	{
+		if(gmatch($sAttr, "*.*") == 1) continue;
+		string $sArrConn[] = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sAttr)`;
+		if(size($sArrConn) == 0) continue;
+		string $sArrConn2[] = `listConnections -s 0 -d 1 -p 1 $sArrConn[0]`;
+		for($sConn2 in $sArrConn2)
+		{
+			string $sArrBuffer[];
+			tokenize $sConn2 "." $sArrBuffer;
+			if($sArrBuffer[0] != $sNode) continue;
+			disconnectAttr $sArrConn[0] ($sNode+"."+$sAttr);
+			$sArrInConn[size($sArrInConn)] = $sArrConn[0];
+			break;
+		}
+	}
+
+	for($i = 0; $i < size($sArrInConn); ++$i)
+		connectAttr $sArrInConn[$i] ($sNode+"."+$sCompAttr+"["+(string)$i+"]");
+}
+
+global proc update_attr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	compress_attr_pyExpression($sNode, $sCompAttr);
+
+	// rebuild the list by going through the input connections
+	// stop at the first attribute that has no input connection
+	int $nId;
+	textScrollList -e -ra ("tsl_"+$sCompAttr+"_pyExpression");
+	string $sArrAttr[] = `listAttr -m ($sNode+"."+$sCompAttr)`;
+	for($i = 0; $i < size($sArrAttr); ++$i)
+	{
+		if(gmatch($sArrAttr[$i], "*.*") == 1) continue;
+		string $sArrConn[] = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sArrAttr[$i])`;
+		if(size($sArrConn) == 0) continue;
+		textScrollList -e -a ("["+(string)$nId+"] "+$sArrConn[0]) ("tsl_"+$sCompAttr+"_pyExpression");
+		$nId++;
+	}
+
+	// restore selection if possible
+	if($sCompAttr == "N")
+	{
+		global string $sArrInNodeSelItems_pyExpression[];
+		if(size($sArrInNodeSelItems_pyExpression) > 0)
+//			textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+//		else
+		{
+			for($sItem in $sArrInNodeSelItems_pyExpression)
+				textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+		}
+	}
+	else if($sCompAttr == "F")
+	{
+		global string $sArrInFloatSelItems_pyExpression[];
+		if(size($sArrInFloatSelItems_pyExpression) > 0)
+//			textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+//		else
+		{
+			for($sItem in $sArrInFloatSelItems_pyExpression)
+				textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+		}
+	}
+	else if($sCompAttr == "V")
+	{
+		global string $sArrInVectorSelItems_pyExpression[];
+		if(size($sArrInVectorSelItems_pyExpression) > 0)
+//			textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+//		else
+		{
+			for($sItem in $sArrInVectorSelItems_pyExpression)
+				textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+		}
+	}
+	else if($sCompAttr == "M")
+	{
+		global string $sArrInMatrixSelItems_pyExpression[];
+		if(size($sArrInMatrixSelItems_pyExpression) > 0)
+//			textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+//		else
+		{
+			for($sItem in $sArrInMatrixSelItems_pyExpression)
+				textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+		}
+	}
+}
+
+global proc add_attr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+	if(`textField -q -ex ("tf_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	if($sCompAttr == "N")
+	{
+		global string $sArrInNodeSelItems_pyExpression[];
+		$sArrInNodeSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	}
+	else if($sCompAttr == "F")
+	{
+		global string $sArrInFloatSelItems_pyExpression[];
+		$sArrInFloatSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	}
+	else if($sCompAttr == "V")
+	{
+		global string $sArrInVectorSelItems_pyExpression[];
+		$sArrInVectorSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	}
+	else if($sCompAttr == "M")
+	{
+		global string $sArrInMatrixSelItems_pyExpression[];
+		$sArrInMatrixSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	}
+
+	// which attribute to connect ?
+	string $sArrBuffer[];
+	string $sAttr = strip(`textField -q -tx ("tf_"+$sCompAttr+"_pyExpression")`);
+	tokenize $sAttr " " $sArrBuffer;
+	$sAttr = $sArrBuffer[0];
+	if($sAttr == "")
+	{
+		warning ($sNode+": Text field \"attribute to connect\" is empty.");
+		return;
+	}
+
+	// find the id of the first attribute that has no input connection
+	int $nId;
+	$sArrBuffer = `listAttr -m ($sNode+"."+$sCompAttr)`;
+	if(size($sArrBuffer) == 0)
+		$nId = 0;
+	else
+	{
+		for($i = 0; $i < size($sArrBuffer); ++$i)
+		{
+			if(gmatch($sArrBuffer[$i], "*.*") == 1) continue;
+			if(size(`listConnections -s 1 -d 0 ($sNode+"."+$sArrBuffer[$i])`) == 0) continue;
+			string $sArrBuffer2[];
+			tokenize $sArrBuffer[$i] "[" $sArrBuffer2;
+			tokenize $sArrBuffer2[1] "]" $sArrBuffer2;
+			$nId = (int)$sArrBuffer2[0];
+		}
+		$nId++;
+	}
+
+	// connect the provided attribute for each selected node to attribute inside the provided $sCompAttr attribute of this node
+	string $sArrNodes[] = `ls -sl`;
+	for($i = 0; $i < size($sArrNodes)-1; ++$i)
+	{
+		if(size(`listAttr ($sArrNodes[$i]+"."+$sAttr)`) == 0) continue;
+		connectAttr ($sArrNodes[$i]+"."+$sAttr) ($sNode+"."+$sCompAttr+"["+(string)$nId+"]");
+		$nId++;
+	}
+
+	// refresh the list
+	update_attr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc rem_attr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	string $sArrRemItems[];
+	string $sArrBuffer[] = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	for($sBuffer in $sArrBuffer)
+	{
+		string $sArrBuffer2[];
+		tokenize $sBuffer "[" $sArrBuffer2;
+		tokenize $sArrBuffer2[0] "]" $sArrBuffer2;
+		string $sId = $sArrBuffer2[0];
+		$sArrBuffer2 = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sCompAttr+"["+$sId+"]")`;
+		if(size($sArrBuffer2) == 0) continue;
+		disconnectAttr $sArrBuffer2[0] ($sNode+"."+$sCompAttr+"["+$sId+"]");
+		$sArrRemItems[size($sArrRemItems)] = $sBuffer;
+	}
+
+	// remove the disconnected items (attributes) from the selection list
+	if($sCompAttr == "N")
+	{
+		global string $sArrInNodeSelItems_pyExpression[];
+		$sArrInNodeSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrInNodeSelItems_pyExpression);
+	}
+	else if($sCompAttr == "F")
+	{
+		global string $sArrInFloatSelItems_pyExpression[];
+		$sArrInFloatSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrInFloatSelItems_pyExpression);
+	}
+	else if($sCompAttr == "V")
+	{
+		global string $sArrInVectorSelItems_pyExpression[];
+		$sArrInVectorSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrInVectorSelItems_pyExpression);
+	}
+	else if($sCompAttr == "M")
+	{
+		global string $sArrInMatrixSelItems_pyExpression[];
+		$sArrInMatrixSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrInMatrixSelItems_pyExpression);
+	}
+
+	// refresh the list
+	update_attr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc moveUp_attr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	// clear up the selection list buffer
+    global string $sArrInNodeSelItems_pyExpression[];
+    global string $sArrInFloatSelItems_pyExpression[];
+    global string $sArrInVectorSelItems_pyExpression[];
+    global string $sArrInMatrixSelItems_pyExpression[];
+    if($sCompAttr == "N")
+		$sArrInNodeSelItems_pyExpression = {};
+	else if($sCompAttr == "F")
+        $sArrInFloatSelItems_pyExpression = {};
+	else if($sCompAttr == "V")
+		$sArrInVectorSelItems_pyExpression = {};
+	else if($sCompAttr == "M")
+		$sArrInMatrixSelItems_pyExpression = {};
+
+	// go through the selected items and reconnect the attributes
+	// they represent to simulate "move up" behavior
+	string $sArrItems[] = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	for($sItem in $sArrItems)
+	{
+		string $sArrBuffer[];
+		tokenize $sItem "[" $sArrBuffer;
+		tokenize $sArrBuffer[0] "]" $sArrBuffer;
+		string $sId = $sArrBuffer[0];
+		if($sId == "0") continue;
+		string $sPrevId = (string)((int)$sId - 1);
+
+		string $sConn;
+		$sArrBuffer = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sCompAttr+"["+$sId+"]")`;
+		if(size($sArrBuffer) == 0) continue;
+		$sConn = $sArrBuffer[0];
+		$sArrBuffer = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sCompAttr+"["+$sPrevId+"]")`;
+		if(size($sArrBuffer) > 0)
+			disconnectAttr $sArrBuffer[0] ($sNode+"."+$sCompAttr+"["+$sPrevId+"]");
+
+		disconnectAttr $sConn ($sNode+"."+$sCompAttr+"["+$sId+"]");
+		connectAttr $sConn ($sNode+"."+$sCompAttr+"["+$sPrevId+"]");
+		if(size($sArrBuffer) > 0)
+			connectAttr $sArrBuffer[0] ($sNode+"."+$sCompAttr+"["+$sId+"]");
+		if($sCompAttr == "N")
+			$sArrInNodeSelItems_pyExpression[size($sArrInNodeSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+		else if($sCompAttr == "F")
+			$sArrInFloatSelItems_pyExpression[size($sArrInFloatSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+		else if($sCompAttr == "V")
+			$sArrInVectorSelItems_pyExpression[size($sArrInVectorSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+		else if($sCompAttr == "M")
+			$sArrInMatrixSelItems_pyExpression[size($sArrInMatrixSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+	}
+
+	// refresh the list
+	update_attr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc moveDown_attr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	// go through the selected items and reconnect the attributes
+	// they represent to simulate "move down" behavior
+	string $sArrSelItems[];
+	int $nNumItems = `textScrollList -q -ni ("tsl_"+$sCompAttr+"_pyExpression")`;
+	string $sArrItems[] = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	for($i = size($sArrItems)-1; $i >= 0; --$i)
+	{
+		string $sItem = $sArrItems[$i];
+
+		string $sArrBuffer[];
+		tokenize $sItem "[" $sArrBuffer;
+		tokenize $sArrBuffer[0] "]" $sArrBuffer;
+		string $sId = $sArrBuffer[0];
+		if((int)$sId == $nNumItems - 1) continue;
+		string $sNextId = (string)((int)$sId + 1);
+
+		string $sConn;
+		$sArrBuffer = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sCompAttr+"["+$sId+"]")`;
+		if(size($sArrBuffer) == 0) continue;
+		$sConn = $sArrBuffer[0];
+		$sArrBuffer = `listConnections -s 1 -d 0 -p 1 ($sNode+"."+$sCompAttr+"["+$sNextId+"]")`;
+		if(size($sArrBuffer) > 0)
+			disconnectAttr $sArrBuffer[0] ($sNode+"."+$sCompAttr+"["+$sNextId+"]");
+
+		disconnectAttr $sConn ($sNode+"."+$sCompAttr+"["+$sId+"]");
+		connectAttr $sConn ($sNode+"."+$sCompAttr+"["+$sNextId+"]");
+		if(size($sArrBuffer) > 0)
+			connectAttr $sArrBuffer[0] ($sNode+"."+$sCompAttr+"["+$sId+"]");
+		$sArrSelItems[size($sArrSelItems)] = "["+$sNextId+"] "+$sConn;
+	}
+
+	// update the selection list buffer
+	if(size($sArrSelItems) > 0)
+	{
+		if($sCompAttr == "N")
+		{
+			global string $sArrInVectorSelItems_pyExpression[];
+			$sArrInVectorSelItems_pyExpression = $sArrSelItems;
+		}
+		else if($sCompAttr == "F")
+		{
+			global string $sArrInFloatSelItems_pyExpression[];
+			$sArrInFloatSelItems_pyExpression = $sArrSelItems;
+		}
+		else if($sCompAttr == "V")
+		{
+			global string $sArrInVectorSelItems_pyExpression[];
+			$sArrInVectorSelItems_pyExpression = $sArrSelItems;
+		}
+		else if($sCompAttr == "M")
+		{
+			global string $sArrInMatrixSelItems_pyExpression[];
+			$sArrInMatrixSelItems_pyExpression = $sArrSelItems;
+		}
+	}
+
+	// refresh the list
+	update_attr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc compress_outAttr_pyExpression(string $sNode, string $sCompAttr)
+{
+	string $sArrInConn[];
+	string $sArrAttr[] = `listAttr -m ($sNode+"."+$sCompAttr)`;
+	for($sAttr in $sArrAttr)
+	{
+		if(gmatch($sAttr, "*.*") == 1) continue;
+		string $sArrConn[] = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sAttr)`;
+		if(size($sArrConn) == 0) continue;
+		string $sArrConn2[] = `listConnections -s 1 -d 0 -p 1 $sArrConn[0]`;
+		for($sConn2 in $sArrConn2)
+		{
+			string $sArrBuffer[];
+			tokenize $sConn2 "." $sArrBuffer;
+			if($sArrBuffer[0] != $sNode) continue;
+			disconnectAttr ($sNode+"."+$sAttr) $sArrConn[0];
+			$sArrInConn[size($sArrInConn)] = $sArrConn[0];
+			break;
+		}
+	}
+
+	for($i = 0; $i < size($sArrInConn); ++$i)
+		connectAttr ($sNode+"."+$sCompAttr+"["+(string)$i+"]") $sArrInConn[$i];
+}
+
+global proc update_outAttr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	compress_outAttr_pyExpression($sNode, $sCompAttr);
+
+	// rebuild the list by going through the input connections
+	// stop at the first attribute that has no input connection
+	int $nId;
+	textScrollList -e -ra ("tsl_"+$sCompAttr+"_pyExpression");
+	string $sArrAttr[] = `listAttr -m ($sNode+"."+$sCompAttr)`;
+	for($i = 0; $i < size($sArrAttr); ++$i)
+	{
+		if(gmatch($sArrAttr[$i], "*.*") == 1) continue;
+		string $sArrConn[] = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sArrAttr[$i])`;
+		if(size($sArrConn) == 0) continue;
+		textScrollList -e -a ("["+(string)$nId+"] "+$sArrConn[0]) ("tsl_"+$sCompAttr+"_pyExpression");
+		$nId++;
+	}
+
+	// restore selection if possible
+    if($sCompAttr == "OF")
+    {
+        global string $sArrOutFloatSelItems_pyExpression[];
+        if(size($sArrOutFloatSelItems_pyExpression) > 0)
+//            textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+//        else
+        {
+            for($sItem in $sArrOutFloatSelItems_pyExpression)
+                textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+        }
+    }
+    else if($sCompAttr == "OV")
+    {
+        global string $sArrOutVectorSelItems_pyExpression[];
+        if(size($sArrOutVectorSelItems_pyExpression) > 0)
+ //           textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+ //       else
+        {
+            for($sItem in $sArrOutVectorSelItems_pyExpression)
+                textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+        }
+    }
+    else if($sCompAttr == "OM")
+    {
+        global string $sArrOutMatrixSelItems_pyExpression[];
+        if(size($sArrOutMatrixSelItems_pyExpression) > 0)
+//            textScrollList -e -sii 1 ("tsl_"+$sCompAttr+"_pyExpression");
+//        else
+        {
+            for($sItem in $sArrOutMatrixSelItems_pyExpression)
+                textScrollList -e -si $sItem ("tsl_"+$sCompAttr+"_pyExpression");
+        }
+    }
+}
+
+global proc add_outAttr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+	if(`textField -q -ex ("tf_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+    if($sCompAttr == "OF")
+    {
+        global string $sArrOutFloatSelItems_pyExpression[];
+        $sArrOutVectorSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+    }
+    else if($sCompAttr == "OV")
+    {
+        global string $sArrOutVectorSelItems_pyExpression[];
+        $sArrOutVectorSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+    }
+    else if($sCompAttr == "OM")
+    {
+        global string $sArrOutMatrixSelItems_pyExpression[];
+        $sArrOutMatrixSelItems_pyExpression = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+    }
+
+	// which attribute to connect ?
+	string $sArrBuffer[];
+	string $sAttr = strip(`textField -q -tx ("tf_"+$sCompAttr+"_pyExpression")`);
+	tokenize $sAttr " " $sArrBuffer;
+	$sAttr = $sArrBuffer[0];
+	if($sAttr == "")
+	{
+		warning ($sNode+": Text field \"attribute to connect\" is empty.");
+		return;
+	}
+
+	// find the id of the first attribute that has no input connection
+	int $nId;
+	$sArrBuffer = `listAttr -m ($sNode+"."+$sCompAttr)`;
+	if(size($sArrBuffer) == 0)
+		$nId = 0;
+	else
+	{
+		for($i = 0; $i < size($sArrBuffer); ++$i)
+		{
+			if(gmatch($sArrBuffer[$i], "*.*") == 1) continue;
+			if(size(`listConnections -s 0 -d 1 ($sNode+"."+$sArrBuffer[$i])`) == 0) continue;
+			string $sArrBuffer2[];
+			tokenize $sArrBuffer[$i] "[" $sArrBuffer2;
+			tokenize $sArrBuffer2[1] "]" $sArrBuffer2;
+			$nId = (int)$sArrBuffer2[0];
+		}
+		$nId++;
+	}
+
+	// connect the provided attribute for each selected node to attribute inside the provided $sCompAttr attribute of this node
+	string $sArrNodes[] = `ls -sl`;
+	for($i = 0; $i < size($sArrNodes)-1; ++$i)
+	{
+		if(size(`listAttr ($sArrNodes[$i]+"."+$sAttr)`) == 0) continue;
+		connectAttr ($sNode+"."+$sCompAttr+"["+(string)$nId+"]") ($sArrNodes[$i]+"."+$sAttr);
+		$nId++;
+	}
+
+	// refresh the list
+	update_outAttr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc rem_outAttr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	string $sArrRemItems[];
+	string $sArrBuffer[] = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	for($sBuffer in $sArrBuffer)
+	{
+		string $sArrBuffer2[];
+		tokenize $sBuffer "[" $sArrBuffer2;
+		tokenize $sArrBuffer2[0] "]" $sArrBuffer2;
+		string $sId = $sArrBuffer2[0];
+		$sArrBuffer2 = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sCompAttr+"["+$sId+"]")`;
+		if(size($sArrBuffer2) == 0) continue;
+		disconnectAttr ($sNode+"."+$sCompAttr+"["+$sId+"]") $sArrBuffer2[0];
+		$sArrRemItems[size($sArrRemItems)] = $sBuffer;
+	}
+
+	// remove the disconnected items (attributes) from the selection list
+    if($sCompAttr == "OF")
+    {
+        global string $sArrOutFloatSelItems_pyExpression[];
+        $sArrOutFloatSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrOutFloatSelItems_pyExpression);
+    }
+    else if($sCompAttr == "OV")
+    {
+        global string $sArrOutVectorSelItems_pyExpression[];
+        $sArrOutVectorSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrOutVectorSelItems_pyExpression);
+    }
+    else if($sCompAttr == "OM")
+    {
+        global string $sArrOutMatrixSelItems_pyExpression[];
+        $sArrOutMatrixSelItems_pyExpression = stringArrayRemove($sArrRemItems, $sArrOutMatrixSelItems_pyExpression);
+    }
+
+	// refresh the list
+	update_outAttr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc moveUp_outAttr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	// clear up the selection list buffer
+    global string $sArrOutFloatSelItems_pyExpression[];
+    global string $sArrOutVectorSelItems_pyExpression[];
+    global string $sArrOutMatrixSelItems_pyExpression[];
+    if($sCompAttr == "OF")
+        $sArrOutVectorSelItems_pyExpression = {};
+    else if($sCompAttr == "OV")
+        $sArrOutVectorSelItems_pyExpression = {};
+    else if($sCompAttr == "OM")
+        $sArrOutMatrixSelItems_pyExpression = {};
+
+	// go through the selected items and reconnect the attributes
+	// they represent to simulate "move up" behavior
+	string $sArrItems[] = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	for($sItem in $sArrItems)
+	{
+		string $sArrBuffer[];
+		tokenize $sItem "[" $sArrBuffer;
+		tokenize $sArrBuffer[0] "]" $sArrBuffer;
+		string $sId = $sArrBuffer[0];
+		if($sId == "0") continue;
+		string $sPrevId = (string)((int)$sId - 1);
+
+		string $sConn;
+		$sArrBuffer = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sCompAttr+"["+$sId+"]")`;
+		if(size($sArrBuffer) == 0) continue;
+		$sConn = $sArrBuffer[0];
+		$sArrBuffer = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sCompAttr+"["+$sPrevId+"]")`;
+		if(size($sArrBuffer) > 0)
+			disconnectAttr ($sNode+"."+$sCompAttr+"["+$sPrevId+"]") $sArrBuffer[0];
+
+		disconnectAttr ($sNode+"."+$sCompAttr+"["+$sId+"]") $sConn;
+		connectAttr ($sNode+"."+$sCompAttr+"["+$sPrevId+"]") $sConn;
+		if(size($sArrBuffer) > 0)
+			connectAttr ($sNode+"."+$sCompAttr+"["+$sId+"]") $sArrBuffer[0];
+        if($sCompAttr == "OF")
+            $sArrOutFloatSelItems_pyExpression[size($sArrOutFloatSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+        else if($sCompAttr == "OV")
+            $sArrOutVectorSelItems_pyExpression[size($sArrOutVectorSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+        else if($sCompAttr == "OM")
+            $sArrOutMatrixSelItems_pyExpression[size($sArrOutMatrixSelItems_pyExpression)] = "["+$sPrevId+"] "+$sConn;
+	}
+
+	// refresh the list
+	update_outAttr_pyExpression($sNode, $sCompAttr);
+}
+
+global proc moveDown_outAttr_pyExpression(string $sNode, string $sCompAttr)
+{
+	// if UI elements not available - quit
+	if(`textScrollList -q -ex ("tsl_"+$sCompAttr+"_pyExpression")` == 0) return;
+
+	// go through the selected items and reconnect the attributes
+	// they represent to simulate "move down" behavior
+	string $sArrSelItems[];
+	int $nNumItems = `textScrollList -q -ni ("tsl_"+$sCompAttr+"_pyExpression")`;
+	string $sArrItems[] = `textScrollList -q -si ("tsl_"+$sCompAttr+"_pyExpression")`;
+	for($i = size($sArrItems)-1; $i >= 0; --$i)
+	{
+		string $sItem = $sArrItems[$i];
+
+		string $sArrBuffer[];
+		tokenize $sItem "[" $sArrBuffer;
+		tokenize $sArrBuffer[0] "]" $sArrBuffer;
+		string $sId = $sArrBuffer[0];
+		if((int)$sId == $nNumItems - 1) continue;
+		string $sNextId = (string)((int)$sId + 1);
+
+		string $sConn;
+		$sArrBuffer = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sCompAttr+"["+$sId+"]")`;
+		if(size($sArrBuffer) == 0) continue;
+		$sConn = $sArrBuffer[0];
+		$sArrBuffer = `listConnections -s 0 -d 1 -p 1 ($sNode+"."+$sCompAttr+"["+$sNextId+"]")`;
+		if(size($sArrBuffer) > 0)
+			disconnectAttr ($sNode+"."+$sCompAttr+"["+$sNextId+"]") $sArrBuffer[0];
+
+		disconnectAttr ($sNode+"."+$sCompAttr+"["+$sId+"]") $sConn;
+		connectAttr ($sNode+"."+$sCompAttr+"["+$sNextId+"]") $sConn;
+		if(size($sArrBuffer) > 0)
+			connectAttr ($sNode+"."+$sCompAttr+"["+$sId+"]") $sArrBuffer[0];
+		$sArrSelItems[size($sArrSelItems)] = "["+$sNextId+"] "+$sConn;
+	}
+
+	// update the selection list buffer
+	if(size($sArrSelItems) > 0)
+	{
+        if($sCompAttr == "OF")
+        {
+            global string $sArrOutFloatSelItems_pyExpression[];
+            $sArrOutFloatSelItems_pyExpression = $sArrSelItems;
+        }
+        else if($sCompAttr == "OV")
+        {
+            global string $sArrOutVectorSelItems_pyExpression[];
+            $sArrOutVectorSelItems_pyExpression = $sArrSelItems;
+        }
+        else if($sCompAttr == "OM")
+        {
+            global string $sArrOutMatrixSelItems_pyExpression[];
+            $sArrOutMatrixSelItems_pyExpression = $sArrSelItems;
+        }
+	}
+
+	// refresh the list
+	update_outAttr_pyExpression($sNode, $sCompAttr);
+}
+// ================
+// ================
+// ================
+
+global proc pyExpression_createExpressionLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+
+	string $sExpression = `getAttr ($sNode+"."+$sAttr)`;
+
+	columnLayout -adj 1 "pyExpression_expressionLayout";	
+		//string $parent = `columnLayout -q -parent "pyExpression_expressionLayout"`;
+		//string $parent = `columnLayout -q -parent $parent`;
+		//string $parent = `columnLayout -q -parent $parent`;
+		//int $h = `scrollLayout -q -h $parent`;
+		rowLayout -numberOfColumns 2 -adjustableColumn 1 -columnWidth2 80 20;
+			paneLayout -separatorMovedCommand "print \"hola\"" -configuration "single";
+
+			string $sScrollField = `scrollField -h 300 -wordWrap false -text $sExpression`;
+			string $sCmd = ("string $sText = `scrollField -q -text \""+$sScrollField+"\"`; setAttr \""+$sNode+"."+$sAttr+"\" -type \"string\" $sText;");
+			scrollField -e -bgc 1 1 1 -changeCommand $sCmd -keyPressCommand $sCmd -enterCommand $sCmd $sScrollField;
+			setParent .. ;
+
+			// create height buttons
+			columnLayout -adj 1;
+				symbolButton -image "arrowUp.xpm" -command ("int $h = `scrollField -q -h \""+ $sScrollField +"\"`;scrollField -e -h ($h-10) \""+ $sScrollField +"\"");
+				symbolButton -image "arrowDown.xpm" -command ("int $h = `scrollField -q -h \""+ $sScrollField +"\"`;scrollField -e -h ($h+10) \""+ $sScrollField +"\"");
+				setParent .. ;
+		setParent .. ;
+
+	button -l "Execute" -c ($sCmd + ";pyExpressionCmd " +$sNode) "pyExpression_executeButton";
+}
+
+global proc pyExpression_replaceExpressionLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -layout "pyExpression_expressionLayout";
+	pyExpression_createExpressionLayout($sNodeAttr, $sNodeLongAttr);
+}
+
+global proc pyExpression_createButton(string $sNodeAttr, string $sNodeLongAttr)
+{
+	// get node
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+}
+
+global proc pyExpression_replaceButton(string $sNodeAttr, string $sNodeLongAttr)
+{
+	deleteUI -control "pyExpression_executeButton";
+	pyExpression_createButton($sNodeAttr, $sNodeLongAttr);
+}
+
+global proc AEnewMessageMultiAddNewItem(string $sNode,string $sAttr)
+{
+	int $size = `getAttr -size ($sNode+"."+$sAttr)`;
+	connectAttr -f ($sNode+".message") ($sNode+"."+$sAttr+"["+$size+"]");
+	disconnectAttr ($sNode+".message") ($sNode+"."+$sAttr+"["+$size+"]");
+}
+
+global proc pyExpression_createMultiFloatLayout(string $sNodeAttr, string $sNodeLongAttr)
+{
+	string $buffer[];
+	tokenize $sNodeAttr "." $buffer;
+	string $sNode = $buffer[0];
+	string $sAttr = $buffer[1];
+	tokenize $sNodeLongAttr "." $buffer;
+	string $sLabel = $buffer[1];
+
+	string $columnLayout = `columnLayout -adj 1 -vis 0 "pyExpression_floatFrameLayout"`;
+	{
+		// "Add New Item" button
+		rowLayout -nc 2 ;
+		{
+			text -label "";
+			button -label (uiRes("m_AEnewNonNumericMulti.kAddNewItem")) -command ("AEnewNonNumericMultiAddNewItem(\"" + $sNode+"\",\""+$sAttr + "\")");
+			setParent ..;
+		}
+		// ADD ITEMS + (delete icon)
+		int $size = `getAttr -size ($sNode + "."+$sAttr )`;
+		for ( $i=0; $i<$size; $i++ )
+		{	
+			setUITemplate -pst attributeEditorMultiTemplate;
+			rowLayout -nc 3;
+			{
+				attrControlGrp -attribute ($sNode + "."+$sAttr + "["+$i+"]" );
+				symbolButton -image "smallTrash.xpm" -command ("AEremoveMultiElement " + ($sNode + "."+$sAttr + "["+$i+"]" ));
+				text -label "";
+				setParent .. ;
+			}
+			setUITemplate -ppt;
+		};
+		setParent .. ;
+	}
+	setParent .. ;
+	columnLayout -e -vis true $columnLayout;
+};
+
+global proc pyExpression_replaceMultiFloatLayout(string $sNodeAttr, string $sAttr)
+{
+	deleteUI -layout "pyExpression_floatFrameLayout";
+	pyExpression_createMultiFloatLayout($sNodeAttr,$sAttr);
+};
+
+global proc createLayoutInMesh_pyExpression(string $sNodeAttr, string $sAttrName)
+{
+	string $sArrLabel[];
+	tokenize $sAttrName "." $sArrLabel;
+	string $sArrNodes[] = `listConnections -s 1 -d 0 -p 1 $sNodeAttr`;
+
+	rowColumnLayout -nc 1 -cw 1 380 layoutInMesh_pyExpression;
+		rowColumnLayout -nc 3 -cw 1 145 -cw 2 210 -cw 3 25;
+			if(size($sArrNodes) > 0)
+			{
+				text -l ($sArrLabel[1]+" ") -al "right";
+				textField -tx $sArrNodes[0] -ed 0 tf_inMesh_pyExpression;
+				symbolButton -image "inArrow.xpm" -c ("select "+$sArrNodes[0]) sb_inMesh_pyExpression;
+			}
+			else
+			{
+				text -l ($sArrLabel[1]+" ") -al "right";
+				textField -tx "" -ed 0 tf_inMesh_pyExpression;
+				symbolButton -image "inArrow.xpm" -en 0 sb_inMesh_pyExpression;
+			}
+		setParent ..;
+
+		if(size($sArrNodes) > 0)
+			button -l "disconnect mesh node" -c ("disconnectInMesh_pyExpression(\""+$sNodeAttr+"\")") b_inMesh_pyExpression;
+		else
+			button -l "connect selected mesh node" -c ("connectInMesh_pyExpression(\""+$sArrNodes[0]+"\")") b_inMesh_pyExpression;
+	setParent ..;
+}
+
+global proc replaceLayoutInMesh_pyExpression(string $sNodeAttr, string $sAttrName)
+{
+	deleteUI -layout layoutInMesh_pyExpression;
+	createLayoutInMesh_pyExpression($sNodeAttr, $sAttrName);
+}
+
+global proc connectInMesh_pyExpression(string $sNode)
+{
+	string $sArrNodes[] = `ls -sl`;
+	if(size($sArrNodes) == 0) return;
+
+	if(nodeType($sArrNodes[0]) == "transform" || nodeType($sArrNodes[0]) == "joint")
+	{
+		$sArrNodes = `listRelatives -pa -s -ni $sArrNodes[0]`;
+		if(size($sArrNodes) == 0) return;
+	}
+
+	if(nodeType($sArrNodes[0]) != "mesh") return;
+	connectAttr ($sArrNodes[0]+".worldMesh") ($sNode+".inMesh");
+
+	textField -e -tx ($sArrNodes[0]+".worldMesh") tf_inMesh_pyExpression;
+	symbolButton -e -en 1 sb_inMesh_pyExpression;
+	button -e -l "disconnect mesh node" -c ("disconnectInMesh_pyExpression(\""+$sNode+".inMesh\")") b_inMesh_pyExpression;
+}
+
+global proc disconnectInMesh_pyExpression(string $sNodeAttr)
+{
+	print $sNodeAttr;
+	string $sArrNodeAttr[] = `listConnections -s 1 -d 0 -p 1 $sNodeAttr`;
+	if(size($sArrNodeAttr) == 0) return;
+	disconnectAttr $sArrNodeAttr[0] $sNodeAttr;
+
+	string $sArrBuffer[];
+	tokenize $sNodeAttr "." $sArrBuffer;
+
+	textField -e -tx "" tf_inMesh_pyExpression;
+	symbolButton -e -en 0 sb_inMesh_pyExpression;
+	button -e -l "connect selected mesh node" -c ("connectInMesh_pyExpression(\""+$sArrBuffer[0]+"\")") b_inMesh_pyExpression;
+}

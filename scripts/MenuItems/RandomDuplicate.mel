@@ -1,0 +1,137 @@
+global proc RandomDuplicate () {
+
+  if (`window -exists GenerateRandomDuplicateWindow` ) {
+		deleteUI -window GenerateRandomDuplicateWindow;
+	}
+
+string $GRDwindow = `window -title "Generate_Random_Duplicate" -wh 750 350 GenerateRandomDuplicateWindow`;
+formLayout -numberOfDivisions 100 myForm;
+
+intSliderGrp -v 1 -minValue 1 -maxValue 500 -label "Number Of Duplications" -
+field true Number;
+
+floatSliderGrp -v 0 -minValue -100.0 -maxValue 100.0 -label "Max Translate X" -
+field true X;
+floatSliderGrp -v 0 -minValue -100.0 -maxValue 100.0 -label "Max Translate Y" -
+field true Y;
+floatSliderGrp -v 0 -minValue -100.0 -maxValue 100.0 -label "Max Translate Z" -
+field true Z;
+
+floatSliderGrp -v 0 -minValue -100.0 -maxValue 100.00 -label "Min Translate X" -
+field true nX;
+floatSliderGrp -v 0 -minValue -100.0 -maxValue 100.0 -label "Min Translate Y" -
+field true nY;
+floatSliderGrp -v 0 -minValue -100.0 -maxValue 100.0 -label "Min Translate Z" -
+field true nZ;
+
+floatSliderGrp -v 0 -minValue -360.0 -maxValue 360.00 -label "Max Rotate X" -
+field true rotX;
+floatSliderGrp -v 0 -minValue -360.0 -maxValue 360.0 -label "Max Rotate Y" -
+field true rotY;
+floatSliderGrp -v 0 -minValue -360.0 -maxValue 360.0 -label "Max Rotate Z" -
+field true rotZ;
+
+floatSliderGrp -v 0 -minValue -360.0 -maxValue 360.00 -label "Min Rotate X" -
+field true nrotX;
+floatSliderGrp -v 0 -minValue -360.0 -maxValue 360.0 -label "Min Rotate Y" -
+field true nrotY;
+floatSliderGrp -v 0 -minValue -360.0 -maxValue 360.0 -label "Min Rotate Z" -
+field true nrotZ;
+
+button -label "Generate" -c "GenerateDuplicate" Run; 
+
+
+formLayout -edit
+     -attachControl Number "bottom" 40 X
+     -attachPosition Number "left" -25 0
+     -attachPosition Number "right" 50 100
+
+     -attachControl X "bottom" 10 Y
+     -attachPosition X "left" -60 0
+     -attachPosition X "right" 50 50
+     -attachControl Y "bottom" 10 Z
+     -attachPosition Y "left" -60 0
+     -attachPosition Y "right" 50 50
+     -attachControl Z "bottom" 20 rotX
+     -attachPosition Z "left" -60 0
+     -attachPosition Z "right" 50 50
+
+     -attachControl nX "bottom" 10 Y
+     -attachPosition nX "left" -60 50
+     -attachPosition nX "right" 50 100
+     -attachControl nY "bottom" 10 Z
+     -attachPosition nY "left" -60 50
+     -attachPosition nY "right" 50 100
+     -attachControl nZ "bottom" 20 rotX
+     -attachPosition nZ "left" -60 50
+     -attachPosition nZ "right" 50 100
+
+     -attachControl rotX "bottom" 10 rotY
+     -attachPosition rotX "left" -60 0
+     -attachPosition rotX "right" 50 50
+     -attachControl rotY "bottom" 10 rotZ
+     -attachPosition rotY "left" -60 0
+     -attachPosition rotY "right" 50 50
+     -attachControl rotZ "bottom" 10 Run
+     -attachPosition rotZ "left" -60 0
+     -attachPosition rotZ "right" 50 50
+
+     -attachControl nrotX "bottom" 10 rotY
+     -attachPosition nrotX "left" -60 50
+     -attachPosition nrotX "right" 50 100
+     -attachControl nrotY "bottom" 10 rotZ
+     -attachPosition nrotY "left" -60 50
+     -attachPosition nrotY "right" 50 100
+     -attachControl nrotZ "bottom" 10 Run
+     -attachPosition nrotZ "left" -60 50
+     -attachPosition nrotZ "right" 50 100
+
+     -attachPosition Run "bottom" 0 100
+     -attachPosition Run "left" 0 0
+     -attachPosition Run "right" 0 100
+     -attachPosition Run "top" -50 100
+    
+   myForm;
+
+showWindow $GRDwindow;
+}
+global proc GenerateDuplicate () {
+int $NGeo = 1;
+
+int $pointV = `intSliderGrp -q -v Number`;
+float $tX = `floatSliderGrp -q -v X`;
+float $tY = `floatSliderGrp -q -v Y`;
+float $tZ = `floatSliderGrp -q -v Z`;
+
+float $ntX = `floatSliderGrp -q -v nX`;
+float $ntY = `floatSliderGrp -q -v nY`;
+float $ntZ = `floatSliderGrp -q -v nZ`;
+
+float $rX = `floatSliderGrp -q -v rotX`;
+float $rY = `floatSliderGrp -q -v rotY`;
+float $rZ = `floatSliderGrp -q -v rotZ`;
+
+float $nrX = `floatSliderGrp -q -v nrotX`;
+float $nrY = `floatSliderGrp -q -v nrotY`;
+float $nrZ = `floatSliderGrp -q -v nrotZ`;
+
+string $Cc = "duplicate";
+string $Cd = "move";
+string $Cr = "rotate";
+while ($NGeo <= $pointV){
+    int $X = rand($ntX, $tX);
+    int $Y = rand($ntY, $tY);
+    int $Z = rand($ntZ, $tZ);
+
+    int $RX = rand($nrX, $rX);
+    int $RY = rand($nrY, $rY);
+    int $RZ = rand($nrZ, $rZ);
+    
+    evalEcho {$Cc + ";" + " " + $Cd + " " + $X +" "+ $Y +" "+ $Z + ";" + " " + $Cr + " " + $RX +" "+ $RY +" "+ $RZ};
+    $NGeo++;
+    
+}
+//$Cc += ";";
+//evalEcho $Cc;
+
+}

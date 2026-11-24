@@ -1,0 +1,199 @@
+
+// multiple objects
+
+// it sure would be nice if we could check that the move doesn't make a face intersect another face
+// but it ain't gonna happen
+
+//change rand to noise?
+
+
+proc float[] noisyXYZ(float $scale, float $obj_scale[], int $use_x, int $use_y, int $use_z)
+{
+	float $return[3];
+	$return[0] = $use_x ? `rand (-1*$scale) $scale` * $obj_scale[0] : 0;
+	$return[1] = $use_y ? `rand (-1*$scale) $scale` * $obj_scale[1] : 0;
+	$return[2] = $use_z ? `rand (-1*$scale) $scale` * $obj_scale[2] : 0;
+	return $return;
+}
+
+proc pointNoise(string $object, float $scale, int $use_x, int $use_y, int $use_z)
+{
+	string $shapes[] =		`listRelatives -fullPath -s $object`;
+	string $shape =		$shapes[0];
+	string $type =			`objectType $shape`;
+	float $obj_scale[3] =	`xform -q -s -r $object`;
+
+	switch ($type)
+	{	
+		case "mesh":
+			$type = "vtx";
+			int $numverts_a[] = `polyEvaluate -v $object`;
+			int $numverts = $numverts_a[0];
+
+			for ($i = 0; $i<$numverts; $i++)
+			{
+				float $noisy_xyz[] = `noisyXYZ $scale $obj_scale $use_x $use_y $use_z`;
+				move -r $noisy_xyz[0] $noisy_xyz[1] $noisy_xyz[2] ($object + "." + $type + "[" + $i + "]");
+			}
+			break;
+
+		case "nurbsSurface":
+			$type = "cv";
+			int $spansU = `getAttr ($object + ".su")`;
+			int $spansV = `getAttr ($object + ".sv")`;
+			for ($u=0; $u<$spansU; $u++)
+			{
+				for ($v=0; $v<$spansV; $v++)
+				{
+					float $noisy_xyz[] = `noisyXYZ $scale $obj_scale $use_x $use_y $use_z`;
+					move -r $noisy_xyz[0] $noisy_xyz[1] $noisy_xyz[2] ($object + "." + $type + "[" + $u + "]" + "[" + $v + "]");
+				}
+			}
+			break;
+		case "lattice":
+			$type = "pt";
+			int $divS = `getAttr ($object + ".sd")`;
+			int $divT = `getAttr ($object + ".td")`;
+			int $divU = `getAttr ($object + ".ud")`;
+			for ($s=0; $s<$divS; $s++)
+			{
+				for ($t=0; $t<$divT; $t++)
+				{
+					for ($u=0; $u<$divU; $u++)
+					{
+						float $noisy_xyz[] = `noisyXYZ $scale $obj_scale $use_x $use_y $use_z`;
+						move -r $noisy_xyz[0] $noisy_xyz[1] $noisy_xyz[2] ($object + "." + $type + "[" + $s + "]" + "[" + $t + "]" + "[" + $u + "]");
+					}
+				}
+			}
+			break;
+
+		default:
+			error "I don't know how to handle this shape.";
+	}
+}
+
+//==================================================================================
+
+proc selectedComponentNoise(string $type, float $scale, int $use_x, int $use_y, int $use_z)
+{
+	string $selections[] = `ls -sl`;
+	int $sel_mask;
+	switch ($type)	
+	{
+		case "vtx":
+			$sel_mask = 31;
+			break;
+		case "cv":
+			$sel_mask = 28;
+			break;
+		case "pt":
+			$sel_mask = 46;
+			break;
+		default:
+			error "I don't know how to handle this shape.";
+	}	
+	string $components[] = `filterExpand -sm $sel_mask`;
+
+
+	for ($comp in $components)
+	{
+		float $noisy_xyz[] = `noisyXYZ $scale {$scale,$scale,$scale} $use_x $use_y $use_z`;
+		move -r $noisy_xyz[0] $noisy_xyz[1] $noisy_xyz[2] $comp;
+	}
+}
+
+//==================================================================================
+
+global proc componentNoise(float $scale, int $use_x, int $use_y, int $use_z)
+{
+	string $selections[] =	`ls -sl`;
+	string $object	=		$selections[0];
+	string $object_bits[];
+
+	int $num_bits =		`tokenize $object "." $object_bits`;
+	if ($num_bits == 1)								// object level 
+	{
+		for($sel in $selections) pointNoise $sel $scale $use_x $use_y $use_z;
+	}else 
+	{
+		string $component_bits[];
+		tokenize $object_bits[1] "[" $component_bits;
+		string $type = $component_bits[0];
+
+		selectedComponentNoise $type $scale $use_x $use_y $use_z;
+	}
+}
+
+//==================================================================================
+
+global proc componentNoiseOptions()
+{
+	SculptSurfacesTool;
+	if (`window -ex componentNoiseWindow`) deleteUI componentNoiseWindow;
+	window -title "Component Noise" -h 420 -w 500 componentNoiseWindow;
+
+	string $form =			`formLayout -nd 100`;
+
+	string $axes_chkg =		`checkBoxGrp -ncb 3 -label "Axes" -la3 "X" "Y" "Z" -va3 1 1 1 -cw 1 75`;
+	string $scale_fsg =		`floatSliderGrp	-label "Scale" 
+										-field true
+										-pre 3 
+										-min 0 -max .5
+										-value 0.05 
+										-cw 1 75 -cw 3 250 -ad3 3`;
+	string $apply_b =		`button -label "Apply Noise" -h 40`;
+
+	string $sep =			`separator -style "single"`;
+	string $ctx =			`currentCtx`;
+	float $opacity =		`artPuttyCtx -q -opacity $ctx`;
+	string $smooth_fsg =	`floatSliderGrp	-label "Smooth" 
+											-field true 
+											-pre 3 
+											-min 0 -max 1 
+											-cw 1 75 -cw 3 250 -adj 3 
+											-v $opacity `;
+	string $apply_sm_b =	`button -label "Apply Smooth" -h 40`;
+
+	string $undo_b =		`button -label "Undo" -h 30 -c "Undo;"`;
+	string $close_b =		`button -label "Close" -h 30 -c "deleteUI componentNoiseWindow"`;
+
+	formLayout -e
+			-attachForm		$axes_chkg	"top"	20
+
+			-attachControl		$scale_fsg	"top"	20	$axes_chkg
+			-attachControl		$apply_b		"top"	20	$scale_fsg
+			-attachPosition	$apply_b		"left"	0	25
+			-attachPosition	$apply_b		"right"	0	75
+
+			-attachControl		$sep			"top"	25	$apply_b
+			-attachPosition	$sep			"left"	0	10
+			-attachPosition	$sep			"right"	0	90
+
+			-attachControl		$smooth_fsg	"top"	25	$sep
+
+			-attachControl		$apply_sm_b	"top"	20	$smooth_fsg
+			-attachPosition	$apply_sm_b	"left"	0	25
+			-attachPosition	$apply_sm_b	"right"	0	75
+
+			-attachPosition	$undo_b		"bottom"	5	100
+			-attachPosition	$undo_b		"left"	3	0
+			-attachPosition	$undo_b		"right"	3	50
+
+			-attachPosition	$close_b		"bottom"	5	100
+			-attachPosition	$close_b		"left"	3	50
+			-attachPosition	$close_b		"right"	5	100
+		$form;
+
+	button -e -c ("componentNoise  `floatSliderGrp -q -v " + $scale_fsg + "` " + 
+							"`checkBoxGrp -q -v1 " + $axes_chkg + "` " + 
+							"`checkBoxGrp -q -v2 " + $axes_chkg + "` " + 
+							"`checkBoxGrp -q -v3 " + $axes_chkg + "` " + 
+							";") $apply_b;
+
+	button -e -c ("SculptSurfacesTool; artPuttyCtx -e -mtm \"smooth\" -clear `currentCtx`;" )  $apply_sm_b;
+	floatSliderGrp -e -cc ("artPuttyCtx -e -opacity `floatSliderGrp -q -v " + $smooth_fsg + "` `currentCtx`;" )  $smooth_fsg;
+
+
+	showWindow componentNoiseWindow;
+}

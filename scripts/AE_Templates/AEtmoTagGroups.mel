@@ -1,0 +1,159 @@
+// Shared "Tags" section for the tagMeshOps Attribute Editor templates.
+// One row per group: [on] [tag expression] [Set] [+] [-] [group name] [delete], plus Add Group.
+// Set / + menus list the tags reaching the node's inMesh, grouped by the node that made them (nearest first).
+// Expressions: roof+walls (union), ro* (wildcard), !roof (all but).
+//   editorTemplate -callCustom "AEtmoGroupsNew" "AEtmoGroupsReplace" "extrudeGroup";
+
+global proc AEtmoTagGroups() {}   // calling this sources the file
+
+global proc AEtmoGroupsNew(string $attr)
+{
+    string $multi = `match "[^.]+$" $attr`;
+    setUITemplate -pushTemplate attributeEditorTemplate;
+    string $col = `columnLayout -adjustableColumn 1 -rowSpacing 2 ("tmoAEGrp_" + $multi)`;
+    setParent ..;
+    setUITemplate -popTemplate;
+    tmoAEGroupsBuild $col $attr;
+}
+
+global proc AEtmoGroupsReplace(string $attr)
+{
+    string $multi = `match "[^.]+$" $attr`;
+    string $col = (`setParent -q`) + "|tmoAEGrp_" + $multi;
+    if (!`columnLayout -exists $col`) $col = "tmoAEGrp_" + $multi;
+    tmoAEGroupsBuild $col $attr;
+}
+
+// Keeps a text field in sync with its string attribute (undo, scripts, the tool window).
+proc tmoAEWatch(string $field, string $plug)
+{
+    scriptJob -parent $field -attributeChange $plug
+        ("if (`textField -exists \"" + $field + "\"`) textField -e -text `getAttr \"" + $plug + "\"` \"" + $field + "\"");
+}
+
+// A button whose left-click menu is built on open by tmoAETagMenu in the given mode (0 set, 1 add, 2 remove).
+proc tmoAEMenuButton(string $label, string $ann, int $mode, string $node, string $plug, string $field)
+{
+    string $btn = `button -label $label -width 26 -annotation $ann`;
+    string $pm = `popupMenu -parent $btn -button 1`;
+    popupMenu -e -postMenuCommand ("tmoAETagMenu \"" + $pm + "\" \"" + $node + "\" \"" + $plug + "\" \"" + $field + "\" " + $mode) $pm;
+}
+
+// Expression field + Set / + / - buttons (5 columns).
+proc tmoAETagField(string $node, string $plug)
+{
+    string $tf = `textField -text (getAttr($plug))
+        -annotation "Tag expression: roof   roof+walls   ro*   !roof"
+        -changeCommand ("setAttr -type \"string\" \"" + $plug + "\" \"#1\"")`;
+    tmoAEMenuButton "Set" "Replace with a tag from the input mesh" 0 $node $plug $tf;
+    tmoAEMenuButton "+" "Add a tag (union)" 1 $node $plug $tf;
+    tmoAEMenuButton "-" "Remove a tag from this expression" 2 $node $plug $tf;
+    tmoAEWatch $tf $plug;
+}
+
+global proc tmoAEGroupsBuild(string $col, string $attr)
+{
+    if (!`columnLayout -exists $col`) return;
+    string $kids[] = `columnLayout -q -childArray $col`;
+    for ($k in $kids) deleteUI ($col + "|" + $k);
+    setParent $col;
+
+    string $node = `match "^[^.]+" $attr`;
+    int $bridge = (`match "[^.]+$" $attr` == "bridgePair");
+    int $ids[];
+    catchQuiet($ids = `getAttr -multiIndices $attr`);
+
+    if (!size($ids)) text -label "No groups yet. Click Add Group." -align "left";
+    for ($i in $ids) {
+        string $p = $attr + "[" + $i + "]";
+        // [on] then one or two tag fields (4 columns each), then name and delete
+        if ($bridge) rowLayout -numberOfColumns 11 -adjustableColumn 2 -columnWidth 1 22 -columnWidth 6 120 -columnWidth 10 90;
+        else         rowLayout -numberOfColumns 7 -adjustableColumn 2 -columnWidth 1 22 -columnWidth 6 100;
+        checkBox -label "" -value (getAttr($p + ".enable")) -annotation "Enable this group"
+            -changeCommand ("setAttr \"" + $p + ".enable\" #1");
+        tmoAETagField $node ($p + (($bridge) ? ".tagA" : ".tagExpression"));
+        if ($bridge) tmoAETagField $node ($p + ".tagB");
+        string $nf = `textField -text (getAttr($p + ".groupName")) -width 90
+            -annotation "Group name: also emits this group's tags as <name>_top etc."
+            -changeCommand ("setAttr -type \"string\" \"" + $p + ".groupName\" \"#1\"")`;
+        tmoAEWatch $nf ($p + ".groupName");
+        symbolButton -image "smallTrash.png" -annotation "Remove this group"
+            -command ("removeMultiInstance -break 1 \"" + $p + "\"; tmoAEGroupsBuild \"" + $col + "\" \"" + $attr + "\"");
+        setParent ..;
+    }
+    rowLayout -numberOfColumns 2;
+        button -label "Add Group" -width 90 -command ("tmoAEAddGroup \"" + $attr + "\"; tmoAEGroupsBuild \"" + $col + "\" \"" + $attr + "\"");
+        text -label ((($bridge) ? "  on | tagA | tagB" : "  on | tag expression") + " | Set + - | group name");
+    setParent ..;
+    setParent ..;
+}
+
+global proc tmoAEAddGroup(string $attr)
+{
+    int $ids[];
+    catchQuiet($ids = `getAttr -multiIndices $attr`);
+    int $next = 0;
+    for ($i in $ids) if ($i >= $next) $next = $i + 1;
+    setAttr ($attr + "[" + $next + "].enable") 1;
+}
+
+// mode 0: replace, 1: add (union), 2: remove
+global proc tmoAESetTag(string $plug, string $field, string $tag, int $mode)
+{
+    string $parts[], $kept[];
+    string $cur = `getAttr $plug`;
+    tokenize $cur "+" $parts;
+    if ($mode == 0) $kept[0] = $tag;
+    else {
+        for ($p in $parts) {
+            $p = strip($p);
+            if ($p != "" && $p != $tag) $kept[size($kept)] = $p;
+        }
+        if ($mode == 1) $kept[size($kept)] = $tag;
+    }
+    string $new = stringArrayToString($kept, "+");
+    setAttr -type "string" $plug $new;
+    if (`textField -exists $field`) textField -e -text $new $field;
+}
+
+global proc tmoAETagMenu(string $menu, string $node, string $plug, string $field, int $mode)
+{
+    popupMenu -e -deleteAllItems $menu;
+    setParent -menu $menu;
+
+    if ($mode == 2) {
+        string $parts[];
+        string $cur = `getAttr $plug`;
+        tokenize $cur "+" $parts;
+        if (!size($parts)) menuItem -label "(expression is empty)" -enable 0;
+        for ($p in $parts)
+            menuItem -label (strip($p)) -command ("tmoAESetTag \"" + $plug + "\" \"" + $field + "\" \"" + strip($p) + "\" 2");
+        return;
+    }
+
+    if (catch(python("import tag_mesh_ops as tmo"))) {
+        menuItem -label "tag_mesh_ops.py is not on PYTHONPATH (open the tagMeshOps window once)" -enable 0;
+        return;
+    }
+    string $items[] = python("tmo.tag_menu(\"" + $node + "\")");
+    if (!size($items)) menuItem -label "(no tags on the input mesh)" -enable 0;
+
+    // items are "group|[f] tag", already ordered nearest node first; one sub-menu per group
+    string $group = "";
+    for ($it in $items) {
+        string $g = `match "^[^|]+" $it`;
+        string $label = `substitute "^[^|]+[|]" $it ""`;
+        string $tag = `substitute "^\\[.\\] " $label ""`;
+        if ($g != $group) {
+            if ($group != "") setParent -menu ..;
+            menuItem -subMenu 1 -label (($g == "Mesh") ? "Mesh (your tags)" : $g);
+            $group = $g;
+        }
+        menuItem -label $label -command ("tmoAESetTag \"" + $plug + "\" \"" + $field + "\" \"" + $tag + "\" " + $mode);
+    }
+    if ($group != "") setParent -menu ..;
+    if ($mode == 0) {
+        menuItem -divider 1;
+        menuItem -label "All (*)" -command ("tmoAESetTag \"" + $plug + "\" \"" + $field + "\" \"*\" 0");
+    }
+}

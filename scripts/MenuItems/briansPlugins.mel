@@ -1,0 +1,511 @@
+global proc briansPlugins ( )
+{
+
+}
+
+global proc createFallOffDeformer ()
+{
+	string $sel[] = `ls -sl`;
+	int $version = `about -api` ;
+	string $fallOffDeformer[] ;
+
+	if ($version < 20230000)
+	{
+		if ( size ( $sel ) == 1 )
+		{
+			string $history[] = `listHistory -lv 3 $sel[0]`;
+
+			//check if it has a colorset for colors.
+			string $myColorSets[] = `polyColorSet -q -currentColorSet` ;
+
+			if ( $myColorSets[0] == "" ) //if there is none, create one.
+			{
+				polyColorSet -create -colorSet "fallOffDeformerColors" -perInstance true ;
+				polyColorSet -currentColorSet -colorSet "fallOffDeformerColors";
+				doBakeNonDefHistory( 1, {"prePost" });//remove none deformer history so its at the root.
+			}
+
+
+			if ( size ( $history ) < 3 )
+			{
+				error "This Deformer Requires an object with history to deform with" ;
+			}
+			else
+			{
+				$fallOffDeformer = `deformer -type fallOffDeformer $sel[0]`;
+				if ( catchQuiet ( `connectAttr -f ( $history[3]+".outputGeometry[0]" ) ( $fallOffDeformer[0]+".inputTweak" )` ) )
+				{
+					//Probably using component deformers
+					connectAttr -f ( $history[3]+".worldMesh[0]" ) ( $fallOffDeformer[0]+".inputTweak" ) ;
+				}
+				
+				//change it up for lattice connections
+				string $rel[] = `listRelatives -shapes` ;
+				
+				if ( `nodeType $rel[0]` == "lattice" )
+				{
+					setAttr ( $fallOffDeformer[0]+".inputTweakSpace" ) 0; //they need to be locally.
+				}
+			}
+		}
+		else
+		{
+			error "this Deformer only works with one object at a time." ;
+		}
+	}
+	else
+	{
+		for ($i=0; $i<size($sel); $i++)
+		{
+			string $history[] = `listHistory -lv 3 $sel[$i]`;
+
+			//check if it has a colorset for colors.
+			select $sel[$i] ;
+			string $myColorSets[] = `polyColorSet -q -currentColorSet` ;
+
+			if ( $myColorSets[0] == "" ) //if there is none, create one.
+			{
+				polyColorSet -create -colorSet "fallOffDeformerColors" -perInstance true ;
+				polyColorSet -currentColorSet -colorSet "fallOffDeformerColors";
+				//doBakeNonDefHistory( 1, {"prePost" });//remove none deformer history so its at the root.
+				//Since we removed history, we should double check connections.
+				$history = `listHistory -lv 3 $sel[$i]`;
+			}
+
+			if ( size ( $history ) < 3 )
+			{
+				error "This Deformer Requires an object with history to deform with" ;
+			}
+			else
+			{
+				if (size($fallOffDeformer)== 0)
+				{
+					//Create it this time.
+					$fallOffDeformer = `deformer -type fallOffDeformer $sel[$i]`;
+				}
+				else
+				{
+				    deformer -e -g $sel[$i] $fallOffDeformer[0] ;
+				}
+
+				//string $history[] = `listHistory $sel[$i]`;
+
+				//check if it has a colorset for colors.
+				
+				if(size($history)>2)
+				{
+					//deformer -e -g $sel[$i] $fallOffDeformer[0] ;
+					
+					//$history = `listHistory $sel[$i]`;
+					
+					int $attrSize = `getAttr -size ($fallOffDeformer[0]+".input")` -1 ;
+					string $outAttr[] = `listConnections -d true -scn true -p true ($fallOffDeformer[0]+".input["+$attrSize+"].inputGeometry")` ;
+					string $out[] = `listConnections -d true -scn true ($fallOffDeformer[0]+".input["+$attrSize+"].inputGeometry")` ;
+					if (`nodeType $out[0]` == "createColorSet" )
+					{
+						//Get this guys output we dont care about this node.
+						$outAttr = `listConnections -d true -scn true -p true ($out[0]+".inputGeometry")` ;
+						$out = `listConnections -d true -scn true ($out[0]+".inputGeometry")` ;
+					}
+					string $suffix = match("[0-9]+", `match "[[0-9]+]" $outAttr[0]`);
+					string $origGeo[] = `listConnections -d true -scn true -p true ($out[0]+ ".originalGeometry[" + $suffix +"]")` ;
+					string $testGeo[] = `listConnections -d true -scn true -sh true ($out[0]+ ".originalGeometry[" + $suffix +"]")` ;
+					string $inputGeo[] = `listConnections -d true -scn true -p true ($out[0]+ ".input["+$attrSize+"].inputGeometry")` ;
+					
+					if (size($inputGeo)>0)
+					{
+						connectAttr -f $inputGeo[0] ($fallOffDeformer[0]+".inputObjects["+$attrSize+"].inputObject" ) ;
+					}
+					else if (`nodeType $testGeo[0]` == "mesh")
+					{
+						connectAttr -f ($testGeo[0] + ".worldMesh[0]") ($fallOffDeformer[0]+".inputObjects["+$attrSize+"].inputObject" ) ;
+					}
+					else
+					{
+						connectAttr -f $origGeo[0] ($fallOffDeformer[0]+".inputObjects["+$attrSize+"].inputObject" ) ;
+					}
+					
+				}
+				else
+				{
+					error("Object - " + $sel[$i] + " needs to have a deformer history to be added.") ;
+				}
+			}
+		}
+	}
+}
+
+global proc AddToFallOffDeformer()
+{
+
+	string $sel[] = `ls -sl` ;
+	string $fallOffNode ;
+
+	if (size($sel) >= 2)
+	{
+		if ($sel[0] != "")
+		{
+			if (`nodeType $sel[0]` == "transform")
+			{
+				string $objs[] = `listHistory $sel[0]`;
+				if ( catchQuiet( $objs = `listConnections -d true -t "fallOffDeformer" ($objs[0]+".typeDisplay")` ) )
+				{
+					error("Please select a fall off node first") ;
+				}
+				else
+				{
+					$fallOffNode = $objs[0];
+				}
+			}
+			else if (`objectType -isAType fallOffDeformer $sel[0]`)   // also matches fallOffDeformerLegacy (old .mb scenes)
+			{
+				$fallOffNode = $sel[0] ;
+			}
+		}
+		
+		if ( $fallOffNode == "")
+		{
+			error("Please select a fall off node first") ;  
+		}
+		print $fallOffNode ;
+		
+		for ($i=1; $i<size($sel); $i++)
+		{
+			string $history[] = `listHistory $sel[$i]`;
+			if(size($history)>2)
+			{
+				deformer -e -g $sel[$i] $fallOffNode ;
+				
+
+				$history = `listHistory $sel[$i]`;
+
+				select $sel[$i] ;
+				string $myColorSets[] = `polyColorSet -q -currentColorSet` ;
+
+				if ( $myColorSets[0] == "" ) //if there is none, create one.
+				{
+					polyColorSet -create -colorSet "fallOffDeformerColors" -perInstance true ;
+					polyColorSet -currentColorSet -colorSet "fallOffDeformerColors";
+					//doBakeNonDefHistory( 1, {"prePost" });//remove none deformer history so its at the root.
+				}
+
+				if(size($history)>3)
+				{
+					int $attrSize = `getAttr -size ($fallOffNode+".input")` -1 ;
+					string $outAttr[] = `listConnections -d true -scn true -p true ($fallOffNode+".input["+$attrSize+"].inputGeometry")` ;
+					string $out[] = `listConnections -d true -scn true ($fallOffNode+".input["+$attrSize+"].inputGeometry")` ;
+					if (`nodeType $out[0]` == "createColorSet" )
+					{
+						//Get this guys output we dont care about this node.
+						$outAttr = `listConnections -d true -scn true -p true ($out[0]+".inputGeometry")` ;
+						$out = `listConnections -d true -scn true ($out[0]+".inputGeometry")` ;
+					}
+					string $suffix = match("[0-9]+", `match "[[0-9]+]" $outAttr[0]`);
+					string $origGeo[] = `listConnections -d true -scn true -p true ($out[0]+ ".originalGeometry[" + $suffix +"]")` ;
+					string $testGeo[] = `listConnections -d true -scn true -sh true ($out[0]+ ".originalGeometry[" + $suffix +"]")` ;
+					string $inputGeo[] = `listConnections -d true -scn true -p true ($out[0]+ ".input["+$attrSize+"].inputGeometry")` ;
+						
+					if (size($inputGeo)>0)
+					{
+						connectAttr -f $inputGeo[0] ($fallOffNode+".inputObjects["+$attrSize+"].inputObject" ) ;
+					}
+					else if (`nodeType $testGeo[0]` == "mesh")
+					{
+						connectAttr -f ($testGeo[0] + ".worldMesh[0]") ($fallOffNode+".inputObjects["+$attrSize+"].inputObject" ) ;
+					}
+					else
+					{
+						connectAttr -f $origGeo[0] ($fallOffNode+".inputObjects["+$attrSize+"].inputObject" ) ;
+					}
+				}
+			}
+			else
+			{
+				error("Object - " + $sel[$i] + " needs to have a deformer history to be added.") ;
+			}
+		}
+	}
+	else
+	{
+		error("Please select a fall off node first, then the objects to apply it to.") ;  
+	}
+}
+
+global proc  MoveFallOffInputDownALevel ( )
+{
+	string $sel[] = `ls -sl`;
+
+	if (`attributeExists "worldMatrix" $sel[0]` )
+	{
+		string $fallOffNode[] = `listConnections -d true -scn true ($sel[0]+".worldMatrix[0]" )` ;
+		
+		if (size($fallOffNode)>0 )
+		{
+			int $attrSize = `getAttr -size ($fallOffNode[0]+".inputObjects")` ;
+			
+			for ($i=0; $i<$attrSize; $i++)
+			{
+				string $outAttr[] = `listConnections -d true -scn true ($fallOffNode[0]+".inputObjects["+$i+"].inputObject")` ;
+				
+				if (size($outAttr)>0 )
+				{
+					string $targetNode[];
+					if ( `attributeExists "input" $outAttr[0]` )
+					{
+						$targetNode  = `listConnections -d true -scn true -p true ($outAttr[0]+".input["+$i+"].inputGeometry")` ;
+						//print ("Falloff now connected to: " + $targetNode[0] ) ;
+					}
+					
+					if (size($targetNode)==0 )
+					{
+						//Try this.
+						if ( `attributeExists "originalGeometry" $outAttr[0]` )
+						{
+							$targetNode = `listConnections -d true -scn true -p true ( $outAttr[0]+ ".originalGeometry[" + $i +"]")` ;
+							//print ("Falloff now connected to: " + $targetNode[0] ) ;
+						}
+					}
+					
+					if (size($targetNode)==0 )
+					{
+						//Try this.
+						if ( `attributeExists "inMesh" $outAttr[0]` )
+						{
+							$targetNode = `listConnections -d true -scn true -p true ($outAttr[0]+".inMesh")` ;
+							//print ("Falloff now connected to: " + $targetNode[0] ) ;
+						}
+					}
+					
+					if (size($targetNode)==0 )
+					{
+						warning "Can't Find a suitable connection lower than this." ;
+					}
+					else
+					{
+						connectAttr -f $targetNode[0] ($fallOffNode[0]+".inputObjects["+$i+"].inputObject") ;
+						print ("Falloff now connected to: " + $targetNode[0] ) ;
+					}
+					
+				}
+			}
+		}
+	}
+	else
+	{
+		warning "Please select the fallOff node transform to select your falloff deformer." ;
+	}
+}
+global proc  MoveFallOffInputUpALevel  ( )
+{
+	string $sel[] = `ls -sl`;
+
+	
+	if (`attributeExists "worldMatrix" $sel[0]` )
+	{
+		string $fallOffNode[] = `listConnections -d true -scn true ($sel[0]+".worldMatrix[0]" )` ;
+		
+		if (size($fallOffNode)>0 )
+		{
+			int $attrSize = `getAttr -size ($fallOffNode[0]+".inputObjects")` ;
+			
+			for ($i=0; $i<$attrSize; $i++)
+			{
+				string $fallOffNodeConnection = $fallOffNode[0]+".inputObjects["+$i+"].inputObject" ;
+				string $outAttr[] = `listConnections -d true -scn true -p true $fallOffNodeConnection` ;
+				
+				if (size($outAttr)!=0 )
+				{
+					string $buffer[];
+					$numTokens = `tokenize $outAttr[0] "." $buffer`;
+					
+					string $targetNode[];
+					string $tempDestinations[] = `listConnections -d true -scn true -p true $outAttr[0]` ;
+					
+					if (size($tempDestinations) > 0 )
+					{
+					    for ($j=1; $j<size($tempDestinations); $j++)
+					    {
+					        if ($tempDestinations[$j]!=$fallOffNodeConnection )
+					        {
+					            $targetNode[0] = $tempDestinations[$j] ;
+					        }
+					    }
+					}
+
+					//fallback methods just incase the above didn't get it.
+					if (size($targetNode) == 0)
+					{
+						if ( `attributeExists "outputGeometry" $buffer[0]` )
+						{
+							if ( `attributeExists ("outputGeometry["+$i+"]") $buffer[0]` )
+							{
+								$targetNode  = `listConnections -d true -scn true -p true ($buffer[0]+".outputGeometry["+$i+"]")` ;
+							}
+							else
+							{
+								$targetNode  = `listConnections -d true -scn true -p true ($buffer[0]+".outputGeometry[0]")` ; 
+							}
+						}
+					}
+					
+					if (size($targetNode)==0 )
+					{
+						//Try this.
+						if ( `attributeExists "worldMesh" $outAttr[0]` )
+						{
+							$targetNode = `listConnections -d true -scn true -p true ( $buffer[0]+ ".worldMesh[0]")` ;
+						}
+					}
+					
+					if (size($targetNode)==0 )
+					{
+						//Try this.
+						if ( `attributeExists "outMesh" $outAttr[0]` )
+						{
+							$targetNode = `listConnections -d true -scn true -p true ($buffer[0]+".outMesh")` ;
+						}
+					}
+					
+					if (size($targetNode)==0 )
+					{
+						warning "Can't Find a suitable connection higher than this. Might need manual connection." ;
+					}
+					else
+					{
+						string $finalNode;
+						for ($j=0; $j<size($targetNode); $j++)
+						{
+							string $validTarget[];
+							$targetNums = `tokenize $targetNode[$j] "." $validTarget`;
+							
+							if ( $validTarget[0] != $fallOffNode[0] )
+							{
+								//Target is valid.
+								$targetNode[0] = $targetNode[$j] ;
+								$finalNode = $validTarget[0] ;
+								break ;
+							}
+						}
+						
+						if ( `attributeExists "outputGeometry" $finalNode` )
+						{
+							if ( `attributeExists "outputGeometry[0]" $buffer[0]` )
+							{
+								//This is an array attribute
+								connectAttr -f ( $finalNode + ".outputGeometry["+$i+"]" ) ($fallOffNode[0]+".inputObjects["+$i+"].inputObject") ;
+								print ("Falloff now connected to: " + $finalNode ) ;
+							}
+							else
+							{
+								connectAttr -f ( $finalNode + ".outputGeometry" ) ($fallOffNode[0]+".inputObjects["+$i+"].inputObject") ;
+								print ("Falloff now connected to: " + $finalNode ) ;
+							}
+						}
+						else if ( `attributeExists "worldMesh" $finalNode` )
+						{
+							connectAttr -f ( $finalNode + ".worldMesh[0]" ) ($fallOffNode[0]+".inputObjects["+$i+"].inputObject") ;
+							print ("Falloff now connected to: " + $finalNode ) ;
+						}
+						else if ( `attributeExists "outMesh" $finalNode` )
+						{
+							connectAttr -f ( $finalNode + ".outMesh" ) ($fallOffNode[0]+".inputObjects["+$i+"].inputObject") ;
+							print ("Falloff now connected to: " + $finalNode ) ;
+						}
+					}
+				}
+			}
+		}
+	}
+	else
+	{
+		warning "Please select the fallOff node transform to select your falloff deformer." ;
+	}
+}
+
+global proc curveAimConnectSetup()
+{
+    string $sel[] = `ls -sl`;
+    int $count = size($sel);
+
+    if ($count < 2) {
+        warning "Select at least one mesh or lattice, and the curve last.";
+        return;
+    }
+
+    string $curve = $sel[$count - 1];
+    string $curveShapes[] = `listRelatives -shapes -f $curve`;
+    if (size($curveShapes) == 0) {
+        warning "Could not find a valid shape on the curve.";
+        return;
+    }
+
+    string $deformer = `createNode curveAimDeformer -n ("curveAimDeformer#")`;
+
+    // Connect main curve
+    connectAttr -f ($curveShapes[0] + ".worldSpace[0]") ($deformer + ".inputCurve");
+
+    // Optional: connect aim curve
+    /*if (`objExists $aimCurve`) {
+        string $aimShape[] = `listRelatives -shapes -f $aimCurve`;
+        if (size($aimShape)) {
+            connectAttr -f ($aimShape[0] + ".worldSpace[0]") ($deformer + ".aimCurve");
+        }
+    }*/
+
+    // Loop through each geometry input (except the curve)
+    int $inputIndex = 0;
+    for ($i = 0; $i < $count - 1; $i++) {
+        string $orig = $sel[$i];
+        string $shapes[] = `listRelatives -shapes -f $orig`;
+        if (size($shapes) == 0) {
+            warning("Skipping " + $orig + ": no shape found.");
+            continue;
+        }
+
+        string $shape = $shapes[0];
+        string $type = `objectType $shape`;
+
+        if ($type != "mesh" && $type != "lattice") {
+            warning("Skipping " + $orig + ": not a mesh or lattice.");
+            continue;
+        }
+
+        string $dup[];
+        string $dupShape[];
+        
+        if ($type == "mesh") {
+            $dup = `polyCube -w 1 -h 1 -d 1 -sx 1 -sy 1 -sz 1 -ch 0 -n ($orig + "_curveAimOutput")`;
+            $dupShape = `listRelatives -shapes -f $dup[0]`;
+        } else {
+            $dup = `duplicate -rr $orig`;
+            $dupShape = `listRelatives -shapes -f $dup[0]`;
+        }
+
+        if ($type == "mesh") {
+            connectAttr -f ($shape + ".worldMesh") ($deformer + ".input[" + $inputIndex + "].inputGeometry");
+            connectAttr -f ($shape + ".worldMesh") ($deformer + ".originalGeometry[" + $inputIndex + "]");
+            connectAttr -f ($deformer + ".outputGeometry[" + $inputIndex + "]") ($dupShape[0] + ".inMesh");
+        }
+        else if ($type == "lattice") {
+            connectAttr -f ($dupShape[0]  + ".worldLattice[0]") ($deformer + ".input[" + $inputIndex + "].inputGeometry");
+            connectAttr -f ($dupShape[0]  + ".latticeOutput") ($deformer + ".originalGeometry[" + $inputIndex + "]");
+            connectAttr -f ($deformer + ".outputGeometry[" + $inputIndex + "]") ($shape + ".latticeInput");
+			
+			setAttr ($orig + ".tz" ) 0;
+			setAttr ($orig + ".tx" ) 0;
+			setAttr ($orig + ".ty" ) 0;
+			setAttr ($orig + ".rz" ) 0;
+			setAttr ($orig + ".ry" ) 0;
+			setAttr ($orig + ".rx" ) 0;
+			setAttr ($orig + ".scaleZ" ) 1;
+			setAttr ($orig + ".scaleX" ) 1;
+			setAttr ($orig + ".scaleY" ) 1;
+        }
+
+        print ("Connected " + $shape + " \u2192 input[" + $inputIndex + "] of " + $deformer + "\n");
+        $inputIndex++;
+    }
+
+    select -r $sel[0];
+}
+

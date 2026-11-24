@@ -1,0 +1,79 @@
+
+global proc ps_moveSelectedVertsBetweenObject()
+{
+	// from first then select to 
+	string $to_and_from[] = `ls -sl`;
+	if((size($to_and_from))==2)
+	{
+		string $to_object = $to_and_from[1];
+		string $from_object = $to_and_from[0];	
+		if (`window -exists ps_move_selection_window`)
+		{
+			deleteUI ps_move_selection_window;
+		}
+		hilite -r $to_object;
+		hilite -tgl $from_object;
+		//select -d $from_object;
+		window -title "Move Selected Verts Window" ps_move_selection_window;
+			columnLayout -columnAttach "both" 5 -rowSpacing 10 -columnWidth 250 ps_MainColumn;
+			text -label "Select Verts Then Hit Button";
+			button -label ("Edit Verts From -> To" /*+ $target*/) -command ("ps_matchVerts(\"" 
+										+ $to_object 
+										+ "\", \"" 
+										+ $from_object 
+										+"\"); hilite -r \"" 
+										+ $to_object + "\" \"" 
+										+ $to_object 
+										+"\";      ") ;	
+			button -label ("Edit Verts To -> From" /*+ $target*/) -command ("ps_matchVerts(\"" 
+										+ $from_object 
+										+ "\", \"" 
+										+ $to_object 
+										+"\"); hilite -r \"" 
+										+ $to_object + "\" \"" 
+										+ $to_object 
+										+"\";      ") ;			
+			text -label ("From Object:" + $from_object);
+			text -label ("To Object:" + $to_object);
+			button -label "Refresh Window" -command "source ps_moveSelectedVertsBetweenObject;ps_moveSelectedVertsBetweenObject;" RefreshWindowButton;
+		showWindow ps_move_selection_window;
+		window -e -widthHeight 350 350 ps_move_selection_window;
+		//these will activate vertex editing
+		selectMode -component;
+		selectType -allComponents 0;
+		selectType -polymeshVertex 1;
+		headsUpMessage -verticalOffset 100 -time 1.0 "Select Type: Vertex Mask";
+		//print "// Select Type: Vertex Mask\n";
+		global string $gSelect; setToolTo $gSelect;
+		headsUpMessage -time 3.0 -object $to_object "This is the \"To\" Object";
+		refresh -f;
+		pause -sec 3;
+		evalDeferred("headsUpMessage -time 3.0 -object "+ $from_object+" \"This is the \\\"From\\\" Object\"");
+		//refresh -f;
+		//pause -sec 3;
+	}
+	else
+	{
+		print "Select 2 Poly Objects (don't be in component mode)";
+		headsUpMessage -time 0.7 -verticalOffset -40 -horizontalOffset 0 "Select 2 Poly Objects (don't be in component mode)";
+	}
+}
+	global proc ps_matchVerts(string $to_to_object, string $from_from_object)
+	{
+		// selected verts should be from_from object
+		string $selected_verts[] = `ls -sl -fl`;
+
+		for($i=0; $i<`size$selected_verts`; $i++)
+		{
+			string $bits[];
+			tokenize $selected_verts[$i] "." $bits;
+			$selected_verts[$i] = "." + $bits[1];
+		}
+		// now $selected_verts[] is filled with truncated info (i.e. .vtx[456] )
+		for($vert in $selected_verts)
+		{
+			float $vert_position[] = `pointPosition -l ($from_from_object + $vert)`;
+			move -ls $vert_position[0] $vert_position[1] $vert_position[2]  ($to_to_object + $vert);
+		}
+}
+

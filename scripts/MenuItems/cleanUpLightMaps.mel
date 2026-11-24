@@ -1,0 +1,23 @@
+global proc cleanUpLightMaps ( )
+{
+    string $mySel[] = `ls -sl -type "mentalrayTexture" `;
+    string $nodes[] = `ls -type "mentalrayTexture"`;
+    
+    if ( size($mySel) == 0 )
+    {
+      $mySel[0] = $nodes[0] ;
+    }
+    
+    for ( $each in $nodes )
+    {
+        if ( $each != $mySel[0] )
+        {
+            string $connections[] = `listConnections -s off -p on $each`;
+            for( $c in $connections )
+            {
+               connectAttr -f ($mySel[0]+".message") $c;
+            }
+            delete $each;
+        }
+    }
+}
