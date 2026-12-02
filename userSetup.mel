@@ -184,3 +184,7 @@ else
 
 
 	
+
+// Upgraded AbcImport (BriansMayaPlugins/abcimport). Falls back to Autodesk's plugin if anything is missing.
+// Switch back per user: python("import abcImportSetup; abcImportSetup.use_stock()")
+python("try:\n    import abcImportSetup\n    abcImportSetup.startup()\nexcept Exception as e:\n    print(\"AbcImport upgrade not loaded: %s\" % e)");
