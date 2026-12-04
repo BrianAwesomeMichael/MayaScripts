@@ -14,7 +14,6 @@
 # Large binary data (scenes, HDRIs, published assets)
 # ---------------------------------------------------------------
 /AssetManager/
-/assets/
 /ContentBrowser/
 /scripts/scenes/
 *.mb
@@ -28,6 +27,11 @@
 /sourceImages/.vrayThumbs/
 # 150 MB: over GitHub's 100 MB file limit, and no script uses it
 /sourceImages/med_005_xxl.hdr
+
+# assets/: tracked, because BM_CreateFolderMenu.py builds the Assets menu from it.
+!/assets/**/*.mb
+# 112 MB: over GitHub's 100 MB limit (Metal.mb next to it is the small copy)
+/assets/Shaders/Metals/Metal.ma
 
 # ---------------------------------------------------------------
 # Generated / temp files
