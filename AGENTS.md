@@ -35,12 +35,15 @@ that from happening:
 ## What is tracked
 
 Tracked: `scripts/`, `icons/`, `hotkeys/`, `presets/`, `shelves/`, `prefs/`,
-`userSetup.mel`.
+`sourceImages/` (scripts load these images), the Python plugins in
+`plugins/<year>/*.py`, and `userSetup.mel`.
 
-**Not tracked** (see `.gitignore`): `Modules/`, `plugins/`, and `bifrost/`,
-which are external or third-party programs. Large binary data in
-`AssetManager/`, `assets/`, `sourceImages/`, and `*.mb` scenes is also not
-tracked. Do not add these to the repo.
+**Not tracked** (see `.gitignore`): `Modules/`, `bifrost/`, and the packaged
+plugins in `plugins/` that include compiled `.mll` files (CrossWrap, OpenBool).
+These are external or third-party programs. Large binary data in
+`AssetManager/`, `assets/`, `*.mb` scenes, and
+`sourceImages/med_005_xxl.hdr` (over GitHub's 100 MB limit) is also not tracked.
+Do not add these to the repo.
 
 ## Maya node IDs
 

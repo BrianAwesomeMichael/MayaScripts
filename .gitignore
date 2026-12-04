@@ -2,20 +2,32 @@
 # External programs / third-party installs (not ours, not tracked)
 # ---------------------------------------------------------------
 /Modules/
-/plugins/
 /bifrost/
+
+# plugins/: only our own per-year Python plugins (plugins/<year>/*.py) are tracked.
+# Packaged plugins with compiled .mll files (CrossWrap, OpenBool, ...) are not.
+/plugins/**
+!/plugins/*/
+!/plugins/*/*.py
 
 # ---------------------------------------------------------------
 # Large binary data (scenes, HDRIs, published assets)
 # ---------------------------------------------------------------
 /AssetManager/
 /assets/
-/sourceImages/
 /ContentBrowser/
 /scripts/scenes/
 *.mb
 *.hdr
 *.exr
+
+# sourceImages/: tracked, because scripts load these images (softboxes, HDRIs).
+!/sourceImages/*.hdr
+!/sourceImages/*.exr
+/sourceImages/.mayaSwatches/
+/sourceImages/.vrayThumbs/
+# 150 MB: over GitHub's 100 MB file limit, and no script uses it
+/sourceImages/med_005_xxl.hdr
 
 # ---------------------------------------------------------------
 # Generated / temp files
